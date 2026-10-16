@@ -36,6 +36,7 @@ import {
   buildUnderframeGeometry,
   buildVentilatorGeometry,
   EMU_FRONT,
+  FINISH_ATTRIBUTE,
   FRONT_ATTRIBUTE,
   HEADLAMP_COLOR,
   isMotorCoach,
@@ -230,6 +231,8 @@ export function Fleet({
     visual.boardMaterial.emissiveIntensity = 1.1
     const frontOf = (mesh: InstancedMesh) =>
       mesh.geometry.getAttribute(FRONT_ATTRIBUTE) as InstancedBufferAttribute
+    const finishOf = (mesh: InstancedMesh) =>
+      mesh.geometry.getAttribute(FINISH_ATTRIBUTE) as InstancedBufferAttribute
     const stripeOf = (mesh: InstancedMesh) =>
       mesh.geometry.getAttribute(STRIPE_ATTRIBUTE) as InstancedBufferAttribute
     const seedOf = (mesh: InstancedMesh) =>
@@ -369,6 +372,7 @@ export function Fleet({
       // rake is not twelve identical glowing bars.
       const seed = (rake * 2654435761) % 4096
       const kit = ROOF_KIT[state.serviceType]
+      const finish = state.serviceType === 'ac' ? 1 : 0
       // A rake stabled in a yard stands under no wire, so its pans are down.
       const pansUp = !yardTrack
       for (let c = 0; c < COACHES; c++) {
@@ -402,6 +406,7 @@ export function Fleet({
         if (detailed) {
           stripeOf(near).setXYZ(n, livery.stripe.r, livery.stripe.g, livery.stripe.b)
           seedOf(near).setX(n, seed + c)
+          finishOf(near).setX(n, finish)
           // Roof kit rides the coach's own matrix, so it follows the coach
           // round curves and up slopes. Coach-local +z faces the front.
           for (const pan of kit.pantographs) {
@@ -468,6 +473,7 @@ export function Fleet({
           cabs.setColorAt(cabN, livery.body)
           stripeOf(cabs).setXYZ(cabN, livery.stripe.r, livery.stripe.g, livery.stripe.b)
           seedOf(cabs).setX(cabN, seed)
+          finishOf(cabs).setX(cabN, finish)
           const emu = state.serviceType !== 'express'
           frontOf(cabs).setXYZW(cabN, EMU_FRONT.r, EMU_FRONT.g, EMU_FRONT.b, emu ? 1 : 0)
           cabN++
@@ -522,6 +528,8 @@ export function Fleet({
       seedOf(mesh).needsUpdate = true
     }
     frontOf(cabs).needsUpdate = true
+    finishOf(near).needsUpdate = true
+    finishOf(cabs).needsUpdate = true
   })
 
   /** Clicking any coach selects the Service that rake is working. */

@@ -255,6 +255,11 @@ export const SEED_ATTRIBUTE = 'aSeed'
  */
 export const FRONT_ATTRIBUTE = 'aFront'
 export const EMU_FRONT = new Color('#f2bf1d')
+/**
+ * Per-instance finish: 0 painted steel (the Siemens stock's white), 1 bare
+ * stainless (the AC rake: "a stainless-steel body", IRIMEE "EMU Basics").
+ */
+export const FINISH_ATTRIBUTE = 'aFinish'
 
 /** Attach the per-instance attributes an instanced mesh of this material needs. */
 export function addInstanceAttributes(geometry: BufferGeometry, capacity: number): void {
@@ -264,10 +269,20 @@ export function addInstanceAttributes(geometry: BufferGeometry, capacity: number
   )
   geometry.setAttribute(SEED_ATTRIBUTE, new InstancedBufferAttribute(new Float32Array(capacity), 1))
   geometry.setAttribute(FRONT_ATTRIBUTE, new InstancedBufferAttribute(new Float32Array(capacity * 4), 4))
+  geometry.setAttribute(FINISH_ATTRIBUTE, new InstancedBufferAttribute(new Float32Array(capacity), 1))
 }
 
-/** The cab region's rect in UV space, for the shader to tell a cab face by. */
+/** Region rects in UV space, for the shader to tell a cab face or a roof by. */
 const CAB_UV = uvRect('cab')
+const ROOF_UV = uvRect('roof')
+
+/** GLSL: 1 inside a region's UV rect, 0 outside. */
+function inRegion(rect: { offset: [number, number]; scale: [number, number] }): string {
+  const [x0, y0] = rect.offset
+  const [x1, y1] = [x0 + rect.scale[0], y0 + rect.scale[1]]
+  return `(step(${x0.toFixed(5)}, vAtlasUv.x) * step(vAtlasUv.x, ${x1.toFixed(5)})` +
+    ` * step(${y0.toFixed(5)}, vAtlasUv.y) * step(vAtlasUv.y, ${y1.toFixed(5)}))`
+}
 
 /** Load the baked atlas. Masks are data, not colour: no sRGB decode. */
 export function loadAtlas(baseUrl: string): Texture {
@@ -328,9 +343,11 @@ export function buildRakeMaterial(atlas: Texture): {
         attribute vec3 ${STRIPE_ATTRIBUTE};
         attribute float ${SEED_ATTRIBUTE};
         attribute vec4 ${FRONT_ATTRIBUTE};
+        attribute float ${FINISH_ATTRIBUTE};
         varying vec3 vStripe;
         varying float vSeed;
         varying vec4 vFront;
+        varying float vFinish;
         varying vec2 vAtlasUv;
         varying float vSideV;`,
       )
@@ -340,6 +357,7 @@ export function buildRakeMaterial(atlas: Texture): {
         vStripe = ${STRIPE_ATTRIBUTE};
         vSeed = ${SEED_ATTRIBUTE};
         vFront = ${FRONT_ATTRIBUTE};
+        vFinish = ${FINISH_ATTRIBUTE};
         vAtlasUv = uv;
         // Height up the body, in the same 0..1 the atlas side region uses:
         // v 0 at the roof gutter, 1 at the bottom of the skirt.
@@ -354,6 +372,7 @@ export function buildRakeMaterial(atlas: Texture): {
         varying vec3 vStripe;
         varying float vSeed;
         varying vec4 vFront;
+        varying float vFinish;
         varying vec2 vAtlasUv;
         varying float vSideV;`,
       )
@@ -380,17 +399,37 @@ export function buildRakeMaterial(atlas: Texture): {
         // The cab face is the only surface that samples the cab region, so
         // that is where the front paint goes — over the band, under the
         // glass and the panel lines.
-        vec2 cabMin = vec2(${CAB_UV.offset[0].toFixed(5)}, ${CAB_UV.offset[1].toFixed(5)});
-        vec2 cabMax = cabMin + vec2(${CAB_UV.scale[0].toFixed(5)}, ${CAB_UV.scale[1].toFixed(5)});
-        float onCab = step(cabMin.x, vAtlasUv.x) * step(vAtlasUv.x, cabMax.x)
-                    * step(cabMin.y, vAtlasUv.y) * step(vAtlasUv.y, cabMax.y);
+        float onCab = ${inRegion(CAB_UV)};
         col = mix(col, vFront.rgb, vFront.a * onCab);
-        // Glass: darker than the body by day, and it reflects more.
-        col = mix(col, mix(vec3(0.10, 0.13, 0.16), col, 0.18), window);
+        // A Mumbai EMU's roof is not its body colour: grey, and it stays that
+        // way — nothing washes it but the monsoon.
+        float onRoof = ${inRegion(ROOF_UV)};
+        col = mix(col, vec3(0.44, 0.44, 0.42), 0.7 * onRoof);
+        // Glass: dark, a little blue-green, with only a trace of the body's
+        // colour reflected in it — it read as grey paint at 0.18 (#43).
+        col = mix(col, mix(vec3(0.05, 0.07, 0.08), col, 0.08), window);
         // Seams and the underframe, then the grime over everything.
         col = mix(col, col * 0.55, panel * 0.75);
         col = mix(col, vec3(0.19, 0.17, 0.14), dirt * 0.5);
         diffuseColor.rgb = col;`,
+      )
+      // Surfaces, not one finish everywhere (#43). There is no environment
+      // map in this scene, so metalness only darkens: the difference is
+      // carried by roughness, which the sun's highlight reads.
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `#include <roughnessmap_fragment>
+        // Painted steel, a little smoother bare stainless; glossy glass; a
+        // matte roof; and grime roughens whatever it sits on.
+        roughnessFactor = mix(0.48, 0.34, vFinish);
+        roughnessFactor = mix(roughnessFactor, 0.88, onRoof);
+        roughnessFactor = mix(roughnessFactor, 0.1, window);
+        roughnessFactor = mix(roughnessFactor, 0.95, dirt * 0.6);`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        /* glsl */ `#include <metalnessmap_fragment>
+        metalnessFactor = mix(0.05, 0.3, vFinish) * (1.0 - window) * (1.0 - 0.6 * onRoof);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
