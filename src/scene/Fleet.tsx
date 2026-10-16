@@ -20,15 +20,20 @@ import {
 import {
   AC_UNIT_Z,
   addInstanceAttributes,
+  BODY_CENTRE_Y,
   BODY_H,
   BODY_W,
+  BOGIE_Z,
   buildAcUnitGeometry,
+  buildBogieGeometry,
   buildCabGeometry,
   buildCoachFarGeometry,
   buildCoachGeometry,
   buildPantographGeometry,
   buildRakeMaterial,
+  buildUnderframeGeometry,
   buildVentilatorGeometry,
+  isMotorCoach,
   loadAtlas,
   LIVERY,
   PANTOGRAPH_COLOR,
@@ -36,6 +41,7 @@ import {
   ROOF_KIT,
   ROOF_KIT_COLOR,
   ROOF_Y,
+  RUNNING_GEAR_COLOR,
   SEED_ATTRIBUTE,
   STRIPE_ATTRIBUTE,
   VENTILATOR_Z,
@@ -115,6 +121,9 @@ export function Fleet({
   const panDownRef = useRef<InstancedMesh>(null)
   const acUnitRef = useRef<InstancedMesh>(null)
   const ventRef = useRef<InstancedMesh>(null)
+  const bogieRef = useRef<InstancedMesh>(null)
+  const motorGearRef = useRef<InstancedMesh>(null)
+  const trailerGearRef = useRef<InstancedMesh>(null)
   const kitLocal = useMemo(() => new Matrix4(), [])
   const kitWorld = useMemo(() => new Matrix4(), [])
   const dummy = useMemo(() => new Object3D(), [])
@@ -139,6 +148,10 @@ export function Fleet({
       panDown: buildPantographGeometry(true),
       acUnit: buildAcUnitGeometry(),
       vent: buildVentilatorGeometry(),
+      bogie: buildBogieGeometry(),
+      motorGear: buildUnderframeGeometry(true),
+      trailerGear: buildUnderframeGeometry(false),
+      runningGear: new MeshStandardMaterial({ color: RUNNING_GEAR_COLOR, roughness: 0.8, metalness: 0.4 }),
       // Raised or folded, a pan is the same bare metal.
       panMaterial: new MeshStandardMaterial({ color: PANTOGRAPH_COLOR, roughness: 0.5, metalness: 0.6 }),
     }
@@ -178,7 +191,14 @@ export function Fleet({
     const pansDown = panDownRef.current
     const acUnits = acUnitRef.current
     const vents = ventRef.current
-    if (!near || !far || !cabs || !lights || !riders || !pans || !pansDown || !acUnits || !vents) return
+    const bogies = bogieRef.current
+    const motorGear = motorGearRef.current
+    const trailerGear = trailerGearRef.current
+    if (
+      !near || !far || !cabs || !lights || !riders || !pans || !pansDown || !acUnits || !vents ||
+      !bogies || !motorGear || !trailerGear
+    )
+      return
     visual.uniforms.uNight.value = night
     const stripeOf = (mesh: InstancedMesh) =>
       mesh.geometry.getAttribute(STRIPE_ATTRIBUTE) as InstancedBufferAttribute
@@ -242,9 +262,12 @@ export function Fleet({
     let panDownN = 0
     let acUnitN = 0
     let ventN = 0
-    /** Put one piece of roof kit on the coach whose matrix `dummy` holds. */
-    const onRoof = (mesh: InstancedMesh, n: number, z: number, flip: boolean) => {
-      kitLocal.makeRotationY(flip ? Math.PI : 0).setPosition(0, ROOF_Y, z)
+    let bogieN = 0
+    let motorGearN = 0
+    let trailerGearN = 0
+    /** Put one part on the coach whose matrix `dummy` holds, at coach-local (y, z). */
+    const onCoach = (mesh: InstancedMesh, n: number, y: number, z: number, flip = false) => {
+      kitLocal.makeRotationY(flip ? Math.PI : 0).setPosition(0, y, z)
       kitWorld.multiplyMatrices(dummy.matrix, kitLocal)
       mesh.setMatrixAt(n, kitWorld)
     }
@@ -331,7 +354,9 @@ export function Fleet({
           : trackLateralAtChainage(sections, state.lineId, trackChainageM + alongOffset / track.scale)
         const px = pose.x + nx * coachLateral
         const pz = pose.z + nz * coachLateral
-        dummy.position.set(px, heightfield.railY(px, pz) + (BODY_H * bulk) / 2, pz)
+        // A near coach stands on its bogies; a far box keeps standing on the
+        // rail, fattened, as it always has.
+        dummy.position.set(px, heightfield.railY(px, pz) + (detailed ? BODY_CENTRE_Y : (BODY_H * bulk) / 2), pz)
         // A coach faces the way the rake runs, so its cab end and its masks
         // read the same way round along the whole train.
         dummy.rotation.set(0, pose.angleRad + (dirSign === 1 ? 0 : Math.PI), 0)
@@ -348,11 +373,15 @@ export function Fleet({
           for (const pan of kit.pantographs) {
             if (pan.coach !== c) continue
             const z = pan.toward * (COACH_LENGTH_SCENE_M / 2 - PANTOGRAPH_INSET)
-            if (pansUp) onRoof(pans, panN++, z, pan.toward < 0)
-            else onRoof(pansDown, panDownN++, z, pan.toward < 0)
+            if (pansUp) onCoach(pans, panN++, ROOF_Y, z, pan.toward < 0)
+            else onCoach(pansDown, panDownN++, ROOF_Y, z, pan.toward < 0)
           }
-          if (kit.roofUnit === 'rmpu') for (const z of AC_UNIT_Z) onRoof(acUnits, acUnitN++, z, false)
-          else if (kit.roofUnit === 'ventilator') for (const z of VENTILATOR_Z) onRoof(vents, ventN++, z, false)
+          if (kit.roofUnit === 'rmpu') for (const z of AC_UNIT_Z) onCoach(acUnits, acUnitN++, ROOF_Y, z)
+          else if (kit.roofUnit === 'ventilator') for (const z of VENTILATOR_Z) onCoach(vents, ventN++, ROOF_Y, z)
+          // Running gear: two bogies on the rails, kit under the floor between.
+          for (const z of BOGIE_Z) onCoach(bogies, bogieN++, 0, z)
+          if (isMotorCoach(kit, c)) onCoach(motorGear, motorGearN++, 0, 0)
+          else onCoach(trailerGear, trailerGearN++, 0, 0)
         }
         if (withRiders) {
           for (const slot of riderSlots(crowdSeed, c, load)) {
@@ -395,7 +424,7 @@ export function Fleet({
           const ez = Math.sin(p.angleRad)
           const px = p.x + ex * lateral
           const pz = p.z + ez * lateral
-          dummy.position.set(px, heightfield.railY(px, pz) + BODY_H / 2, pz)
+          dummy.position.set(px, heightfield.railY(px, pz) + BODY_CENTRE_Y, pz)
           dummy.rotation.set(0, p.angleRad + (dirSign === 1 ? 0 : Math.PI) + flip, 0)
           dummy.scale.set(1, 1, 1)
           dummy.updateMatrix()
@@ -419,7 +448,12 @@ export function Fleet({
     pansDown.count = panDownN
     acUnits.count = acUnitN
     vents.count = ventN
-    for (const mesh of [near, far, cabs, lights, riders, pans, pansDown, acUnits, vents]) {
+    bogies.count = bogieN
+    motorGear.count = motorGearN
+    trailerGear.count = trailerGearN
+    for (const mesh of [
+      near, far, cabs, lights, riders, pans, pansDown, acUnits, vents, bogies, motorGear, trailerGear,
+    ]) {
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
@@ -508,6 +542,22 @@ export function Fleet({
       >
         <meshStandardMaterial color={ROOF_KIT_COLOR} roughness={0.8} metalness={0.2} />
       </instancedMesh>
+      {/* Running gear under the near-LOD coaches. */}
+      <instancedMesh
+        ref={bogieRef}
+        args={[visual.bogie, visual.runningGear, MAX_NEAR_RAKES * COACHES * BOGIE_Z.length]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={motorGearRef}
+        args={[visual.motorGear, visual.runningGear, MAX_NEAR_RAKES * MAX_PANS_PER_RAKE]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={trailerGearRef}
+        args={[visual.trailerGear, visual.runningGear, MAX_NEAR_RAKES * COACHES]}
+        frustumCulled={false}
+      />
       {/* housing always drawn (visible unlit by day); glow fades in with night,
           same as the window mask, instead of popping on at a threshold */}
       <instancedMesh ref={lightRef} args={[undefined, undefined, MAX_RAKES]} frustumCulled={false}>

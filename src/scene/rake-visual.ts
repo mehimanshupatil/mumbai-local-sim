@@ -64,20 +64,28 @@ export const LIVERY: Record<ServiceType, { body: Color; stripe: Color }> = {
 
 /**
  * Half-section of a coach body, anticlockwise from the bottom-left corner of
- * the skirt, in fractions of half-width and half-height. An EMU body is not a
- * box: it tucks in below the solebar and again at the roof shoulder, and that
- * silhouette is most of what makes a rake read as stock rather than a crate.
+ * the underframe, in fractions of half-width and half-height. An EMU body is
+ * not a box: it chamfers in under the solebar and again at the roof
+ * shoulder, and that silhouette is most of what makes a rake read as stock
+ * rather than a crate.
+ *
+ * The body stops at the solebar. Below it a real coach is open — bogies and
+ * underframe equipment with daylight between them (#41) — so that space is
+ * left for the geometry that fills it, not closed with a painted skirt.
  */
 const PROFILE: readonly (readonly [number, number])[] = [
-  [-0.84, -1.0], // skirt, bottom
-  [-1.0, -0.62], // solebar
+  [-0.92, -0.66], // underframe edge
+  [-1.0, -0.58], // solebar
   [-1.0, 0.6], // cantrail
   [-0.74, 1.0], // roof shoulder
   [0.74, 1.0],
   [1.0, 0.6],
-  [1.0, -0.62],
-  [0.84, -1.0],
+  [1.0, -0.58],
+  [0.92, -0.66],
 ]
+
+/** Underside of the body in coach-local space. */
+export const UNDERFRAME_Y = PROFILE[0][1] * (BODY_H / 2)
 
 /** Floor height as a fraction of the body's full height, up from the skirt. */
 const FLOOR_FRAC = COACH.belowFloorM / SIDE_HEIGHT_M
@@ -152,8 +160,10 @@ function buildBody({
     const b = at(j, false)
     const c = at(j, true)
     const d = at(i, true)
-    const normalUp = (PROFILE[i][1] + PROFILE[j][1]) / 2 > 0.85
-    const normalDown = (PROFILE[i][1] + PROFILE[j][1]) / 2 < -0.85
+    // The roof and the underside are the profile's two flat edges.
+    const flat = PROFILE[i][1] === PROFILE[j][1]
+    const normalUp = flat && PROFILE[i][1] > 0
+    const normalDown = flat && PROFILE[i][1] < 0
     // Along the body: 0 at the far end, 1 at the near one, so a rake's coaches
     // all read the same way round.
     const [u0, u1] = uSpan
@@ -446,6 +456,14 @@ const ALONG = COACH_LENGTH_SCENE_M / 21.3
 const ACROSS = BODY_W / COACH.bodyWidthM
 const UP = BODY_H / SIDE_HEIGHT_M
 
+/**
+ * Height of a near coach's centre above the rail. The body's bottom edge
+ * stood on the rail until #41, which put the floor ~0.95 m real above it;
+ * the real floor is at 1,197 mm (IRIMEE EMU reading material), and the
+ * difference is the daylight under the solebar that the bogies show in.
+ */
+export const BODY_CENTRE_Y = BODY_H / 2 + (1.197 - COACH.belowFloorM) * UP
+
 /** Where a pan stands along its coach, in from the end it stands at. */
 export const PANTOGRAPH_INSET = 2.4 * ALONG
 
@@ -477,9 +495,9 @@ function cylinder(r: number, h: number, x: number, y: number, z: number): Buffer
  * `lowered` folds the arms flat for a rake stabled where no wire is overhead.
  */
 export function buildPantographGeometry(lowered = false): BufferGeometry {
-  // Head height above the roof when raised: the wire, less where the body
-  // stands (Fleet puts the coach centre BODY_H / 2 above the rail).
-  const reach = lowered ? 0.5 * UP : CONTACT_WIRE_Y - BODY_H
+  // Head height above the roof when raised: the wire, less where the roof
+  // stands (Fleet puts the coach centre BODY_CENTRE_Y above the rail).
+  const reach = lowered ? 0.5 * UP : CONTACT_WIRE_Y - BODY_CENTRE_Y - ROOF_Y
   const insulator = 0.35 * UP
   const baseY = insulator
   const hinge = { y: baseY + 0.15 * UP, z: 0.9 * ALONG }
@@ -534,3 +552,80 @@ export const VENTILATOR_Z = [-0.3, -0.1, 0.1, 0.3].map((f) => f * COACH_LENGTH_S
 /** Roof kit is painted roof grey; a pan is darker, bare metal and insulators. */
 export const ROOF_KIT_COLOR = new Color('#8b9096')
 export const PANTOGRAPH_COLOR = new Color('#3d4247')
+
+/* -------------------------------------------------------------------------
+ * Running gear (#41)
+ * ---------------------------------------------------------------------- */
+
+/** Rail level in coach-local space: Fleet stands the body BODY_CENTRE_Y above it. */
+const RAIL_Y = -BODY_CENTRE_Y
+/**
+ * Where the drawn rails are, either side of a Track's centre: the track
+ * texture paints them at 23% and 77% of a 13-unit ribbon (track-texture.ts,
+ * Corridor's TRACK_WIDTH_SCENE_M), so a wheel set there runs on them.
+ */
+const RAIL_HALF_GAUGE = 3.5
+
+/** EMU wheel, 952 mm new (IRIMEE EMU reading material); Bo-Bo, 2,896 mm base. */
+const WHEEL_R = (0.952 / 2) * UP
+const WHEELBASE = 2.896 * ALONG
+/** Bogie centres, ~14.8 m on ICF stock — scaled by the length lie. */
+export const BOGIE_Z = [-1, 1].map((s) => s * (14.8 / 2) * ALONG)
+
+function wheel(x: number, z: number): BufferGeometry {
+  const g = new CylinderGeometry(WHEEL_R, WHEEL_R, 0.5, 12)
+  g.applyMatrix4(new Matrix4().makeRotationZ(Math.PI / 2))
+  g.applyMatrix4(new Matrix4().makeTranslation(x, RAIL_Y + WHEEL_R, z))
+  return g
+}
+
+/**
+ * One bogie in its own space, origin at its centre on the coach's axis: four
+ * wheels on the rails, two side frames outboard of them over the axle boxes,
+ * and the transom tying them together.
+ */
+export function buildBogieGeometry(): BufferGeometry {
+  const axleY = RAIL_Y + WHEEL_R
+  const frameX = RAIL_HALF_GAUGE + 1.0
+  return mergeGeometries([
+    ...[-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz) => wheel(sx * RAIL_HALF_GAUGE, (sz * WHEELBASE) / 2)),
+    ),
+    ...[-1, 1].map((sx) => box(0.7, 0.5 * UP, WHEELBASE + 0.9 * ALONG, sx * frameX, axleY + 0.05 * UP, 0)),
+    // Axle boxes, where the frames bear on the axles.
+    ...[-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz) => box(0.9, 0.3 * UP, 0.35 * ALONG, sx * frameX, axleY, (sz * WHEELBASE) / 2)),
+    ),
+    box(2 * frameX, 0.35 * UP, 0.5 * ALONG, 0, axleY + 0.1 * UP, 0),
+  ])
+}
+
+/**
+ * Equipment hung under the floor between the bogies. A motor coach carries
+ * the main transformer and the traction converters under it ("the main
+ * transformer is placed under the coach", IRIMEE "EMU Basics"); a trailer
+ * carries far less — batteries and the compressor.
+ *
+ * The body here stands lower over the rail than the real one does, so the
+ * boxes are squatter than real to keep their clearance above the rail.
+ */
+export function buildUnderframeGeometry(motor: boolean): BufferGeometry {
+  const clear = RAIL_Y + 0.25 * UP
+  const hang = (w: number, l: number, z: number, x = 0) => {
+    const h = UNDERFRAME_Y - clear
+    return box(w * ACROSS, h, l * ALONG, x, UNDERFRAME_Y - h / 2, z)
+  }
+  return mergeGeometries(
+    motor
+      ? [hang(2.2, 3.2, -1.2), hang(1.6, 1.8, 2.6, -0.2 * ACROSS), hang(1.2, 1.2, 4.6, 0.3 * ACROSS)]
+      : [hang(1.4, 1.6, -2.0), hang(1.0, 1.2, 1.6, -0.4 * ACROSS)],
+  )
+}
+
+/** Bogies and underframe are dark, oily steel. */
+export const RUNNING_GEAR_COLOR = new Color('#3e4247')
+
+/** Which coaches of a rake are motor coaches: the ones that carry a pan. */
+export function isMotorCoach(kit: RoofKit, coach: number): boolean {
+  return kit.pantographs.some((p) => p.coach === coach)
+}
