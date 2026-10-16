@@ -14,8 +14,10 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  CylinderGeometry,
   DoubleSide,
   InstancedBufferAttribute,
+  Matrix4,
   MeshStandardMaterial,
   NoColorSpace,
   RepeatWrapping,
@@ -23,8 +25,9 @@ import {
   TextureLoader,
   type WebGLProgramParametersWithUniforms,
 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { ServiceType } from '../sim/types'
-import { COACH_LENGTH_SCENE_M } from './config'
+import { CONTACT_WIRE_Y, COACH_LENGTH_SCENE_M } from './config'
 import {
   ATLAS_PATH,
   CHANNEL,
@@ -370,3 +373,164 @@ export function buildRakeMaterial(atlas: Texture): {
   material.customProgramCacheKey = () => 'rake-masks'
   return { material, uniforms }
 }
+
+/**
+ * Roof kit — what stands on a coach's roof, by Service Type and by coach.
+ *
+ * Sourced rather than invented (IRIMEE "EMU Basics"; IRFCA EMU FAQ):
+ *
+ *   slow / fast  Siemens AC-DC stock. Each three-car unit is a Motor Coach
+ *                (pantograph, HT compartment, no cab), a Driving or
+ *                Non-Driving Trailer and a plain Trailer, and WR forms them
+ *                C B A - C B A - C B A - A B C with B the motor coach. So the
+ *                pans are on coaches 2, 5, 8 and 11. Every car carries roof
+ *                ventilation units.
+ *   ac           AC EMU. Driving Motor Coaches at both ends and two
+ *                Non-Driving Motor Coaches back to back mid-rake: pans on 1,
+ *                6, 7 and 12. Two 15-ton roof-mounted AC units per coach.
+ *   express      Loco-hauled, not an EMU: one pan, on the leading vehicle.
+ *
+ * Which end of its coach a pan stands at is not in those sources; it is a
+ * choice — next to its unit's C coach on Siemens stock, away from the cabs
+ * on the AC rake — made so each unit reads the same way round.
+ *
+ * The coach numbers above are 1-based, as the formation is written; the
+ * indices below are 0-based from the leading end. `toward` is which end of
+ * that coach the pan stands at: +1 the end facing the front of the rake.
+ */
+export interface Pantograph {
+  coach: number
+  toward: 1 | -1
+}
+
+export interface RoofKit {
+  pantographs: readonly Pantograph[]
+  /** Roof-mounted AC package units, ventilators, or bare roof. */
+  roofUnit: 'rmpu' | 'ventilator' | null
+}
+
+/** Slow and fast Services are worked by the same Siemens stock. */
+const SIEMENS_KIT: RoofKit = {
+  pantographs: [
+    { coach: 1, toward: 1 },
+    { coach: 4, toward: 1 },
+    { coach: 7, toward: 1 },
+    { coach: 10, toward: -1 },
+  ],
+  roofUnit: 'ventilator',
+}
+
+export const ROOF_KIT: Record<ServiceType, RoofKit> = {
+  slow: SIEMENS_KIT,
+  fast: SIEMENS_KIT,
+  ac: {
+    pantographs: [
+      { coach: 0, toward: -1 },
+      { coach: 5, toward: 1 },
+      { coach: 6, toward: -1 },
+      { coach: 11, toward: 1 },
+    ],
+    roofUnit: 'rmpu',
+  },
+  express: { pantographs: [{ coach: 0, toward: 1 }], roofUnit: null },
+}
+
+/** Top of the roof in coach-local space: the body is centred on its origin. */
+export const ROOF_Y = BODY_H / 2
+
+/**
+ * Scene units per real metre, per axis — the same uneven lie the body tells:
+ * length is exaggerated 2x, the section ~5x across and ~4.6x up.
+ */
+const ALONG = COACH_LENGTH_SCENE_M / 21.3
+const ACROSS = BODY_W / COACH.bodyWidthM
+const UP = BODY_H / SIDE_HEIGHT_M
+
+/** Where a pan stands along its coach, in from the end it stands at. */
+export const PANTOGRAPH_INSET = 2.4 * ALONG
+
+function box(w: number, h: number, l: number, x: number, y: number, z: number, tiltX = 0): BufferGeometry {
+  const g = new BoxGeometry(w, h, l)
+  g.applyMatrix4(new Matrix4().makeRotationX(tiltX))
+  g.applyMatrix4(new Matrix4().makeTranslation(x, y, z))
+  return g
+}
+
+/** A bar from (y0, z0) to (y1, z1) in the coach's vertical plane, centred on x. */
+function strut(w: number, t: number, x: number, y0: number, z0: number, y1: number, z1: number) {
+  const len = Math.hypot(y1 - y0, z1 - z0)
+  return box(w, t, len, x, (y0 + y1) / 2, (z0 + z1) / 2, -Math.atan2(y1 - y0, z1 - z0))
+}
+
+function cylinder(r: number, h: number, x: number, y: number, z: number): BufferGeometry {
+  const g = new CylinderGeometry(r, r, h, 8)
+  g.applyMatrix4(new Matrix4().makeTranslation(x, y, z))
+  return g
+}
+
+/**
+ * A single-arm pantograph, raised, in its own space: origin on the roof at
+ * the pan's base, +z toward the end of the coach it stands at, head at the
+ * contact wire. Insulators, base frame, lower arm and upper arm meeting at a
+ * knee, and the pan head across the top — the parts that make the silhouette.
+ *
+ * `lowered` folds the arms flat for a rake stabled where no wire is overhead.
+ */
+export function buildPantographGeometry(lowered = false): BufferGeometry {
+  // Head height above the roof when raised: the wire, less where the body
+  // stands (Fleet puts the coach centre BODY_H / 2 above the rail).
+  const reach = lowered ? 0.5 * UP : CONTACT_WIRE_Y - BODY_H
+  const insulator = 0.35 * UP
+  const baseY = insulator
+  const hinge = { y: baseY + 0.15 * UP, z: 0.9 * ALONG }
+  const knee = { y: baseY + (lowered ? 0.25 : 0.55) * reach, z: lowered ? -1.6 * ALONG : -0.9 * ALONG }
+  const head = { y: reach, z: lowered ? 0.6 * ALONG : 0.25 * ALONG }
+  const parts = [
+    // Four post insulators carrying the base frame clear of the roof.
+    ...[-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz) => cylinder(0.08 * ACROSS, insulator, sx * 0.45 * ACROSS, insulator / 2, sz * 0.55 * ALONG)),
+    ),
+    box(1.1 * ACROSS, 0.08 * UP, 1.4 * ALONG, 0, baseY, 0),
+    // Lower arm: from the hinge at the base back to the knee, as a pair.
+    ...[-1, 1].map((sx) =>
+      strut(0.06 * ACROSS, 0.09 * UP, sx * 0.25 * ACROSS, hinge.y, hinge.z, knee.y, knee.z),
+    ),
+    // Upper arm: from the knee forward and up to the head.
+    strut(0.05 * ACROSS, 0.07 * UP, 0, knee.y, knee.z, head.y - 0.1 * UP, head.z),
+    // Pan head: the collector bar across the track, with its horns.
+    box(1.95 * ACROSS, 0.06 * UP, 0.25 * ALONG, 0, head.y, head.z),
+    ...[-1, 1].map((sx) => box(0.1 * ACROSS, 0.12 * UP, 0.2 * ALONG, sx * 1.0 * ACROSS, head.y - 0.06 * UP, head.z)),
+  ]
+  return mergeGeometries(parts)
+}
+
+/**
+ * One roof-mounted AC package unit (RMPU): a long low housing with a raised
+ * condenser deck, roughly 3 m x 2 m x 0.45 m real.
+ */
+export function buildAcUnitGeometry(): BufferGeometry {
+  const h = 0.32 * UP
+  return mergeGeometries([
+    box(2.0 * ACROSS, h, 3.0 * ALONG, 0, h / 2, 0),
+    box(1.5 * ACROSS, 0.14 * UP, 1.2 * ALONG, 0, h + 0.07 * UP, -0.6 * ALONG),
+  ])
+}
+
+/** Where each AC unit sits along an AC coach: two, a quarter in from each end. */
+export const AC_UNIT_Z = [-0.27, 0.27].map((f) => f * COACH_LENGTH_SCENE_M)
+
+/** A roof ventilation unit on the non-AC stock: small, low, a few per car. */
+export function buildVentilatorGeometry(): BufferGeometry {
+  const h = 0.2 * UP
+  return mergeGeometries([
+    box(1.1 * ACROSS, h, 1.2 * ALONG, 0, h / 2, 0),
+    box(0.8 * ACROSS, 0.06 * UP, 0.9 * ALONG, 0, h + 0.03 * UP, 0),
+  ])
+}
+
+/** Ventilators along a non-AC coach, clear of where a pan may stand. */
+export const VENTILATOR_Z = [-0.3, -0.1, 0.1, 0.3].map((f) => f * COACH_LENGTH_SCENE_M)
+
+/** Roof kit is painted roof grey; a pan is darker, bare metal and insulators. */
+export const ROOF_KIT_COLOR = new Color('#8b9096')
+export const PANTOGRAPH_COLOR = new Color('#3d4247')

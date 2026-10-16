@@ -52,7 +52,7 @@ export const REGION = {
   side: { x: 0, y: 0, w: 1024, h: 512 },
   /** The driving end: windscreen, lights, coupler. */
   cab: { x: 0, y: 512, w: 512, h: 384 },
-  /** Roof: pantograph well, vents, centreline grime. */
+  /** Roof: sheet seams, cable duct, centreline grime. Kit is geometry (#40). */
   roof: { x: 512, y: 512, w: 512, h: 384 },
 } as const satisfies Record<string, Region>
 export type RegionName = keyof typeof REGION

@@ -1,11 +1,11 @@
 import { useMemo, useRef } from 'react'
-import { Color, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three'
+import { BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three'
 import type { NetworkData } from '../data/network-types'
-import { PLATFORM_LENGTH_SCENE_M, TRACK_SPACING_SCENE_M } from './config'
+import { CONTACT_WIRE_Y, PLATFORM_LENGTH_SCENE_M, TRACK_SPACING_SCENE_M } from './config'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { sectionAtChainage } from '../sim/lines'
-import { buildTrainTrack, poseAt } from './track-geometry'
+import { buildTrackPolylines, buildTrainTrack, poseAt, terminusStub } from './track-geometry'
 
 /**
  * Decorative OHE masts + signal posts along the whole corridor (ticket #20).
@@ -34,6 +34,14 @@ const OHE_BOOM_THICKNESS = 2.5
 /** Clearance from the outermost track to a mast's own centreline. */
 const OHE_MARGIN_M = 15
 const OHE_COLOR = '#565b5f'
+/**
+ * The catenary: a messenger wire this far above the contact wire, both
+ * strung along every drawn Track, hung off each gantry boom by a hanger.
+ * Real system height is ~0.9-1.4 m; at the section's ~4.6x that is ~5.
+ */
+const MESSENGER_ABOVE = 5
+const WIRE_COLOR = '#2b2d2f'
+const HANGER_THICKNESS = 0.6
 
 /** Block signals between stations, independent of station spacing. */
 const SIGNAL_INTERVAL_M = 1200
@@ -83,9 +91,33 @@ export function Wayside({
   const q = useRef(new Quaternion()).current
   const up = useRef(new Vector3(0, 1, 0)).current
 
+  // The wire a pantograph meets, along exactly the polylines the rails are
+  // drawn on (Corridor), including Churchgate's terminal stubs, so a rake at
+  // any platform has wire over it.
+  const wires = useMemo(() => {
+    const polylines = buildTrackPolylines(network, projection, TRACK_SPACING_SCENE_M)
+    const churchgateTracks = network.sections[0].tracks
+    const stubs = terminusStub(network, projection, TRACK_SPACING_SCENE_M, churchgateTracks)
+    const positions: number[] = []
+    polylines.forEach((t, i) => {
+      const pts = i < churchgateTracks ? [...stubs[i].points, ...t.points] : t.points
+      for (const lift of [CONTACT_WIRE_Y, CONTACT_WIRE_Y + MESSENGER_ABOVE]) {
+        for (let k = 1; k < pts.length; k++) {
+          const [x0, z0] = pts[k - 1]
+          const [x1, z1] = pts[k]
+          positions.push(x0, heightfield.railY(x0, z0) + lift, z0, x1, heightfield.railY(x1, z1) + lift, z1)
+        }
+      }
+    })
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+    return geometry
+  }, [network, projection, heightfield])
+
   const ohe = useMemo(() => {
     const mastMatrices: Matrix4[] = []
     const boomMatrices: Matrix4[] = []
+    const hangerMatrices: Matrix4[] = []
     for (let m = 0; m <= network.lengthM; m += OHE_SPACING_M) {
       const pose = poseAt(track, m)
       const section = sectionAtChainage(network.sections, m)
@@ -105,6 +137,22 @@ export function Wayside({
           ),
         )
       }
+      // A hanger down from the boom to the messenger over each Track.
+      const hangerLen = OHE_BOOM_Y - (CONTACT_WIRE_Y + MESSENGER_ABOVE)
+      for (let t = 0; t < section.tracks; t++) {
+        const lateral = (t - (section.tracks - 1) / 2) * TRACK_SPACING_SCENE_M
+        hangerMatrices.push(
+          new Matrix4().compose(
+            new Vector3(
+              pose.x + nx * lateral,
+              groundY + OHE_BOOM_Y - hangerLen / 2,
+              pose.z + nz * lateral,
+            ),
+            q.clone(),
+            new Vector3(HANGER_THICKNESS, hangerLen, HANGER_THICKNESS),
+          ),
+        )
+      }
       // Boom spans between the two masts at OHE_BOOM_Y, oriented along the
       // same heading as the masts (its long axis — local x before rotation —
       // needs to run across the tracks, i.e. along the masts' own local x).
@@ -116,7 +164,7 @@ export function Wayside({
         ),
       )
     }
-    return { mastMatrices, boomMatrices }
+    return { mastMatrices, boomMatrices, hangerMatrices }
   }, [network, track, heightfield, q, up])
 
   const signals = useMemo(() => {
@@ -180,6 +228,19 @@ export function Wayside({
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial color={OHE_COLOR} roughness={0.7} metalness={0.3} />
       </instancedMesh>
+      <instancedMesh
+        args={[undefined, undefined, Math.max(1, ohe.hangerMatrices.length)]}
+        ref={applyMatrices(ohe.hangerMatrices)}
+        frustumCulled={false}
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color={OHE_COLOR} roughness={0.7} metalness={0.3} />
+      </instancedMesh>
+      {/* Contact and messenger wire — a hairline at any distance, which is
+          what a wire is. */}
+      <lineSegments geometry={wires} frustumCulled={false}>
+        <lineBasicMaterial color={WIRE_COLOR} />
+      </lineSegments>
       <instancedMesh
         args={[undefined, undefined, Math.max(1, signals.matrices.length)]}
         ref={applyMatrices(signals.matrices)}

@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { InstancedBufferAttribute, InstancedMesh, Object3D, Vector3 } from 'three'
+import { InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Vector3 } from 'three'
 import type { NetworkData } from '../data/network-types'
 import { trainStates, type Timetable } from '../sim/simulate'
 import { COACH_GAP_SCENE_M, COACH_LENGTH_SCENE_M } from './config'
@@ -18,17 +18,27 @@ import {
   roadForSlot,
 } from './rake-geometry'
 import {
+  AC_UNIT_Z,
   addInstanceAttributes,
   BODY_H,
   BODY_W,
+  buildAcUnitGeometry,
   buildCabGeometry,
   buildCoachFarGeometry,
   buildCoachGeometry,
+  buildPantographGeometry,
   buildRakeMaterial,
+  buildVentilatorGeometry,
   loadAtlas,
   LIVERY,
+  PANTOGRAPH_COLOR,
+  PANTOGRAPH_INSET,
+  ROOF_KIT,
+  ROOF_KIT_COLOR,
+  ROOF_Y,
   SEED_ATTRIBUTE,
   STRIPE_ATTRIBUTE,
+  VENTILATOR_Z,
 } from './rake-visual'
 import {
   buildRiderGeometry,
@@ -68,6 +78,9 @@ const RIDERS_PER_COACH = COACH.doorsPerSide * 2 * MAX_PER_DOORWAY
 const BULK_DISTANCE_M = 25000
 const BULK_MAX = 3.5
 
+/** Most pans any Service Type carries, for instance capacity. */
+const MAX_PANS_PER_RAKE = 4
+
 let warnedCapacity = false
 
 /**
@@ -98,6 +111,12 @@ export function Fleet({
   const farRef = useRef<InstancedMesh>(null)
   const cabRef = useRef<InstancedMesh>(null)
   const lightRef = useRef<InstancedMesh>(null)
+  const panRef = useRef<InstancedMesh>(null)
+  const panDownRef = useRef<InstancedMesh>(null)
+  const acUnitRef = useRef<InstancedMesh>(null)
+  const ventRef = useRef<InstancedMesh>(null)
+  const kitLocal = useMemo(() => new Matrix4(), [])
+  const kitWorld = useMemo(() => new Matrix4(), [])
   const dummy = useMemo(() => new Object3D(), [])
   const rider = useMemo(() => new Object3D(), [])
   const riderAt = useMemo(() => new Vector3(), [])
@@ -110,7 +129,19 @@ export function Fleet({
     const cab = buildCabGeometry()
     addInstanceAttributes(coach, MAX_NEAR_RAKES * COACHES)
     addInstanceAttributes(cab, MAX_NEAR_RAKES * 2)
-    return { material, uniforms, coach, cab, far: buildCoachFarGeometry() }
+    return {
+      material,
+      uniforms,
+      coach,
+      cab,
+      far: buildCoachFarGeometry(),
+      pan: buildPantographGeometry(),
+      panDown: buildPantographGeometry(true),
+      acUnit: buildAcUnitGeometry(),
+      vent: buildVentilatorGeometry(),
+      // Raised or folded, a pan is the same bare metal.
+      panMaterial: new MeshStandardMaterial({ color: PANTOGRAPH_COLOR, roughness: 0.5, metalness: 0.6 }),
+    }
   }, [])
 
   /** Service id per drawn rake slot, per mesh, refreshed every frame for click picking. */
@@ -143,7 +174,11 @@ export function Fleet({
     const cabs = cabRef.current
     const lights = lightRef.current
     const riders = riderRef.current
-    if (!near || !far || !cabs || !lights || !riders) return
+    const pans = panRef.current
+    const pansDown = panDownRef.current
+    const acUnits = acUnitRef.current
+    const vents = ventRef.current
+    if (!near || !far || !cabs || !lights || !riders || !pans || !pansDown || !acUnits || !vents) return
     visual.uniforms.uNight.value = night
     const stripeOf = (mesh: InstancedMesh) =>
       mesh.geometry.getAttribute(STRIPE_ATTRIBUTE) as InstancedBufferAttribute
@@ -203,6 +238,16 @@ export function Fleet({
     let farN = 0
     let cabN = 0
     let riderN = 0
+    let panN = 0
+    let panDownN = 0
+    let acUnitN = 0
+    let ventN = 0
+    /** Put one piece of roof kit on the coach whose matrix `dummy` holds. */
+    const onRoof = (mesh: InstancedMesh, n: number, z: number, flip: boolean) => {
+      kitLocal.makeRotationY(flip ? Math.PI : 0).setPosition(0, ROOF_Y, z)
+      kitWorld.multiplyMatrices(dummy.matrix, kitLocal)
+      mesh.setMatrixAt(n, kitWorld)
+    }
     let riderRakes = 0
     let rake = 0
     for (const { state, dirSign: baseDirSign, refOffset: baseRefOffset, lateral: drawnLateral } of rakes) {
@@ -266,6 +311,9 @@ export function Fleet({
       // One seed per rake: the shader varies lit windows off it, so a night
       // rake is not twelve identical glowing bars.
       const seed = (rake * 2654435761) % 4096
+      const kit = ROOF_KIT[state.serviceType]
+      // A rake stabled in a yard stands under no wire, so its pans are down.
+      const pansUp = !yardTrack
       for (let c = 0; c < COACHES; c++) {
         const alongOffset = refOffset - dirSign * coachOffsets[c]
         const pose = poseAt(track, trackChainageM, alongOffset)
@@ -295,6 +343,16 @@ export function Fleet({
         if (detailed) {
           stripeOf(near).setXYZ(n, livery.stripe.r, livery.stripe.g, livery.stripe.b)
           seedOf(near).setX(n, seed + c)
+          // Roof kit rides the coach's own matrix, so it follows the coach
+          // round curves and up slopes. Coach-local +z faces the front.
+          for (const pan of kit.pantographs) {
+            if (pan.coach !== c) continue
+            const z = pan.toward * (COACH_LENGTH_SCENE_M / 2 - PANTOGRAPH_INSET)
+            if (pansUp) onRoof(pans, panN++, z, pan.toward < 0)
+            else onRoof(pansDown, panDownN++, z, pan.toward < 0)
+          }
+          if (kit.roofUnit === 'rmpu') for (const z of AC_UNIT_Z) onRoof(acUnits, acUnitN++, z, false)
+          else if (kit.roofUnit === 'ventilator') for (const z of VENTILATOR_Z) onRoof(vents, ventN++, z, false)
         }
         if (withRiders) {
           for (const slot of riderSlots(crowdSeed, c, load)) {
@@ -357,7 +415,11 @@ export function Fleet({
     cabs.count = cabN
     riders.count = riderN
     lights.count = rake
-    for (const mesh of [near, far, cabs, lights, riders]) {
+    pans.count = panN
+    pansDown.count = panDownN
+    acUnits.count = acUnitN
+    vents.count = ventN
+    for (const mesh of [near, far, cabs, lights, riders, pans, pansDown, acUnits, vents]) {
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
@@ -420,6 +482,32 @@ export function Fleet({
         args={[visual.cab, visual.material, MAX_NEAR_RAKES * 2]}
         frustumCulled={false}
       />
+      {/* Roof kit: pans up under the wire, down in a yard; AC units or
+          ventilators by Service Type. Near LOD only, like the masked body. */}
+      <instancedMesh
+        ref={panRef}
+        args={[visual.pan, visual.panMaterial, MAX_NEAR_RAKES * MAX_PANS_PER_RAKE]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={panDownRef}
+        args={[visual.panDown, visual.panMaterial, MAX_NEAR_RAKES * MAX_PANS_PER_RAKE]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={acUnitRef}
+        args={[visual.acUnit, undefined, MAX_NEAR_RAKES * COACHES * AC_UNIT_Z.length]}
+        frustumCulled={false}
+      >
+        <meshStandardMaterial color={ROOF_KIT_COLOR} roughness={0.7} metalness={0.3} />
+      </instancedMesh>
+      <instancedMesh
+        ref={ventRef}
+        args={[visual.vent, undefined, MAX_NEAR_RAKES * COACHES * VENTILATOR_Z.length]}
+        frustumCulled={false}
+      >
+        <meshStandardMaterial color={ROOF_KIT_COLOR} roughness={0.8} metalness={0.2} />
+      </instancedMesh>
       {/* housing always drawn (visible unlit by day); glow fades in with night,
           same as the window mask, instead of popping on at a threshold */}
       <instancedMesh ref={lightRef} args={[undefined, undefined, MAX_RAKES]} frustumCulled={false}>
