@@ -247,6 +247,14 @@ export function buildCoachFarGeometry(): BoxGeometry {
 /** Per-instance data the mask material needs beyond instanceColor. */
 export const STRIPE_ATTRIBUTE = 'aStripe'
 export const SEED_ATTRIBUTE = 'aSeed'
+/**
+ * Per-instance paint for the cab face: rgb, and how much of it (0 leaves the
+ * face in Livery). Mumbai EMUs have worn a yellow front since 2010 "so that
+ * the maintenance workers on the tracks can see the train easily"
+ * (Wikipedia, Mumbai Suburban Railway); a loco-hauled express does not.
+ */
+export const FRONT_ATTRIBUTE = 'aFront'
+export const EMU_FRONT = new Color('#f2bf1d')
 
 /** Attach the per-instance attributes an instanced mesh of this material needs. */
 export function addInstanceAttributes(geometry: BufferGeometry, capacity: number): void {
@@ -255,7 +263,11 @@ export function addInstanceAttributes(geometry: BufferGeometry, capacity: number
     new InstancedBufferAttribute(new Float32Array(capacity * 3), 3),
   )
   geometry.setAttribute(SEED_ATTRIBUTE, new InstancedBufferAttribute(new Float32Array(capacity), 1))
+  geometry.setAttribute(FRONT_ATTRIBUTE, new InstancedBufferAttribute(new Float32Array(capacity * 4), 4))
 }
+
+/** The cab region's rect in UV space, for the shader to tell a cab face by. */
+const CAB_UV = uvRect('cab')
 
 /** Load the baked atlas. Masks are data, not colour: no sRGB decode. */
 export function loadAtlas(baseUrl: string): Texture {
@@ -315,8 +327,10 @@ export function buildRakeMaterial(atlas: Texture): {
         /* glsl */ `#include <common>
         attribute vec3 ${STRIPE_ATTRIBUTE};
         attribute float ${SEED_ATTRIBUTE};
+        attribute vec4 ${FRONT_ATTRIBUTE};
         varying vec3 vStripe;
         varying float vSeed;
+        varying vec4 vFront;
         varying vec2 vAtlasUv;
         varying float vSideV;`,
       )
@@ -325,6 +339,7 @@ export function buildRakeMaterial(atlas: Texture): {
         /* glsl */ `#include <begin_vertex>
         vStripe = ${STRIPE_ATTRIBUTE};
         vSeed = ${SEED_ATTRIBUTE};
+        vFront = ${FRONT_ATTRIBUTE};
         vAtlasUv = uv;
         // Height up the body, in the same 0..1 the atlas side region uses:
         // v 0 at the roof gutter, 1 at the bottom of the skirt.
@@ -338,6 +353,7 @@ export function buildRakeMaterial(atlas: Texture): {
         uniform float uNight;
         varying vec3 vStripe;
         varying float vSeed;
+        varying vec4 vFront;
         varying vec2 vAtlasUv;
         varying float vSideV;`,
       )
@@ -361,6 +377,14 @@ export function buildRakeMaterial(atlas: Texture): {
         float band = smoothstep(${BAND_TOP_V.toFixed(4)} - 0.02, ${BAND_TOP_V.toFixed(4)}, vSideV)
                    * (1.0 - smoothstep(${BAND_BOTTOM_V.toFixed(4)}, ${BAND_BOTTOM_V.toFixed(4)} + 0.02, vSideV));
         vec3 col = mix(body, vStripe, band);
+        // The cab face is the only surface that samples the cab region, so
+        // that is where the front paint goes — over the band, under the
+        // glass and the panel lines.
+        vec2 cabMin = vec2(${CAB_UV.offset[0].toFixed(5)}, ${CAB_UV.offset[1].toFixed(5)});
+        vec2 cabMax = cabMin + vec2(${CAB_UV.scale[0].toFixed(5)}, ${CAB_UV.scale[1].toFixed(5)});
+        float onCab = step(cabMin.x, vAtlasUv.x) * step(vAtlasUv.x, cabMax.x)
+                    * step(cabMin.y, vAtlasUv.y) * step(vAtlasUv.y, cabMax.y);
+        col = mix(col, vFront.rgb, vFront.a * onCab);
         // Glass: darker than the body by day, and it reflects more.
         col = mix(col, mix(vec3(0.10, 0.13, 0.16), col, 0.18), window);
         // Seams and the underframe, then the grime over everything.
@@ -629,3 +653,40 @@ export const RUNNING_GEAR_COLOR = new Color('#3e4247')
 export function isMotorCoach(kit: RoofKit, coach: number): boolean {
   return kit.pantographs.some((p) => p.coach === coach)
 }
+
+/* -------------------------------------------------------------------------
+ * Cab lamps (#42)
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Cab-local position of a feature the atlas paints on the cab face, from its
+ * region (u across the face, h in real metres above the floor) — the inverse
+ * of the cap's own UV mapping in buildBody, so a lamp lands on its case.
+ */
+const CAB_TAPER = 0.62
+function onCabFace(u: number, h: number): [number, number] {
+  return [(u - 0.5) * BODY_W * CAB_TAPER, (h / SIDE_HEIGHT_M - 0.5 + FLOOR_FRAC) * BODY_H]
+}
+
+function cabQuad(u0: number, h0: number, u1: number, h1: number): BufferGeometry {
+  const [x0, y0] = onCabFace(u0, h0)
+  const [x1, y1] = onCabFace(u1, h1)
+  // Just proud of the face, so it never fights the cap for depth.
+  return box(Math.abs(x1 - x0), Math.abs(y1 - y0), 0.3, (x0 + x1) / 2, (y0 + y1) / 2, NOSE_L / 2 + 0.1)
+}
+
+/**
+ * Lamps on a cab face, over the cases the atlas paints for them: the two
+ * headlights low, the two markers high (lit red at the trailing end), and
+ * the LED destination board over the windscreens.
+ */
+export function buildCabLampGeometry(kind: 'head' | 'tail' | 'board'): BufferGeometry {
+  if (kind === 'head') return mergeGeometries([cabQuad(0.17, 0.58, 0.28, 0.82), cabQuad(0.72, 0.58, 0.83, 0.82)])
+  if (kind === 'tail') return mergeGeometries([cabQuad(0.1, 2.37, 0.17, 2.53), cabQuad(0.83, 2.37, 0.9, 2.53)])
+  return cabQuad(0.3, 2.42, 0.7, 2.56)
+}
+
+export const HEADLAMP_COLOR = new Color('#fff3c4')
+export const TAIL_LAMP_COLOR = new Color('#ff2a1a')
+/** WR's destination boards are amber LED. */
+export const BOARD_COLOR = new Color('#ffa21f')

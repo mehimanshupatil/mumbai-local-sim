@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Vector3 } from 'three'
 import type { NetworkData } from '../data/network-types'
 import { trainStates, type Timetable } from '../sim/simulate'
 import { COACH_GAP_SCENE_M, COACH_LENGTH_SCENE_M } from './config'
@@ -23,16 +23,21 @@ import {
   BODY_CENTRE_Y,
   BODY_H,
   BODY_W,
+  BOARD_COLOR,
   BOGIE_Z,
   buildAcUnitGeometry,
   buildBogieGeometry,
   buildCabGeometry,
+  buildCabLampGeometry,
   buildCoachFarGeometry,
   buildCoachGeometry,
   buildPantographGeometry,
   buildRakeMaterial,
   buildUnderframeGeometry,
   buildVentilatorGeometry,
+  EMU_FRONT,
+  FRONT_ATTRIBUTE,
+  HEADLAMP_COLOR,
   isMotorCoach,
   loadAtlas,
   LIVERY,
@@ -44,6 +49,7 @@ import {
   RUNNING_GEAR_COLOR,
   SEED_ATTRIBUTE,
   STRIPE_ATTRIBUTE,
+  TAIL_LAMP_COLOR,
   VENTILATOR_Z,
 } from './rake-visual'
 import {
@@ -87,6 +93,11 @@ const BULK_MAX = 3.5
 /** Most pans any Service Type carries, for instance capacity. */
 const MAX_PANS_PER_RAKE = 4
 
+/** A lamp: dark glass by day with a little glow, lit properly after dark. */
+function lamp(color: Color): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color: '#202020', emissive: color, emissiveIntensity: 1, roughness: 0.3 })
+}
+
 let warnedCapacity = false
 
 /**
@@ -124,6 +135,9 @@ export function Fleet({
   const bogieRef = useRef<InstancedMesh>(null)
   const motorGearRef = useRef<InstancedMesh>(null)
   const trailerGearRef = useRef<InstancedMesh>(null)
+  const headRef = useRef<InstancedMesh>(null)
+  const tailRef = useRef<InstancedMesh>(null)
+  const boardRef = useRef<InstancedMesh>(null)
   const kitLocal = useMemo(() => new Matrix4(), [])
   const kitWorld = useMemo(() => new Matrix4(), [])
   const dummy = useMemo(() => new Object3D(), [])
@@ -152,6 +166,12 @@ export function Fleet({
       motorGear: buildUnderframeGeometry(true),
       trailerGear: buildUnderframeGeometry(false),
       runningGear: new MeshStandardMaterial({ color: RUNNING_GEAR_COLOR, roughness: 0.8, metalness: 0.4 }),
+      head: buildCabLampGeometry('head'),
+      tail: buildCabLampGeometry('tail'),
+      board: buildCabLampGeometry('board'),
+      headMaterial: lamp(HEADLAMP_COLOR),
+      tailMaterial: lamp(TAIL_LAMP_COLOR),
+      boardMaterial: lamp(BOARD_COLOR),
       // Raised or folded, a pan is the same bare metal.
       panMaterial: new MeshStandardMaterial({ color: PANTOGRAPH_COLOR, roughness: 0.5, metalness: 0.6 }),
     }
@@ -194,12 +214,22 @@ export function Fleet({
     const bogies = bogieRef.current
     const motorGear = motorGearRef.current
     const trailerGear = trailerGearRef.current
+    const heads = headRef.current
+    const tails = tailRef.current
+    const boards = boardRef.current
     if (
       !near || !far || !cabs || !lights || !riders || !pans || !pansDown || !acUnits || !vents ||
-      !bogies || !motorGear || !trailerGear
+      !bogies || !motorGear || !trailerGear || !heads || !tails || !boards
     )
       return
     visual.uniforms.uNight.value = night
+    // Headlights burn day and night on the real stock; the night just makes
+    // them read. The LED board is the same brightness whatever the hour.
+    visual.headMaterial.emissiveIntensity = 0.9 + night * 2.6
+    visual.tailMaterial.emissiveIntensity = 0.7 + night * 1.8
+    visual.boardMaterial.emissiveIntensity = 1.1
+    const frontOf = (mesh: InstancedMesh) =>
+      mesh.geometry.getAttribute(FRONT_ATTRIBUTE) as InstancedBufferAttribute
     const stripeOf = (mesh: InstancedMesh) =>
       mesh.geometry.getAttribute(STRIPE_ATTRIBUTE) as InstancedBufferAttribute
     const seedOf = (mesh: InstancedMesh) =>
@@ -265,6 +295,10 @@ export function Fleet({
     let bogieN = 0
     let motorGearN = 0
     let trailerGearN = 0
+    let headN = 0
+    let tailN = 0
+    let boardN = 0
+    let lightN = 0
     /** Put one part on the coach whose matrix `dummy` holds, at coach-local (y, z). */
     const onCoach = (mesh: InstancedMesh, n: number, y: number, z: number, flip = false) => {
       kitLocal.makeRotationY(flip ? Math.PI : 0).setPosition(0, y, z)
@@ -411,7 +445,9 @@ export function Fleet({
       dummy.rotation.set(0, tip.angleRad, 0)
       dummy.scale.set(bulk * 0.6, bulk * 0.6, 1)
       dummy.updateMatrix()
-      lights.setMatrixAt(rake, dummy.matrix)
+      // A near rake carries real lamps on its cab face; this box is the
+      // glow a far one keeps, or the corridor loses its trains after dark.
+      if (!detailed) lights.setMatrixAt(lightN++, dummy.matrix)
       // Cab ends cap a near rake, pointing outward along travel. Beyond the
       // detail distance a 14 scene-m nose is subpixel, so it is simply gone.
       if (detailed) {
@@ -432,7 +468,14 @@ export function Fleet({
           cabs.setColorAt(cabN, livery.body)
           stripeOf(cabs).setXYZ(cabN, livery.stripe.r, livery.stripe.g, livery.stripe.b)
           seedOf(cabs).setX(cabN, seed)
+          const emu = state.serviceType !== 'express'
+          frontOf(cabs).setXYZW(cabN, EMU_FRONT.r, EMU_FRONT.g, EMU_FRONT.b, emu ? 1 : 0)
           cabN++
+          // The leading cab shows its headlights, the trailing one its red
+          // tail lamps; an EMU shows its destination board at both ends.
+          if (flip === 0) heads.setMatrixAt(headN++, dummy.matrix)
+          else tails.setMatrixAt(tailN++, dummy.matrix)
+          if (emu) boards.setMatrixAt(boardN++, dummy.matrix)
         }
       }
       rake++
@@ -443,7 +486,10 @@ export function Fleet({
     far.count = farN
     cabs.count = cabN
     riders.count = riderN
-    lights.count = rake
+    lights.count = lightN
+    heads.count = headN
+    tails.count = tailN
+    boards.count = boardN
     pans.count = panN
     pansDown.count = panDownN
     acUnits.count = acUnitN
@@ -453,6 +499,7 @@ export function Fleet({
     trailerGear.count = trailerGearN
     for (const mesh of [
       near, far, cabs, lights, riders, pans, pansDown, acUnits, vents, bogies, motorGear, trailerGear,
+      heads, tails, boards,
     ]) {
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
@@ -474,6 +521,7 @@ export function Fleet({
       stripeOf(mesh).needsUpdate = true
       seedOf(mesh).needsUpdate = true
     }
+    frontOf(cabs).needsUpdate = true
   })
 
   /** Clicking any coach selects the Service that rake is working. */
@@ -542,6 +590,14 @@ export function Fleet({
       >
         <meshStandardMaterial color={ROOF_KIT_COLOR} roughness={0.8} metalness={0.2} />
       </instancedMesh>
+      {/* Cab lamps, over the cases the atlas paints for them. */}
+      <instancedMesh ref={headRef} args={[visual.head, visual.headMaterial, MAX_NEAR_RAKES]} frustumCulled={false} />
+      <instancedMesh ref={tailRef} args={[visual.tail, visual.tailMaterial, MAX_NEAR_RAKES]} frustumCulled={false} />
+      <instancedMesh
+        ref={boardRef}
+        args={[visual.board, visual.boardMaterial, MAX_NEAR_RAKES * 2]}
+        frustumCulled={false}
+      />
       {/* Running gear under the near-LOD coaches. */}
       <instancedMesh
         ref={bogieRef}
