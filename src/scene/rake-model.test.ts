@@ -24,7 +24,7 @@ describe('baked Rake model', () => {
 
   it('carries every part Fleet instances, by name', () => {
     expect([...meshes.keys()].sort()).toEqual(
-      ['cab_front', 'cab_rear', 'coach', 'coach_shadow', 'light_glow', 'pantograph'].sort(),
+      ['cab_front', 'cab_rear', 'coach', 'coach_shadow', 'destination_board', 'light_glow', 'pantograph', 'tail_lamps'].sort(),
     )
   })
 
@@ -50,6 +50,34 @@ describe('baked Rake model', () => {
     expect(pitch).toBeLessThan(23.7)
     // Fleet spaces the vehicles by the config, so the two must agree.
     expect(COACH_PITCH_M).toBeCloseTo(pitch, 2)
+  })
+
+  it('tags the side-window glass, and only that, on every vehicle', () => {
+    for (const name of ['cab_front', 'coach', 'cab_rear']) {
+      const prim = meshes.get(name)!.listPrimitives()[0]
+      const tag = prim.getAttribute('_WINDOW')!
+      const position = prim.getAttribute('POSITION')!
+      let tagged = 0
+      const at: number[] = []
+      for (let i = 0; i < tag.getCount(); i++) {
+        if (!tag.getScalar(i)) continue
+        tagged++
+        position.getElement(i, at)
+        expect(Math.abs(at[0])).toBeGreaterThan(1.5) // on the sides
+        expect(at[1]).toBeGreaterThan(2) // between sill and head
+        expect(at[1]).toBeLessThan(3.3)
+      }
+      expect(tagged).toBeGreaterThan(1000)
+    }
+  })
+
+  it('puts the tail lamps low and the board high on the cab face', () => {
+    const face = bounds('cab_front').max[2]
+    const tail = bounds('tail_lamps')
+    const board = bounds('destination_board')
+    expect(tail.max[1]).toBeLessThan(2.5)
+    expect(board.min[1]).toBeGreaterThan(3)
+    for (const part of [tail, board]) expect(part.max[2]).toBeGreaterThan(face - 1.2) // on the face, not inside the cab
   })
 
   it('raises the pantograph to the roof and lays the shadow on the rail plane', () => {

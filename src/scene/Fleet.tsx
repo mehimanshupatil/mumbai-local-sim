@@ -5,6 +5,7 @@ import {
   type BufferGeometry,
   Color,
   DoubleSide,
+  type InstancedBufferAttribute,
   type InstancedMesh,
   type Mesh,
   MeshBasicMaterial,
@@ -30,6 +31,7 @@ import {
 } from './rake-geometry'
 import { trackForLineAt } from '../sim/lines'
 import { MARKER_PX, RakeMarkers } from './rake-markers'
+import { addSeedAttribute, buildBodyMaterial } from './rake-material'
 import { simClock } from './sim-clock'
 import { buildTrainTrack, poseAt, type TrainTrack } from './track-geometry'
 
@@ -65,6 +67,8 @@ interface RakeModel {
   glow: BufferGeometry
   glowMap: Texture | null
   shadow: BufferGeometry
+  tailLamps: BufferGeometry
+  board: BufferGeometry
 }
 
 function loadRakeModel(): Promise<RakeModel> {
@@ -83,11 +87,25 @@ function loadRakeModel(): Promise<RakeModel> {
       glow: glow.geometry,
       glowMap: (glow.material as MeshStandardMaterial).map,
       shadow: part('coach_shadow').geometry,
+      tailLamps: part('tail_lamps').geometry,
+      board: part('destination_board').geometry,
     }
   })
 }
 
 let warnedCapacity = false
+
+/** A lamp: dark glass by day with a little glow, lit properly after dark. */
+function lamp(color: string): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color: '#202020', emissive: color, emissiveIntensity: 1, roughness: 0.3 })
+}
+
+/** A stable seed per Service, so a Rake keeps its lit windows from frame to frame. */
+function seedOf(id: string): number {
+  let h = 2166136261
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+  return (h >>> 0) % 4096
+}
 
 /**
  * The whole fleet, posed from the sim seam every frame: every Rake is the
@@ -131,6 +149,8 @@ export function Fleet({
   const panRef = useRef<InstancedMesh>(null)
   const glowRef = useRef<InstancedMesh>(null)
   const shadowRef = useRef<InstancedMesh>(null)
+  const tailRef = useRef<InstancedMesh>(null)
+  const boardRef = useRef<InstancedMesh>(null)
   const markers = useMemo(() => new RakeMarkers(MAX_RAKES), [])
   /** Service id per drawn Rake slot, refreshed every frame for click picking. */
   const rakeIds = useRef<string[]>([])
@@ -140,8 +160,12 @@ export function Fleet({
   const materials = useMemo(
     () => ({
       // The supplied colours were painted for an unlit material; lit, they
-      // take the sim's sun, sky and night like everything else.
-      body: new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: DoubleSide }),
+      // take the sim's sun, sky and night like everything else, and the
+      // windows go dark by day and light by night (rake-material.ts).
+      body: buildBodyMaterial(),
+      kit: new MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3, side: DoubleSide }),
+      tail: lamp('#ff2a1a'),
+      board: lamp('#ffa21f'),
       glow: new MeshBasicMaterial({
         color: '#fff3c4',
         transparent: true,
@@ -151,6 +175,16 @@ export function Fleet({
       shadow: new MeshBasicMaterial({ color: '#111827', transparent: true, opacity: 0.39, depthWrite: false }),
     }),
     [],
+  )
+  /** Per-vehicle window seeds, one slot per instance of each vehicle mesh. */
+  const seeds = useMemo(
+    () =>
+      model && {
+        cabFront: addSeedAttribute(model.cabFront, MAX_RAKES),
+        coach: addSeedAttribute(model.coach, MAX_RAKES * MIDDLE),
+        cabRear: addSeedAttribute(model.cabRear, MAX_RAKES),
+      },
+    [model],
   )
   useEffect(() => {
     materials.glow.map = model?.glowMap ?? null
@@ -180,8 +214,14 @@ export function Fleet({
     const pans = panRef.current
     const glows = glowRef.current
     const shadows = shadowRef.current
-    // Headlights burn day and night on the real stock; the night makes them read.
+    const tails = tailRef.current
+    const boards = boardRef.current
+    // Headlights burn day and night on the real stock; the night makes them
+    // read. The LED board is the same brightness whatever the hour.
     materials.glow.opacity = 0.35 + night * 0.65
+    materials.body.uniforms.uNight.value = night
+    materials.tail.emissiveIntensity = 0.7 + night * 1.8
+    materials.board.emissiveIntensity = 1.1
     const states = trainStates(timetables, simClock.t)
     if (states.length > MAX_RAKES && !warnedCapacity) {
       warnedCapacity = true
@@ -248,6 +288,7 @@ export function Fleet({
       const dirSign = yardTrack ? 1 : baseDirSign // nose points from the junction into the yard
       const trackChainageM = yardTrack ? PARKED_RAKE_CHAINAGE_M : state.chainageM
       const refOffset = yardTrack ? 0 : baseRefOffset
+      const seed = seedOf(state.id)
       for (let v = 0; v < COACHES; v++) {
         const alongOffset = refOffset - dirSign * vehicleOffsets[v]
         const pose = poseAt(track, trackChainageM, alongOffset)
@@ -271,11 +312,22 @@ export function Fleet({
         const rear = v === COACHES - 1
         dummy.rotation.set(0, pose.angleRad + (dirSign === 1 ? 0 : Math.PI) + (rear ? Math.PI : 0), 0)
         dummy.updateMatrix()
+        // The leading cab shows its headlights, the trailing one its red tail
+        // lamps; both show the destination board.
         if (v === 0) {
           cabFront?.setMatrixAt(rake, dummy.matrix)
+          seeds?.cabFront.setX(rake, seed)
           glows?.setMatrixAt(rake, dummy.matrix)
-        } else if (rear) cabRear?.setMatrixAt(rake, dummy.matrix)
-        else coach?.setMatrixAt(coachN++, dummy.matrix)
+          boards?.setMatrixAt(rake * 2, dummy.matrix)
+        } else if (rear) {
+          cabRear?.setMatrixAt(rake, dummy.matrix)
+          seeds?.cabRear.setX(rake, seed + v)
+          tails?.setMatrixAt(rake, dummy.matrix)
+          boards?.setMatrixAt(rake * 2 + 1, dummy.matrix)
+        } else {
+          seeds?.coach.setX(coachN, seed + v)
+          coach?.setMatrixAt(coachN++, dummy.matrix)
+        }
         if (PANTOGRAPH_VEHICLES.includes(v)) pans?.setMatrixAt(panN++, dummy.matrix)
         shadows?.setMatrixAt(rake * COACHES + v, dummy.matrix)
       }
@@ -303,6 +355,8 @@ export function Fleet({
       [coach, coachN],
       [pans, panN],
       [shadows, rake * COACHES],
+      [tails, rake],
+      [boards, rake * 2],
     ]
     for (const [mesh, n] of counts) {
       if (!mesh) continue
@@ -315,6 +369,7 @@ export function Fleet({
       // on the next pointer event and nothing when the pointer is still.
       mesh.boundingSphere = null
     }
+    if (seeds) for (const attr of Object.values(seeds) as InstancedBufferAttribute[]) attr.needsUpdate = true
   })
 
   /** Clicking any vehicle selects the Service that Rake is working. */
@@ -340,28 +395,30 @@ export function Fleet({
         <>
           <instancedMesh
             ref={cabFrontRef}
-            args={[model.cabFront, materials.body, MAX_RAKES]}
+            args={[model.cabFront, materials.body.material, MAX_RAKES]}
             frustumCulled={false}
             onClick={pick(1)}
           />
           <instancedMesh
             ref={coachRef}
-            args={[model.coach, materials.body, MAX_RAKES * MIDDLE]}
+            args={[model.coach, materials.body.material, MAX_RAKES * MIDDLE]}
             frustumCulled={false}
             onClick={pick(MIDDLE)}
           />
           <instancedMesh
             ref={cabRearRef}
-            args={[model.cabRear, materials.body, MAX_RAKES]}
+            args={[model.cabRear, materials.body.material, MAX_RAKES]}
             frustumCulled={false}
             onClick={pick(1)}
           />
           <instancedMesh
             ref={panRef}
-            args={[model.pantograph, materials.body, MAX_RAKES * PANTOGRAPH_VEHICLES.length]}
+            args={[model.pantograph, materials.kit, MAX_RAKES * PANTOGRAPH_VEHICLES.length]}
             frustumCulled={false}
           />
           <instancedMesh ref={glowRef} args={[model.glow, materials.glow, MAX_RAKES]} frustumCulled={false} />
+          <instancedMesh ref={tailRef} args={[model.tailLamps, materials.tail, MAX_RAKES]} frustumCulled={false} />
+          <instancedMesh ref={boardRef} args={[model.board, materials.board, MAX_RAKES * 2]} frustumCulled={false} />
           <instancedMesh
             ref={shadowRef}
             args={[model.shadow, materials.shadow, MAX_RAKES * COACHES]}
