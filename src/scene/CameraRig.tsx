@@ -19,17 +19,17 @@ import { simClock } from './sim-clock'
 import { poseAt, type TrainTrack } from './track-geometry'
 
 /** Chase-cam geometry: behind and above the rake, whole train in frame. */
-const CHASE_BACK_M = 1100
-const CHASE_UP_M = 480
+const CHASE_BACK_M = 380
+const CHASE_UP_M = 130
 /** Cab view: driver's eye just ahead of the nose, looking down the rails.
- * Height is above the body (BODY_H is 18) rather than true cab height, which
- * would put the eye inside the roof of the coach behind it. Measured from the
- * rake's *drawn* nose — platformNoseOffsetM shifts that up to ~295 scene-m
+ * Height is about a driver's eye above the rail, and the eye sits just ahead
+ * of the cab face, clear of the roof. Measured from the
+ * rake's *drawn* nose — platformNoseOffsetM shifts that up to ~150 m
  * ahead of the sim chainage near stations, and an eye placed at the chainage
  * instead ends up looking at the back of its own train. */
-const CAB_AHEAD_M = 12
-const CAB_EYE_M = 24
-const CAB_LOOK_AHEAD_M = 700
+const CAB_AHEAD_M = 0.5
+const CAB_EYE_M = 3.2
+const CAB_LOOK_AHEAD_M = 300
 /**
  * Lineside view: the camera is planted beside the track ahead of the train
  * and holds still while the train comes past, instead of tracking it — the
@@ -47,13 +47,13 @@ const LINESIDE_AHEAD_M = 450
  * warehouse. Low, too — a lineside shot wants the rake going past above the
  * lens, not seen down on from office-block height.
  */
-const LINESIDE_LATERAL_M = 85
-const LINESIDE_UP_M = 16
+const LINESIDE_LATERAL_M = 22
+const LINESIDE_UP_M = 2.5
 /** Re-anchor once the rake's tail has cleared the camera by this much. */
 const LINESIDE_PASSED_M = RAKE_LEN + 250
 /** Station focus viewpoint. */
-const STATION_UP_M = 1400
-const STATION_SOUTH_M = 1800
+const STATION_UP_M = 220
+const STATION_SOUTH_M = 320
 
 const desired = new Vector3()
 const lookTarget = new Vector3()

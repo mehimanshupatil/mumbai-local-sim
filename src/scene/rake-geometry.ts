@@ -8,16 +8,15 @@ import type { NetworkData, TrackSection } from '../data/network-types'
 import { YARD_CAPACITY } from '../sim/simulate'
 import { trackForLine } from '../sim/lines'
 import {
-  COACH_GAP_SCENE_M,
-  COACH_LENGTH_SCENE_M,
-  PLATFORM_LENGTH_SCENE_M,
-  TRACK_SPACING_SCENE_M,
+  COACH_PITCH_M,
+  PLATFORM_LENGTH_M,
+  TRACK_SPACING_M,
 } from './config'
 import type { Projection } from './projection'
 import { buildYardRoads, smoothstep, type TrainTrack } from './track-geometry'
 
 export const COACHES = 12
-export const RAKE_LEN = COACHES * (COACH_LENGTH_SCENE_M + COACH_GAP_SCENE_M) - COACH_GAP_SCENE_M
+export const RAKE_LEN = COACHES * COACH_PITCH_M
 
 /**
  * A yard stables its rakes on parallel roads, one rake each — what an EMU
@@ -31,7 +30,7 @@ export const YARD_ROADS = YARD_CAPACITY
 const YARD_THROAT_M = 500
 /** Clear ground either end of a parked rake, so the road reads as a road and
  * not as a rake-shaped piece of ballast. */
-const YARD_ROAD_MARGIN_M = 80
+const YARD_ROAD_MARGIN_M = 30
 /** Straight stabling length past the throat. */
 const YARD_ROAD_M = RAKE_LEN + 2 * YARD_ROAD_MARGIN_M
 /**
@@ -39,7 +38,7 @@ const YARD_ROAD_M = RAKE_LEN + 2 * YARD_ROAD_MARGIN_M
  * the corridor's own ballast margin (see StationDressing's BALLAST_MARGIN_M)
  * plus enough ground that the yard reads as separate from the running lines.
  */
-const YARD_CLEARANCE_M = 72
+const YARD_CLEARANCE_M = 15
 
 /** Where a parked rake's nose sits along its road: clear of the throat. */
 export const PARKED_RAKE_CHAINAGE_M = YARD_THROAT_M + YARD_ROAD_MARGIN_M + RAKE_LEN
@@ -57,7 +56,7 @@ export function buildYardRoadTracks(
           yard.id,
           buildYardRoads(yard, projection, corridor, network.sections, {
             roads: YARD_ROADS,
-            spacingM: TRACK_SPACING_SCENE_M,
+            spacingM: TRACK_SPACING_M,
             clearanceM: YARD_CLEARANCE_M,
             throatM: YARD_THROAT_M,
             roadM: YARD_ROAD_M,
@@ -74,12 +73,12 @@ export function roadForSlot(roads: TrainTrack[], slot: number | null): TrainTrac
 
 /** Lateral offset of a drawn Track from the Route centreline, within one Section. */
 export function trackLateralM(track: number, sectionTracks: number): number {
-  return (trackForLine(track, sectionTracks) - (sectionTracks - 1) / 2) * TRACK_SPACING_SCENE_M
+  return (trackForLine(track, sectionTracks) - (sectionTracks - 1) / 2) * TRACK_SPACING_M
 }
 
 /**
  * Distance over which a Rake slides from one Section's Track to the next one's.
- * 25 scene-m of shift across this reads as a turnout, not a swerve.
+ * 5 m of shift across this reads as a turnout, not a swerve.
  */
 const TRACK_SHIFT_M = 400
 
@@ -121,13 +120,13 @@ export function trackLateralAtChainage(
   return here + smoothstep(intoShift / shift) * (next - here)
 }
 
-/** Length of the cab nose capping each end of a rake. */
-export const NOSE_L = 14
+/** How far a cab's nose runs out past its half of the coach pitch, in the model. */
+export const NOSE_L = 0.65
 /** How close a dwelling rake's nose pulls up to the platform's far edge (in
  * the direction of travel) — a real driver pulls up as far as the starter
  * signal allows, not to the platform's midpoint. */
-const PLATFORM_NOSE_MARGIN_M = 15
-export const PLATFORM_NOSE_OFFSET_M = PLATFORM_LENGTH_SCENE_M / 2 - PLATFORM_NOSE_MARGIN_M
+const PLATFORM_NOSE_MARGIN_M = 10
+export const PLATFORM_NOSE_OFFSET_M = PLATFORM_LENGTH_M / 2 - PLATFORM_NOSE_MARGIN_M
 /**
  * Distance (from the relevant stop, approaching or departing) over which the
  * nose offset blends in/out. Keyed on DISTANCE rather than speed: a speed-based
