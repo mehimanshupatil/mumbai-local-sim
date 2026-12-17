@@ -52,7 +52,7 @@ export const REGION = {
   side: { x: 0, y: 0, w: 1024, h: 512 },
   /** The driving end: windscreen, lights, coupler. */
   cab: { x: 0, y: 512, w: 512, h: 384 },
-  /** Roof: pantograph well, vents, centreline grime. */
+  /** Roof: sheet seams, cable duct, centreline grime. Kit is geometry (#40). */
   roof: { x: 512, y: 512, w: 512, h: 384 },
 } as const satisfies Record<string, Region>
 export type RegionName = keyof typeof REGION
@@ -96,7 +96,7 @@ export const REGION_CHANNELS = {
  * are actually dimensioned from; sideV converts them to region coordinates.
  */
 export const COACH = {
-  /** Over body. COACH_LENGTH_SCENE_M in scene/config.ts is this plus coupling. */
+  /** Over body. COACH_LENGTH_M in scene/config.ts is this plus coupling. */
   bodyLenM: 20.7,
   /** ~12 ft over body — wider than a mainline IR coach. */
   bodyWidthM: 3.66,

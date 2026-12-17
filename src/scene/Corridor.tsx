@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, Vector3, type Group } from 'three'
 import { BufferStop } from './BufferStop'
 import type { NetworkData } from '../data/network-types'
-import { TRACK_SPACING_SCENE_M } from './config'
+import { TRACK_SPACING_M } from './config'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { buildTrackPolylines, terminusStub } from './track-geometry'
@@ -13,27 +13,21 @@ import { createTrackTexture } from './track-texture'
 import { WRBoard } from './WRBoard'
 
 /** Track ribbons float just above the rail formation to avoid z-fighting. */
-const TRACK_LIFT = 0.6
-/** A single track's visible width — real broad-gauge sleepers are ~2.6 m,
- * scaled by RENDER_EXAGGERATION (5x, see config.ts) to ~13 m. */
-export const TRACK_WIDTH_SCENE_M = 13
-/**
- * Length of track covered by one texture tile (4 sleepers, see
- * track-texture.ts). True-to-scale sleeper spacing (~3 scene-m) would be a
- * few px on screen even at the station-focus camera distance (~2.3 km, see
- * CameraRig's STATION_UP_M/STATION_SOUTH_M) and mip down to a blur — sized
- * instead so each sleeper band is legible at that reference distance,
- * matching this project's render-vs-true-scale tradeoff elsewhere (see
- * config.ts's RENDER_EXAGGERATION comment).
- */
-const TRACK_TILE_LENGTH_SCENE_M = 60
+const TRACK_LIFT = 0.12
+/** A single track's visible width: a broad-gauge sleeper (~2.75 m) and a
+ * little ballast, sized so the texture's rails (23% and 77% across) sit at
+ * broad gauge, 1,676 mm apart. */
+export const TRACK_WIDTH_SCENE_M = 3.1
+/** Length of track covered by one texture tile: 4 sleepers at the real
+ * ~0.6 m spacing (see track-texture.ts). */
+const TRACK_TILE_LENGTH_SCENE_M = 2.4
 const STATION_COLOR = '#7b1fa2'
 const FAST_HALT_COLOR = '#e0a020'
 /** WRBoard's own text is sized for close-up reading (see StationDressing);
  * scaled up so the floating corridor-level label stays legible from afar. */
 const LABEL_SCALE = 9
 /** Height of the floating label above its station marker. */
-const LABEL_Y = 520
+const LABEL_Y = 100
 
 /**
  * A single running track as a textured ribbon (ballast+sleeper+rail, see
@@ -93,11 +87,11 @@ export function Corridor({
   onSelectStation: (stationId: string) => void
 }) {
   const { tracks, buffers } = useMemo(() => {
-    const polylines = buildTrackPolylines(network, projection, TRACK_SPACING_SCENE_M)
+    const polylines = buildTrackPolylines(network, projection, TRACK_SPACING_M)
     // Churchgate's tracks are always the first `tracks`-many polylines here,
     // since buildTrackPolylines walks sections in order starting at chainage 0.
     const churchgateTracks = network.sections[0].tracks
-    const stubs = terminusStub(network, projection, TRACK_SPACING_SCENE_M, churchgateTracks)
+    const stubs = terminusStub(network, projection, TRACK_SPACING_M, churchgateTracks)
     return {
       tracks: polylines.map((t, i) => {
         const stub = i < churchgateTracks ? stubs[i].points : []
@@ -209,7 +203,7 @@ function StationMarker({
     const g = ref.current
     if (!g) return
     const dist = camera.position.distanceTo(g.parent?.position ?? g.position)
-    g.scale.setScalar(Math.min(1, Math.max(0.06, dist / 12000)))
+    g.scale.setScalar(Math.min(1, Math.max(0.012, dist / 12000)))
   })
   return (
     <group

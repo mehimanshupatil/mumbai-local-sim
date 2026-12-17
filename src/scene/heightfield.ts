@@ -1,9 +1,8 @@
 /**
  * Baked terrain heightfield (public/terrain/, produced by pnpm bake:terrain).
  * Loaded once at startup; samples answer both geographic and scene-space
- * queries. Heights are real metres; TERRAIN_EXAGGERATION scales scene Y.
+ * queries. Heights are real metres, and so is scene Y (ADR 0005).
  */
-import { TERRAIN_EXAGGERATION } from './config'
 import type { Projection } from './projection'
 
 export interface TerrainMeta {
@@ -19,7 +18,7 @@ export interface Heightfield {
   meta: TerrainMeta
   /** Real metres above sea level at a geographic point (bilinear). */
   sampleGeo: (lon: number, lat: number) => number
-  /** Exaggerated scene Y at a scene-space point. */
+  /** Scene Y (real metres) at a scene-space point. */
   sceneY: (x: number, z: number) => number
   /** Scene Y the rail formation sits at: embanked above ground and water. */
   railY: (x: number, z: number) => number
@@ -35,7 +34,7 @@ export interface Heightfield {
  * here and the track visibly sinks into the terrain at scattered points,
  * not just at the three real water crossings.
  */
-const EMBANKMENT_M = 6
+const EMBANKMENT_M = 3.5
 
 export async function loadHeightfield(projection: Projection): Promise<Heightfield> {
   const base = import.meta.env.BASE_URL
@@ -66,11 +65,11 @@ export async function loadHeightfield(projection: Projection): Promise<Heightfie
 
   const sceneY = (x: number, z: number): number => {
     const [lon, lat] = projection.toGeo(x, z)
-    return sampleGeo(lon, lat) * TERRAIN_EXAGGERATION
+    return sampleGeo(lon, lat)
   }
 
   const railY = (x: number, z: number): number =>
-    Math.max(sceneY(x, z), 0) + EMBANKMENT_M * TERRAIN_EXAGGERATION
+    Math.max(sceneY(x, z), 0) + EMBANKMENT_M
 
   return { meta, sampleGeo, sceneY, railY }
 }

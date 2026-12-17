@@ -158,11 +158,9 @@ export interface YardRoadOptions {
  * The baked record holds only the shed's near and far points, and drawing the
  * straight line between them put the siding *through* the running lines: the
  * corridor curves away from that chord (by 44 m over Mumbai Central's siding,
- * 90 m over Bhayandar's), and the running fan is laterally exaggerated 5x (see
- * config.ts) while a baked shed offset is true-scale, so a real 50 m clearance
- * renders as none at all. Both are fixed by deriving the roads from the
+ * 90 m over Bhayandar's). It is fixed by deriving the roads from the
  * corridor itself — offset along its own normals, and pushed out far enough to
- * clear the exaggerated fan — instead of from the two baked points, which now
+ * clear the running fan — instead of from the two baked points, which now
  * only say which side of the line the shed is on and which way it runs.
  */
 export function buildYardRoads(
@@ -279,7 +277,7 @@ export function terminusStub(
     // corridorSampleStations), not as one 360 m chord. Both take their height
     // from the terrain, so a track that chords a span the bed follows sinks
     // straight through it — which is exactly what a single-segment stub did,
-    // by up to 4.2 scene-m, burying the rails at the terminus.
+    // by up to a few metres, burying the rails at the terminus.
     const points: [number, number][] = []
     for (let s = TERMINUS_STUB_M; s > 0; s -= TURNOUT_SAMPLE_STEP_M) points.push(at(s))
     stubs.push({ points, buffer: at(TERMINUS_STUB_M), angleRad })
@@ -438,7 +436,7 @@ function sectionSampleStations(
  * than the other, the two part company. Sampling the bed on the sparser
  * native vertices alone let it ride straight over dips the denser track
  * polylines follow down into, and the rails vanished under their own
- * ballast (worst case ~3 scene-m, in the turnout windows where the tracks
+ * ballast (worst case ~1 m, in the turnout windows where the tracks
  * densify to 20 m and the bed still stepped 77 m).
  */
 export function corridorSampleStations(network: NetworkData, track: TrainTrack): number[] {

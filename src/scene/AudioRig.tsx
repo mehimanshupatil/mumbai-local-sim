@@ -322,7 +322,7 @@ function curvatureAt(track: TrainTrack, chainageM: number): number {
 /**
  * Where an Announcement comes from: the Platform Face itself, beside the Track
  * the Service is booked on, rather than a point at the middle of the Station.
- * On a six-Track Section the far Face is 125 scene metres across, which is
+ * On a six-Track Section the far Face is ~25 m across, which is
  * audible as a pan when the camera stands between them.
  */
 function facePosition(

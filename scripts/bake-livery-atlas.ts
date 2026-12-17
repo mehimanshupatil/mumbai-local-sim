@@ -304,42 +304,29 @@ function paintCab(px: Pixels): void {
  * ---------------------------------------------------------------------- */
 
 /**
- * Roof plan: u along the body, v across it. A pantograph well over one end
- * (only motor coaches carry one — the geometry decides which coaches get this
- * region, the mask just has it), ventilator rows down the centre, and the
- * centreline grime every EMU roof wears.
+ * Roof plan: u along the body, v across it. Sheet seams, the cable duct along
+ * the centre and the centreline grime every EMU roof wears — and nothing that
+ * stands up off the roof. Pantographs, AC units and ventilators are geometry
+ * (rake-visual.ts, #40) and stand only on the coaches that carry them; painted
+ * here they were on every coach, and next to the real ones they doubled up.
  */
 function paintRoof(px: Pixels): void {
   const region = REGION.roof
-  const vents: ((u: number, v: number) => number)[] = []
-  const VENT_COUNT = 8
-  for (let i = 0; i < VENT_COUNT; i++) {
-    const u = 0.1 + (i * 0.8) / (VENT_COUNT - 1)
-    vents.push(rect(u - 0.022, 0.4, u + 0.022, 0.6, { feather: 0.004 }))
-  }
   paint(
     px,
     region,
     CHANNEL.PANEL,
     union(
-      // Pantograph well and its insulator pads.
-      rect(0.16, 0.22, 0.44, 0.78, { value: 0.9, feather: 0.006 }),
-      rect(0.2, 0.3, 0.24, 0.38, {}),
-      rect(0.36, 0.3, 0.4, 0.38, {}),
-      rect(0.2, 0.62, 0.24, 0.7, {}),
-      rect(0.36, 0.62, 0.4, 0.7, {}),
       // Roof sheet seams across the body, and the cable duct along it.
-      rect(0.48, 0.46, 1, 0.54, { value: 0.8, feather: 0.004 }),
-      ...vents,
+      rect(0, 0.46, 1, 0.54, { value: 0.8, feather: 0.004 }),
+      ...[0.2, 0.4, 0.6, 0.8].map((u) => rect(u - 0.004, 0.08, u + 0.004, 0.92, { value: 0.5, feather: 0.003 })),
     ),
   )
 
-  // Grime: heaviest along the centreline where nothing washes it off, and
-  // pooled around the pantograph well.
+  // Grime: heaviest along the centreline, where nothing washes it off.
   paint(px, region, CHANNEL.DIRT, (u, v) => {
     const centre = 0.55 + 0.45 * (1 - Math.min(1, Math.abs(v - 0.5) / 0.35))
-    const wellPool = 0.35 * (1 - Math.min(1, Math.hypot((u - 0.3) / 0.28, (v - 0.5) / 0.4)))
-    return Math.min(1, centre * (0.5 + 0.5 * grime(u, v, 16, 71)) + Math.max(0, wellPool))
+    return Math.min(1, centre * (0.5 + 0.5 * grime(u, v, 16, 71)))
   })
 }
 

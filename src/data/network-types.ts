@@ -4,8 +4,8 @@
  * fetched at runtime.
  *
  * Coordinates are true-scale WGS84; chainage is metres along the corridor
- * centerline from the origin terminus. Visual exaggeration happens only at
- * render time.
+ * centerline from the origin terminus. The scene draws them at the same real
+ * scale (ADR 0005).
  */
 import type { LonLat } from './geo'
 
