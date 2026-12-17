@@ -105,6 +105,8 @@ _Avoid_: rolling stock (right in prose, too broad here), class, model, unit
 **Livery**:
 The painted scheme a Rake wears — body colour and bands. Decided by Service
 Type and Stock together, never by the Line a Service runs on.
+Today every Rake wears the authored model's own colours (ADR 0004); a Livery
+per Service Type returns with the AC and Express models.
 _Avoid_: paint, colours, skin, texture
 
 **Service Type**:

@@ -13,7 +13,7 @@ import {
   Vector3,
 } from 'three'
 import type { NetworkData } from '../data/network-types'
-import { IS_COARSE_POINTER, PLATFORM_LENGTH_SCENE_M, TRACK_SPACING_SCENE_M } from './config'
+import { IS_COARSE_POINTER, PLATFORM_LENGTH_M, TRACK_SPACING_M } from './config'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { buildYardRoadTracks } from './rake-geometry'
@@ -25,23 +25,32 @@ import {
   projectOnTrack,
   type TrainTrack,
 } from './track-geometry'
-import { TRACK_WIDTH_SCENE_M } from './Corridor'
 import { registerLabel, unregisterLabel } from './station-labels'
 import { platformSlabs } from '../sim/platforms'
 import { BOARD_WIDTH, WRBoard } from './WRBoard'
 
-const BALLAST_MARGIN_M = 22
+const BALLAST_MARGIN_M = 3
 const BALLAST_COLOR = '#57504a'
-const PLATFORM_L = PLATFORM_LENGTH_SCENE_M
-const PLATFORM_W = 32
+const PLATFORM_L = PLATFORM_LENGTH_M
+const PLATFORM_W = 10
 /**
- * An island sits in the gap between two Track ribbons, so it can only be as
- * wide as that gap leaves — a side platform has the whole outside of the fan.
+ * Track centre to platform edge: 1,676 mm on Indian broad gauge, so a coach
+ * (3.66 m wide) clears the edge by a hand's width.
  */
-const ISLAND_PLATFORM_W = TRACK_SPACING_SCENE_M - TRACK_WIDTH_SCENE_M - 3
-const PLATFORM_H = 10
+const PLATFORM_EDGE_M = 1.68
+/**
+ * An island sits between two Tracks, so it can only be as wide as their gap
+ * leaves. With every Track drawn TRACK_SPACING_M apart that is a sliver: real
+ * Tracks spread apart around an island, and they will once the Tracks are
+ * drawn from OSM (#51). Until then the island is the gap a coach leaves.
+ */
+const ISLAND_PLATFORM_W = TRACK_SPACING_M - 2 * PLATFORM_EDGE_M
+/** Platform top above rail: WR's suburban platforms stand ~0.9 m. */
+const PLATFORM_H = 0.9
+/** How far the platform's walls run down below rail level, into the embankment. */
+const PLATFORM_FOOT_M = 0.5
 const PLATFORM_COLOR = '#8f8a84'
-const BOARD_Y = 150
+const BOARD_Y = 40
 /**
  * These boards are the close-up representation of a Station's name; Corridor's
  * floating label is the far one. Which of the two draws, and whether either
@@ -60,16 +69,16 @@ const BOARD_Y = 150
  * these are specks, and they are meant for the views that get close enough to
  * read them.
  */
-const PLATFORM_BOARD_W = PLATFORM_W * 0.8
+const PLATFORM_BOARD_W = 4.5
 const PLATFORM_BOARD_SCALE = PLATFORM_BOARD_W / BOARD_WIDTH
-const PLATFORM_BOARD_POST_H = 13
+const PLATFORM_BOARD_POST_H = 2.2
 /** Boards per platform face — one turned toward each end. */
 const PLATFORM_BOARDS = 2
 /** How far in from the platform end a board stands. */
-const PLATFORM_BOARD_INSET_M = 70
+const PLATFORM_BOARD_INSET_M = 25
 /** Past this the platform boards are too small to resolve, so skip drawing
  * them rather than paying for a few hundred text meshes every frame. */
-const PLATFORM_BOARD_VISIBLE_M = 3500
+const PLATFORM_BOARD_VISIBLE_M = 700
 /** Sample points along a platform's length — enough to read as following the
  * local track curve on a bend (e.g. Bandra, Dadar) without a visible facet. */
 const PLATFORM_STEPS = 6
@@ -84,10 +93,9 @@ const BUILDINGS_PER_STATION = IS_COARSE_POINTER ? 8 : 24
  * gives each block its own pattern of lit and dark.
  */
 const WINDOWS_PER_BUILDING = IS_COARSE_POINTER ? 4 : 10
-/** Sized like everything else here — a true-scale window is sub-pixel even
- * at the station camera's ~2.3 km (see config.ts's RENDER_EXAGGERATION). */
-const WINDOW_W = 15
-const WINDOW_H = 9
+/** A pair of windows' worth of lit facade. */
+const WINDOW_W = 2.4
+const WINDOW_H = 1.6
 const WINDOW_COLOR = '#ffd9a0'
 /**
  * Street lighting. Windows alone only read from close in — from corridor
@@ -97,8 +105,8 @@ const WINDOW_COLOR = '#ffd9a0'
  */
 const LAMPS_PER_STATION = IS_COARSE_POINTER ? 25 : 80
 const LAMP_COLOR = '#ffb765'
-const LAMP_RADIUS = 3.5
-const LAMP_HEIGHT = 12
+const LAMP_RADIUS = 0.5
+const LAMP_HEIGHT = 6
 /** Buildings with any lights on at all — the rest stay dark, so the city
  * doesn't read as uniformly occupied at 03:00. */
 const LIT_BUILDING_SHARE = 0.72
@@ -108,7 +116,7 @@ const LIT_BUILDING_SHARE = 0.72
  * where the roads are — so blocks were landing on top of them, and a yard
  * read as a car shed inside an office park.
  */
-const YARD_CLEAR_M = 45
+const YARD_CLEAR_M = 15
 /**
  * Clear ground either side of the running lines. The scatter lays blocks out
  * along the station's own straight tangent, up to 800 m either way — but the
@@ -117,7 +125,7 @@ const YARD_CLEAR_M = 45
  * against the corridor itself rather than the station's local frame, which is
  * the only way to catch it.
  */
-const CORRIDOR_CLEAR_M = PLATFORM_W + 30
+const CORRIDOR_CLEAR_M = PLATFORM_W + 15
 
 /** Deterministic PRNG so the city never reshuffles between loads. */
 function mulberry32(seed: number) {
@@ -138,10 +146,10 @@ function mulberry32(seed: number) {
  * forced by the same rule — the bed only stays under the rails where it
  * chords no longer a span of terrain than the tracks do:
  *
- * - Across: a 6-track section's cross-section is ~194 scene-m wide, and one
+ * - Across: a 6-track section's cross-section is ~31 m wide, and one
  *   straight chord between its two edges rides above every dip in between,
- *   swallowing the tracks that follow the ground down (worst case ~4.7
- *   scene-m, near Mumbai Central).
+ *   swallowing the tracks that follow the ground down (worst case ~1.9
+ *   m, near Mumbai Central).
  * - Along: the tracks densify to 20 m inside each turnout window (see
  *   track-geometry), so the bed samples the same stations rather than the
  *   sparser ~77 m native centreline vertices.
@@ -162,7 +170,7 @@ function ballastGeometry(network: NetworkData, track: TrainTrack, heightfield: H
     const nx = -Math.cos(pose.angleRad)
     const nz = Math.sin(pose.angleRad)
     const section = sectionAtChainage(network.sections, chainageM)
-    const half = (section.tracks * TRACK_SPACING_SCENE_M) / 2 + BALLAST_MARGIN_M
+    const half = (section.tracks * TRACK_SPACING_M) / 2 + BALLAST_MARGIN_M
     for (let c = 0; c <= BALLAST_COLUMNS; c++) {
       const lateral = -half + (2 * half * c) / BALLAST_COLUMNS
       const px = pose.x + nx * lateral
@@ -215,10 +223,10 @@ function platformGeometry(
     const oy = heightfield.railY(ox, oz)
     // 4 verts per step: innerTop, outerTop, innerBottom, outerBottom.
     positions.push(
-      ix, iy + PLATFORM_H - 1, iz,
-      ox, oy + PLATFORM_H - 1, oz,
-      ix, iy - 1, iz,
-      ox, oy - 1, oz,
+      ix, iy + PLATFORM_H, iz,
+      ox, oy + PLATFORM_H, oz,
+      ix, iy - PLATFORM_FOOT_M, iz,
+      ox, oy - PLATFORM_FOOT_M, oz,
     )
     if (k > 0) {
       const a = (k - 1) * 4
@@ -312,7 +320,7 @@ export function StationDressing({
   const platforms = useMemo(
     () =>
       stations.flatMap((station) => {
-        const centre = (t: number) => (t - (station.tracks - 1) / 2) * TRACK_SPACING_SCENE_M
+        const centre = (t: number) => (t - (station.tracks - 1) / 2) * TRACK_SPACING_M
         return platformSlabs(faceTracks.get(station.id) ?? [], station.tracks).map((slab, i) => {
           // An island has to fit the gap the Track ribbons leave between them;
           // a side platform has the whole outside of the fan to spread into.
@@ -320,7 +328,7 @@ export function StationDressing({
           const width = isIsland ? ISLAND_PLATFORM_W : PLATFORM_W
           const centerOffset = isIsland
             ? (centre(slab.tracks[0]!) + centre(slab.tracks[1]!)) / 2
-            : centre(slab.tracks[0]!) + slab.side * (TRACK_WIDTH_SCENE_M / 2 + width / 2 + 2)
+            : centre(slab.tracks[0]!) + slab.side * (PLATFORM_EDGE_M + width / 2)
           return {
             key: `${station.id}-${i}`,
             station,
@@ -347,9 +355,9 @@ export function StationDressing({
         }[] = []
         for (const side of [1, -1] as const) {
           const centerOffset =
-            ((station.tracks * TRACK_SPACING_SCENE_M) / 2 + PLATFORM_W / 2 + 6) * side
+            (((station.tracks - 1) * TRACK_SPACING_M) / 2 + PLATFORM_EDGE_M + PLATFORM_W / 2) * side
           // Set in from the platform's track-side edge, clear of the coaches.
-          const offset = centerOffset - side * (PLATFORM_W / 2 - 5)
+          const offset = centerOffset - side * (PLATFORM_W / 2 - 1.5)
           for (let k = 0; k < PLATFORM_BOARDS; k++) {
             // One toward each end of the platform, each turned to face the
             // end it is nearest, so a train arriving from either direction
@@ -434,7 +442,7 @@ export function StationDressing({
       const nz = Math.sin(s.angleRad)
       const fx = Math.sin(s.angleRad)
       const fz = Math.cos(s.angleRad)
-      const corridorHalf = (s.tracks * TRACK_SPACING_SCENE_M) / 2 + PLATFORM_W + 40
+      const corridorHalf = (s.tracks * TRACK_SPACING_M) / 2 + PLATFORM_W + 40
       for (let i = 0; i < LAMPS_PER_STATION; i++) {
         const side = rand() > 0.5 ? 1 : -1
         const lateral = corridorHalf + rand() * 900
@@ -459,9 +467,9 @@ export function StationDressing({
         const z = s.z + nz * lateral * side + fz * along
         const ground = heightfield.sceneY(x, z)
         if (ground < 2) continue // keep out of the sea and creeks
-        const w = 40 + rand() * 50
-        const h = 25 + rand() * 65
-        const d = 40 + rand() * 50
+        const w = 12 + rand() * 20
+        const h = 9 + rand() * 40
+        const d = 12 + rand() * 20
         const halfDiag = Math.hypot(w, d) / 2
         if (yardRoadPoints.some((p) => Math.hypot(p[0] - x, p[1] - z) < halfDiag + YARD_CLEAR_M)) {
           continue
@@ -469,7 +477,7 @@ export function StationDressing({
         const onCorridor = projectOnTrack(track, x, z)
         const railHalf =
           (sectionAtChainage(network.sections, onCorridor.alongM / track.scale).tracks *
-            TRACK_SPACING_SCENE_M) /
+            TRACK_SPACING_M) /
           2
         if (Math.abs(onCorridor.lateralM) < railHalf + halfDiag + CORRIDOR_CLEAR_M) continue
         q.setFromAxisAngle(up, s.angleRad + (rand() - 0.5) * 0.4)
