@@ -15,16 +15,16 @@
 export const TRACK_SPACING_M = 5
 
 /**
- * One coach and the gap to the next: 22.83 m a coach, the pitch of the
- * authored Rake (assets/rake), and ~12 × that for a 12-car Rake, ~272 m.
+ * Centre to centre of two neighbouring vehicles in a Rake: the authored
+ * model's spacing (pnpm bake:rake reads it off the supplied placement, and
+ * rake-model.test.ts holds the two together). A 12-car Rake is ~282 m.
  */
-export const COACH_LENGTH_M = 21.3
-export const COACH_GAP_M = 1.53
+export const COACH_PITCH_M = 23.52
 
 /**
  * Height of the overhead contact wire above the rail. Indian 25 kV OHE runs
- * the contact wire at ~5.5–5.6 m in the open. Shared by Wayside (strings the
- * wire) and rake-visual (raises the pans to meet it).
+ * the contact wire at ~5.5–5.6 m in the open, which is where the authored
+ * Rake's raised pantographs reach. Wayside strings the wire at it.
  */
 export const CONTACT_WIRE_Y = 5.55
 
