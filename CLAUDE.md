@@ -15,7 +15,7 @@ where a Section has fewer Tracks than Lines. "lane" is not a word here.
 ## Architecture (spec-mandated seams)
 
 - `src/sim/` — pure simulation core: `(network, services, simTime) → TrainState[]`. **No React or three.js imports here, ever.** Deterministic: same inputs, same output.
-- `src/data/` — baked network JSON (`western.json`) + line-agnostic types. True-scale WGS84/chainage data; visual exaggeration happens only at render time (`src/scene/config.ts`).
+- `src/data/` — baked network JSON (`western.json`) + line-agnostic types. True-scale WGS84/chainage data, and the scene draws it at the same real-life scale: every size in `src/scene/` is real metres, with trains kept visible from afar by screen-space markers (`rake-markers.ts`), not by drawing them bigger (ADR 0005).
 - `src/scene/` — rendering layer; consumes sim output. The train visual is swappable: `rake-visual.ts` builds a Rake's geometry and its mask material (pure, no per-frame work), `Fleet.tsx` only instances and poses them.
 - Future Routes (Central, Harbour, Metro) must arrive as new baked datasets, not new code paths.
 

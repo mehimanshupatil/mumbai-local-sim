@@ -6,8 +6,7 @@
  *
  * The geometry is built from the same proportions the atlas was baked from
  * (src/scene/livery-atlas.ts), so a window in the texture lands where the
- * window is on the body. Both are in metres there; here they are multiplied
- * up by the scene's exaggeration, the same lie every other visual tells.
+ * window is on the body. Both are in metres, at real-life scale (ADR 0005).
  */
 import {
   BoxGeometry,
@@ -27,7 +26,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { ServiceType } from '../sim/types'
-import { CONTACT_WIRE_Y, COACH_LENGTH_SCENE_M } from './config'
+import { CONTACT_WIRE_Y, COACH_LENGTH_M } from './config'
 import {
   ATLAS_PATH,
   CHANNEL,
@@ -39,9 +38,9 @@ import {
 } from './livery-atlas'
 import { NOSE_L } from './rake-geometry'
 
-/** Body width and height in scene units — the exaggerated 3.66 m x 3.9 m body. */
-export const BODY_W = 18
-export const BODY_H = 18
+/** Body width and height: the real 3.66 m x 3.9 m body (ADR 0005). */
+export const BODY_W = COACH.bodyWidthM
+export const BODY_H = SIDE_HEIGHT_M
 
 /**
  * Liveries by Service Type: body and waist band. Decided by Service Type and
@@ -223,7 +222,7 @@ function buildBody({
 
 /** A detailed coach: full length, masked on every visible face. */
 export function buildCoachGeometry(): BufferGeometry {
-  return buildBody({ lengthZ: COACH_LENGTH_SCENE_M })
+  return buildBody({ lengthZ: COACH_LENGTH_M })
 }
 
 /**
@@ -241,7 +240,7 @@ export function buildCabGeometry(): BufferGeometry {
  * the geometry Fleet's distance-fattening lie reads well on.
  */
 export function buildCoachFarGeometry(): BoxGeometry {
-  return new BoxGeometry(BODY_W, BODY_H, COACH_LENGTH_SCENE_M)
+  return new BoxGeometry(BODY_W, BODY_H, COACH_LENGTH_M)
 }
 
 /** Per-instance data the mask material needs beyond instanceColor. */
@@ -512,10 +511,10 @@ export const ROOF_KIT: Record<ServiceType, RoofKit> = {
 export const ROOF_Y = BODY_H / 2
 
 /**
- * Scene units per real metre, per axis — the same uneven lie the body tells:
- * length is exaggerated 2x, the section ~5x across and ~4.6x up.
+ * Scene metres per real metre, per axis: all 1 at real-life scale (ADR 0005),
+ * kept so the roof and running gear follow if the body's dimensions change.
  */
-const ALONG = COACH_LENGTH_SCENE_M / 21.3
+const ALONG = COACH_LENGTH_M / 21.3
 const ACROSS = BODY_W / COACH.bodyWidthM
 const UP = BODY_H / SIDE_HEIGHT_M
 
@@ -598,7 +597,7 @@ export function buildAcUnitGeometry(): BufferGeometry {
 }
 
 /** Where each AC unit sits along an AC coach: two, a quarter in from each end. */
-export const AC_UNIT_Z = [-0.27, 0.27].map((f) => f * COACH_LENGTH_SCENE_M)
+export const AC_UNIT_Z = [-0.27, 0.27].map((f) => f * COACH_LENGTH_M)
 
 /** A roof ventilation unit on the non-AC stock: small, low, a few per car. */
 export function buildVentilatorGeometry(): BufferGeometry {
@@ -610,7 +609,7 @@ export function buildVentilatorGeometry(): BufferGeometry {
 }
 
 /** Ventilators along a non-AC coach, clear of where a pan may stand. */
-export const VENTILATOR_Z = [-0.3, -0.1, 0.1, 0.3].map((f) => f * COACH_LENGTH_SCENE_M)
+export const VENTILATOR_Z = [-0.3, -0.1, 0.1, 0.3].map((f) => f * COACH_LENGTH_M)
 
 /** Roof kit is painted roof grey; a pan is darker, bare metal and insulators. */
 export const ROOF_KIT_COLOR = new Color('#8b9096')
@@ -623,20 +622,20 @@ export const PANTOGRAPH_COLOR = new Color('#3d4247')
 /** Rail level in coach-local space: Fleet stands the body BODY_CENTRE_Y above it. */
 const RAIL_Y = -BODY_CENTRE_Y
 /**
- * Where the drawn rails are, either side of a Track's centre: the track
- * texture paints them at 23% and 77% of a 13-unit ribbon (track-texture.ts,
- * Corridor's TRACK_WIDTH_SCENE_M), so a wheel set there runs on them.
+ * Where the rails are, either side of a Track's centre: half of broad gauge,
+ * 1,676 mm. The track texture paints them at 23% and 77% of Corridor's
+ * TRACK_WIDTH_SCENE_M ribbon, which is sized so the two agree.
  */
-const RAIL_HALF_GAUGE = 3.5
+const RAIL_HALF_GAUGE = 0.838
 
 /** EMU wheel, 952 mm new (IRIMEE EMU reading material); Bo-Bo, 2,896 mm base. */
 const WHEEL_R = (0.952 / 2) * UP
 const WHEELBASE = 2.896 * ALONG
-/** Bogie centres, ~14.8 m on ICF stock — scaled by the length lie. */
+/** Bogie centres, ~14.8 m on ICF stock. */
 export const BOGIE_Z = [-1, 1].map((s) => s * (14.8 / 2) * ALONG)
 
 function wheel(x: number, z: number): BufferGeometry {
-  const g = new CylinderGeometry(WHEEL_R, WHEEL_R, 0.5, 12)
+  const g = new CylinderGeometry(WHEEL_R, WHEEL_R, 0.14, 12)
   g.applyMatrix4(new Matrix4().makeRotationZ(Math.PI / 2))
   g.applyMatrix4(new Matrix4().makeTranslation(x, RAIL_Y + WHEEL_R, z))
   return g
@@ -649,15 +648,15 @@ function wheel(x: number, z: number): BufferGeometry {
  */
 export function buildBogieGeometry(): BufferGeometry {
   const axleY = RAIL_Y + WHEEL_R
-  const frameX = RAIL_HALF_GAUGE + 1.0
+  const frameX = RAIL_HALF_GAUGE + 0.25
   return mergeGeometries([
     ...[-1, 1].flatMap((sx) =>
       [-1, 1].map((sz) => wheel(sx * RAIL_HALF_GAUGE, (sz * WHEELBASE) / 2)),
     ),
-    ...[-1, 1].map((sx) => box(0.7, 0.5 * UP, WHEELBASE + 0.9 * ALONG, sx * frameX, axleY + 0.05 * UP, 0)),
+    ...[-1, 1].map((sx) => box(0.15, 0.5 * UP, WHEELBASE + 0.9 * ALONG, sx * frameX, axleY + 0.05 * UP, 0)),
     // Axle boxes, where the frames bear on the axles.
     ...[-1, 1].flatMap((sx) =>
-      [-1, 1].map((sz) => box(0.9, 0.3 * UP, 0.35 * ALONG, sx * frameX, axleY, (sz * WHEELBASE) / 2)),
+      [-1, 1].map((sz) => box(0.2, 0.3 * UP, 0.35 * ALONG, sx * frameX, axleY, (sz * WHEELBASE) / 2)),
     ),
     box(2 * frameX, 0.35 * UP, 0.5 * ALONG, 0, axleY + 0.1 * UP, 0),
   ])
@@ -711,7 +710,7 @@ function cabQuad(u0: number, h0: number, u1: number, h1: number): BufferGeometry
   const [x0, y0] = onCabFace(u0, h0)
   const [x1, y1] = onCabFace(u1, h1)
   // Just proud of the face, so it never fights the cap for depth.
-  return box(Math.abs(x1 - x0), Math.abs(y1 - y0), 0.3, (x0 + x1) / 2, (y0 + y1) / 2, NOSE_L / 2 + 0.1)
+  return box(Math.abs(x1 - x0), Math.abs(y1 - y0), 0.06, (x0 + x1) / 2, (y0 + y1) / 2, NOSE_L / 2 + 0.02)
 }
 
 /**

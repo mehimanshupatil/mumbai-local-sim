@@ -58,15 +58,15 @@ export function unregisterLabel(stationId: string, kind: LabelKind): void {
  * somewhere in any corridor view, which is the state that made #26
  * unresolvable no matter how the bands were tuned.
  */
-const HANDOVER_M = 6000
+const HANDOVER_M = 1200
 
 /**
  * Below this the floating board is dropped entirely — the boards standing on
  * the platform have taken over, and a signboard several storeys tall hanging
  * over the station roof is not what a station looks like.
  */
-const CLOSE_DROP_M = 700
-const CLOSE_FADE_M = 1700
+const CLOSE_DROP_M = 250
+const CLOSE_FADE_M = 600
 
 /** Past here a minor Station's name is not worth the pixels; interchanges stay. */
 const MINOR_FADE_NEAR_M = 35000
