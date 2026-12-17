@@ -1,0 +1,27 @@
+{
+  "source": "OpenStreetMap contributors, ODbL",
+  "bandM": 1000,
+  "osmBase": "2026-12-17T17:03:06Z",
+  "layers": {
+    "railway": {
+      "features": 1431,
+      "bytes": 139131
+    },
+    "water": {
+      "features": 258,
+      "bytes": 70572
+    },
+    "green": {
+      "features": 965,
+      "bytes": 86850
+    },
+    "roads": {
+      "features": 20018,
+      "bytes": 1581353
+    },
+    "buildings": {
+      "features": 43167,
+      "bytes": 2954436
+    }
+  }
+}

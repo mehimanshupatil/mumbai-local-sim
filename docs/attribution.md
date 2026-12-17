@@ -9,7 +9,7 @@ that a one-liner cannot discharge.
 
 | What | Source | Licence |
 | --- | --- | --- |
-| Track geometry, stations, yards | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | ODbL |
+| Track geometry, stations, yards; surroundings within 1 km of the line (tracks, platforms, bridges, water, green areas, roads, buildings — `public/context/`) | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | ODbL |
 | Terrain heightfield | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (terrarium) | Public domain / per-source, see registry |
 | Timetable | Western Railway Public Time Tables, PTT 79, W.E.F. 01.09.2026 | Published by Indian Railways; used as factual schedule data |
 | Fonts | Noto Sans, Noto Sans Devanagari | [OFL](../public/fonts/OFL.txt) |
