@@ -2,13 +2,10 @@
  * The block at the end of a dead-end track. Shared by Churchgate's platform
  * roads and the yards' stabling roads — both stop rather than continue, and
  * the buffer is what tells the eye so.
- *
- * Sized to read from the station camera rather than to scale, like the rest
- * of the trackside dressing.
  */
-const BUFFER_W = 16
-const BUFFER_H = 9
-const BUFFER_D = 5
+const BUFFER_W = 3.2
+const BUFFER_H = 1.3
+const BUFFER_D = 1.2
 const BUFFER_COLOR = '#5a3a34'
 
 export function BufferStop({

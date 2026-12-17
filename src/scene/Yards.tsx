@@ -9,13 +9,13 @@ import type { TrainTrack } from './track-geometry'
 
 /** Sidings lift a hair less than the main line (see Corridor's TRACK_LIFT)
  * so a running track never z-fights a siding that happens to cross near it. */
-const SIDING_LIFT = 0.5
+const SIDING_LIFT = 0.08
 /** Narrower than a running track (TRACK_WIDTH_SCENE_M) — a real yard siding
  * is the same gauge but reads as secondary track when drawn thinner. */
-const SIDING_WIDTH_SCENE_M = 9
+const SIDING_WIDTH_SCENE_M = 2.8
 const SIDING_COLOR = '#4a3f38' // weathered ballast, unlit — no sleeper texture
 /** Narrower than the running lines' buffers, to match the thinner siding. */
-const SIDING_BUFFER_W = 11
+const SIDING_BUFFER_W = 2.8
 
 /**
  * A yard's stabling roads (ticket #17). One ribbon per road, following the

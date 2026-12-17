@@ -18,9 +18,8 @@ import { IS_COARSE_POINTER } from './config'
 export const VOICE_BUDGET = IS_COARSE_POINTER ? 3 : 6
 
 /**
- * Sounds carry a long way across open ground, but the scene is exaggerated
- * 5x sideways, so distances here are scene metres and the rolloff is tuned to
- * them rather than to real acoustics.
+ * Sounds carry a long way across open ground. The rolloff is tuned to the
+ * camera distances the views use rather than to real acoustics.
  */
 const REF_DISTANCE = 120
 const MAX_DISTANCE = 6000

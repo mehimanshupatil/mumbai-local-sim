@@ -1,8 +1,8 @@
 /**
  * Maps WGS84 network coordinates into scene space: metres on the XZ plane,
  * origin at the corridor's bounding-box centre, +x east, -z north (so the
- * default three.js camera looking down -z faces up the line). True scale —
- * any visual exaggeration happens in the components that consume this.
+ * default three.js camera looking down -z faces up the line). True scale,
+ * like everything drawn on it (ADR 0005).
  */
 import type { LonLat } from '../data/geo'
 import type { NetworkData } from '../data/network-types'
