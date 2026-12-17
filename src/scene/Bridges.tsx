@@ -1,37 +1,24 @@
 import { useMemo } from 'react'
+import type { TrackLayout } from '../data/track-layout'
 import type { NetworkData } from '../data/network-types'
 import { trackRibbonGeometry } from './Corridor'
 import { TRACK_SPACING_M } from './config'
+import { trackOffsetAt } from './rake-geometry'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
-import { sectionAtChainage } from '../sim/lines'
-import { buildTrainTrack, poseAt } from './track-geometry'
+import { buildTrainTrack, poseAt, trackOffsetsAt } from './track-geometry'
+import type { Crossing } from './railway-context'
 
-/**
- * Real water crossings on this corridor (ticket #19), as baked chainage
- * spans. The rail alignment already rides a constant embanked height above
- * whatever's beneath it (`railY` — unchanged by this file, see its own
- * comment), so these spans exist only to know where to draw a bridge
- * silhouette (piers reaching down to the real ground/water, a deck slab
- * filling the gap up to that unchanged rail height) instead of the implicit,
- * structureless embankment fill everywhere else.
- *
- * Chainage ranges found 2026-08-01 by sampling the baked terrain heightfield
- * (public/terrain/heights.bin) directly along the corridor: walking outward
- * from each crossing's local-minimum elevation point while height stays
- * within ~1-2m of that minimum. Mahim's and Vasai's minima dip to sea level
- * or below and taper cleanly; Vaitarna's surrounding area is a much broader,
- * gently-undulating salt marsh with no sharp minimum; its span is the
- * ~1km band of that marsh closest to the ticket's independently-verified
- * -1.4m reference point (72.824°E, 19.495°N — 525m off the corridor's own
- * path, since the deepest channel isn't necessarily right under the rail
- * alignment).
+/*
+ * The crossings are OSM's own rail bridges (railway-context.ts, #51): where
+ * each really is along the line and what it crosses. They replace spans
+ * found by sampling the terrain for low ground (ticket #19), which put
+ * Mahim's 600 m south of its real bridge over the Mithi and Vaitarna's 5 km
+ * short of its two real bridges, Tansa's and Vaitarna's. The rail rides its
+ * embanked height (`railY`) regardless; a crossing only says where to draw
+ * a deck and piers down to the ground or water under it instead of the
+ * structureless embankment.
  */
-const CROSSINGS = [
-  { id: 'mahim', name: 'Mahim bay', fromM: 13470, toM: 13740 },
-  { id: 'vasai', name: 'Vasai creek', fromM: 43934, toM: 45364 },
-  { id: 'vaitarna', name: 'Vaitarna creek', fromM: 63800, toM: 64800 },
-]
 
 /**
  * Deck girder slab thickness, hung just beneath the (unchanged) rail height.
@@ -56,52 +43,93 @@ const PIER_THICKNESS_M = 2.5
 const DECK_COLOR = '#8a8f92'
 const PIER_COLOR = '#6b7075'
 
+/**
+ * Tracks further apart than this cross on separate bridges: Vasai Creek's
+ * pairs are ~25 m apart, each pair on its own spans.
+ */
+const SEPARATE_BRIDGE_GAP_M = 10
+
+/**
+ * The decks a crossing needs: one per group of Tracks that cross together,
+ * grouped where they are at mid-crossing, each following its Tracks along.
+ */
+function deckGroups(
+  layout: TrackLayout,
+  crossing: { fromM: number; toM: number },
+): { centreAt: (m: number) => number; widthM: number }[] {
+  const mid = (crossing.fromM + crossing.toM) / 2
+  const offsets = trackOffsetsAt(layout, mid)
+  const groups: number[][] = [[0]]
+  for (let t = 1; t < offsets.length; t++) {
+    if (offsets[t] - offsets[t - 1] > SEPARATE_BRIDGE_GAP_M) groups.push([t])
+    else groups[groups.length - 1].push(t)
+  }
+  return groups.map((g) => {
+    const lo = g[0]
+    const hi = g[g.length - 1]
+    return {
+      centreAt: (m: number) => (trackOffsetAt(layout, lo, m) + trackOffsetAt(layout, hi, m)) / 2,
+      widthM: offsets[hi] - offsets[lo] + DECK_MARGIN_M,
+    }
+  })
+}
+
 export function Bridges({
   network,
+  layout,
   projection,
   heightfield,
+  crossings,
 }: {
   network: NetworkData
+  /** Where each Track really is (`pnpm bake:tracks`). */
+  layout: TrackLayout
   projection: Projection
   heightfield: Heightfield
+  /** OSM's rail bridges along the line; none until they have loaded. */
+  crossings: Crossing[]
 }) {
   const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [network, projection])
 
   const decks = useMemo(
     () =>
-      CROSSINGS.map((c) => {
-        const midChainageM = (c.fromM + c.toM) / 2
-        const section = sectionAtChainage(network.sections, midChainageM)
-        const deckWidth = section.tracks * TRACK_SPACING_M + DECK_MARGIN_M
-        const points: [number, number, number][] = []
-        for (let m = c.fromM; m < c.toM; m += DECK_SAMPLE_STEP_M) {
-          const pose = poseAt(centerTrack, m)
-          points.push([pose.x, heightfield.railY(pose.x, pose.z) - GIRDER_THICKNESS_M, pose.z])
-        }
-        const lastPose = poseAt(centerTrack, c.toM)
-        points.push([lastPose.x, heightfield.railY(lastPose.x, lastPose.z) - GIRDER_THICKNESS_M, lastPose.z])
-        return { id: c.id, geo: trackRibbonGeometry(points, deckWidth) }
-      }),
-    [network, centerTrack, heightfield],
+      crossings.flatMap((c) =>
+        deckGroups(layout, c).map((g, k) => {
+          const points: [number, number, number][] = []
+          const at = (m: number) => {
+            const pose = poseAt(centerTrack, m)
+            const off = g.centreAt(m)
+            const x = pose.x - Math.cos(pose.angleRad) * off
+            const z = pose.z + Math.sin(pose.angleRad) * off
+            points.push([x, heightfield.railY(x, z) - GIRDER_THICKNESS_M, z])
+          }
+          for (let m = c.fromM; m < c.toM; m += DECK_SAMPLE_STEP_M) at(m)
+          at(c.toM)
+          return { id: `${c.id}-${k}`, geo: trackRibbonGeometry(points, g.widthM) }
+        }),
+      ),
+    [crossings, layout, centerTrack, heightfield],
   )
 
   const piers = useMemo(
     () =>
-      CROSSINGS.flatMap((c) => {
-        const midChainageM = (c.fromM + c.toM) / 2
-        const section = sectionAtChainage(network.sections, midChainageM)
-        const deckWidth = section.tracks * TRACK_SPACING_M + DECK_MARGIN_M
-        const bents: { x: number; z: number; angleRad: number; top: number; height: number }[] = []
-        for (let m = c.fromM; m <= c.toM; m += PIER_SPACING_M) {
-          const pose = poseAt(centerTrack, m)
-          const top = heightfield.railY(pose.x, pose.z) - GIRDER_THICKNESS_M
-          const ground = heightfield.sceneY(pose.x, pose.z)
-          const height = Math.max(MIN_PIER_HEIGHT_M, top - ground)
-          bents.push({ x: pose.x, z: pose.z, angleRad: pose.angleRad, top, height })
-        }
-        return bents.map((b, i) => ({ id: `${c.id}-${i}`, bent: b, deckWidth }))
-      }),
-    [network, centerTrack, heightfield],
+      crossings.flatMap((c) =>
+        deckGroups(layout, c).flatMap((g, k) => {
+          const bents: { x: number; z: number; angleRad: number; top: number; height: number }[] = []
+          for (let m = c.fromM; m <= c.toM; m += PIER_SPACING_M) {
+            const pose = poseAt(centerTrack, m)
+            const off = g.centreAt(m)
+            const x = pose.x - Math.cos(pose.angleRad) * off
+            const z = pose.z + Math.sin(pose.angleRad) * off
+            const top = heightfield.railY(x, z) - GIRDER_THICKNESS_M
+            const ground = heightfield.sceneY(x, z)
+            const height = Math.max(MIN_PIER_HEIGHT_M, top - ground)
+            bents.push({ x, z, angleRad: pose.angleRad, top, height })
+          }
+          return bents.map((b, i) => ({ id: `${c.id}-${k}-${i}`, bent: b, deckWidth: g.widthM }))
+        }),
+      ),
+    [crossings, layout, centerTrack, heightfield],
   )
 
   return (

@@ -1,0 +1,115 @@
+/**
+ * The baked track layout (src/data/western-tracks.json, `pnpm bake:tracks`):
+ * where each Track really is, measured from OSM (#51).
+ */
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { bake, MIN_TRACK_CENTRES_M, MIN_YARD_ROAD_M, railCrossingsAt, SECTION_MARGIN_M } from '../../scripts/bake-tracks'
+import { YARD_CAPACITY } from '../sim/simulate'
+import type { NetworkData } from './network-types'
+import { offsetInSection, sectionIndexAt, type TrackLayout } from './track-layout'
+import western from './western.json'
+
+const network = western as NetworkData
+const layout = JSON.parse(readFileSync(new URL('./western-tracks.json', import.meta.url), 'utf8')) as TrackLayout
+const stationAt = (id: string) => network.stations.find((s) => s.id === id)!.chainageM
+const offsetsAt = (c: number) => {
+  const section = layout.sections[sectionIndexAt(layout, c)]
+  return Array.from({ length: section.tracks }, (_, t) => offsetInSection(layout, section, t, c))
+}
+
+describe('baked track layout', () => {
+  it('is what a fresh bake gives', () => {
+    expect(JSON.stringify(bake().layout) + '\n').toBe(readFileSync(new URL('./western-tracks.json', import.meta.url), 'utf8'))
+  }, 60_000)
+
+  it('has the network’s Sections, with samples past both ends of each', () => {
+    expect(layout.sections.map(({ fromM, toM, tracks }) => ({ fromM, toM, tracks }))).toEqual(network.sections)
+    // Added Tracks only where OSM is short: Mumbai Central–Mahalaxmi, Vile Parle–Andheri.
+    expect(layout.sections.filter((s) => s.added).map((s) => [s.fromM, s.added])).toEqual([[4331, 2], [19704, 1]])
+    for (const s of layout.sections) {
+      expect(s.offsets).toHaveLength(s.tracks)
+      expect(s.startM).toBeLessThanOrEqual(Math.max(-SECTION_MARGIN_M, s.fromM - SECTION_MARGIN_M + layout.stepM))
+      const endM = s.startM + (s.offsets[0].length - 1) * layout.stepM
+      expect(endM).toBeGreaterThanOrEqual(Math.min(network.lengthM, s.toM + SECTION_MARGIN_M - layout.stepM))
+    }
+  })
+
+  it('keeps Tracks in order and a coach’s clearance apart', () => {
+    for (const s of layout.sections) {
+      for (let i = 0; i < s.offsets[0].length; i++) {
+        for (let t = 1; t < s.tracks; t++) {
+          expect(s.offsets[t][i] - s.offsets[t - 1][i]).toBeGreaterThan(MIN_TRACK_CENTRES_M - 0.02)
+        }
+      }
+    }
+  })
+
+  it('never jumps: a Track moves sideways under 4 m in a 25 m step', () => {
+    for (const s of layout.sections) {
+      for (const row of s.offsets) {
+        for (let i = 1; i < row.length; i++) expect(Math.abs(row[i] - row[i - 1])).toBeLessThan(4)
+      }
+    }
+  })
+
+  // Where the reference map was checked by eye (the plots in #51), every Track
+  // OSM has sits on an OSM rail.
+  const crossingsAt = railCrossingsAt()
+  it.each([
+    ['Churchgate', stationAt('churchgate') + 300],
+    ['Dadar', stationAt('dadar')],
+    ['Andheri', stationAt('andheri')],
+    ['Borivali', stationAt('borivali')],
+    ['Vasai Creek', 45_600],
+    ['Virar', stationAt('virar')],
+  ])('puts the Tracks on the real rails at %s', (_, c) => {
+    const rails = crossingsAt(c)
+    for (const o of offsetsAt(c)) {
+      expect(Math.min(...rails.map((r) => Math.abs(r - o)))).toBeLessThan(1.5)
+    }
+  })
+
+  // The rest of the Route, measured: where the Section's Tracks outnumber
+  // OSM's (Mumbai Central–Mahalaxmi, Vile Parle–Andheri) the added Tracks
+  // are allowed off the rails; everywhere else every Track should be on one.
+  // What misses is a few hundred metres either side of a Section boundary,
+  // where the real extra Tracks start before or after the baked boundary,
+  // and the Mumbai Central approach. Pinned so it can only get better.
+  it('puts every Track within 2 m of a real rail on 97% of the Route', () => {
+    let cuts = 0
+    let off = 0
+    for (const s of layout.sections) {
+      for (let c = s.fromM; c < s.toM; c += layout.stepM) {
+        const rails = crossingsAt(c)
+        const added = Math.max(s.added, s.tracks - rails.length)
+        const missing = offsetsAt(c).filter((o) => Math.min(99, ...rails.map((r) => Math.abs(r - o))) > 2).length
+        cuts++
+        if (missing > added) off++
+      }
+    }
+    expect(off / cuts).toBeLessThan(0.03)
+  }, 60_000)
+
+  it('stables every car shed’s Rakes on its real yard tracks, one Rake to a road', () => {
+    const m = (a: [number, number], b: [number, number]) =>
+      Math.hypot((a[0] - b[0]) * 111_320 * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * 111_320)
+    for (const yard of network.yards) {
+      const roads = layout.yards[yard.id]
+      expect(roads, yard.id).toHaveLength(YARD_CAPACITY)
+      for (const road of roads) {
+        let length = 0
+        for (let i = 1; i < road.length; i++) length += m(road[i - 1], road[i])
+        expect(length).toBeGreaterThan(MIN_YARD_ROAD_M - 1)
+        expect(Math.min(...road.map((p) => m(p, [yard.lon, yard.lat])))).toBeLessThan(1500)
+      }
+    }
+  })
+
+  it('crosses Vasai Creek on two bridges, a pair of Tracks on each', () => {
+    const [a, b, c, d] = offsetsAt(45_600)
+    expect(b - a).toBeLessThan(6)
+    expect(d - c).toBeLessThan(6)
+    expect(c - b).toBeGreaterThan(15)
+  })
+})

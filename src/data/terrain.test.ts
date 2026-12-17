@@ -62,7 +62,7 @@ describe('baked terrain heightfield', () => {
   it('shows the Vaitarna creek as water between Virar and Vaitarna', () => {
     // Real dip confirmed by direct sampling (2026-07-29) — the deepest
     // channel sits ~500m off the rail alignment itself, so this isn't right
-    // on the corridor's own path (see Bridges.tsx's CROSSINGS comment).
+    // on the corridor's own path.
     expect(heightAt(72.824, 19.495)).toBeLessThanOrEqual(0)
   })
 })

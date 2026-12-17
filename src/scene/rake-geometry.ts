@@ -4,66 +4,45 @@
  * follow mode) — kept in one place so a parked train's follow-camera and its
  * ballast can never drift from where it's actually rendered (ticket #17).
  */
-import type { NetworkData, TrackSection } from '../data/network-types'
-import { YARD_CAPACITY } from '../sim/simulate'
+import type { NetworkData } from '../data/network-types'
+import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout } from '../data/track-layout'
 import { trackForLine } from '../sim/lines'
 import {
   COACH_PITCH_M,
   PLATFORM_LENGTH_M,
-  TRACK_SPACING_M,
 } from './config'
 import type { Projection } from './projection'
-import { buildYardRoads, smoothstep, type TrainTrack } from './track-geometry'
+import { cumulativeLength, poseAt, smoothstep, type TrainTrack } from './track-geometry'
 
 export const COACHES = 12
 export const RAKE_LEN = COACHES * COACH_PITCH_M
 
 /**
- * A yard stables its rakes on parallel roads, one rake each — what an EMU
- * carshed actually looks like, and the only layout that fits: nose-to-tail
- * slots on a single siding need ~2.4 km of it for YARD_CAPACITY rakes, which
- * is longer than three of this line's four sheds are drawn.
+ * Every car shed's stabling roads, by yard id: the real yard tracks the
+ * track bake picked from OSM (`pnpm bake:tracks`), one parked Rake to a road.
+ * Each is a posable TrainTrack whose "chainage" is metres from its own start
+ * (hence scale 1).
  */
-export const YARD_ROADS = YARD_CAPACITY
-/** Throat length each road diverges off the running lines over. Long enough
- * that the divergence reads as a turnout rather than a hard kink. */
-const YARD_THROAT_M = 500
-/** Clear ground either end of a parked rake, so the road reads as a road and
- * not as a rake-shaped piece of ballast. */
-const YARD_ROAD_MARGIN_M = 30
-/** Straight stabling length past the throat. */
-const YARD_ROAD_M = RAKE_LEN + 2 * YARD_ROAD_MARGIN_M
-/**
- * Clear strip between the outermost running Track and the first stabling road:
- * the corridor's own ballast margin (see StationDressing's BALLAST_MARGIN_M)
- * plus enough ground that the yard reads as separate from the running lines.
- */
-const YARD_CLEARANCE_M = 15
-
-/** Where a parked rake's nose sits along its road: clear of the throat. */
-export const PARKED_RAKE_CHAINAGE_M = YARD_THROAT_M + YARD_ROAD_MARGIN_M + RAKE_LEN
-
-/** Every yard's stabling roads, by yard id. */
 export function buildYardRoadTracks(
   network: NetworkData,
   projection: Projection,
-  corridor: TrainTrack,
+  _corridor: TrainTrack,
+  layout: TrackLayout,
 ): Map<string, TrainTrack[]> {
   return new Map(
-    network.yards.map(
-      (yard) =>
-        [
-          yard.id,
-          buildYardRoads(yard, projection, corridor, network.sections, {
-            roads: YARD_ROADS,
-            spacingM: TRACK_SPACING_M,
-            clearanceM: YARD_CLEARANCE_M,
-            throatM: YARD_THROAT_M,
-            roadM: YARD_ROAD_M,
-          }),
-        ] as const,
-    ),
+    network.yards.map((yard) => [
+      yard.id,
+      (layout.yards[yard.id] ?? []).map((road) => {
+        const points = road.map(projection.toScene)
+        return { points, lengths: cumulativeLength(points), scale: 1 }
+      }),
+    ]),
   )
+}
+
+/** Where a parked Rake's nose stands on its road: the Rake centred along it. */
+export function parkedNoseM(road: TrainTrack): number {
+  return (road.lengths[road.lengths.length - 1] + RAKE_LEN) / 2
 }
 
 /** The road a parked rake stands on; slot comes from the sim (ticket #17). */
@@ -71,14 +50,41 @@ export function roadForSlot(roads: TrainTrack[], slot: number | null): TrainTrac
   return roads[Math.min(roads.length - 1, Math.max(0, slot ?? 0))]
 }
 
-/** Lateral offset of a drawn Track from the Route centreline, within one Section. */
-export function trackLateralM(track: number, sectionTracks: number): number {
-  return (trackForLine(track, sectionTracks) - (sectionTracks - 1) / 2) * TRACK_SPACING_M
+/**
+ * Where a Station is drawn from: the middle of its real Tracks at its
+ * chainage. Neither the corridor centreline nor the station's own OSM point
+ * will do — the Tracks run up to 40 m off the one (Borivali, Andheri), and
+ * the other is often the station building, off to one side of them.
+ */
+export function stationCentre(
+  track: TrainTrack,
+  layout: TrackLayout,
+  chainageM: number,
+): { x: number; z: number; angleRad: number; halfSpanM: number } {
+  const pose = poseAt(track, chainageM)
+  const [right, left] = spanAt(layout, chainageM)
+  const mid = (right + left) / 2
+  return {
+    x: pose.x - Math.cos(pose.angleRad) * mid,
+    z: pose.z + Math.sin(pose.angleRad) * mid,
+    angleRad: pose.angleRad,
+    halfSpanM: (left - right) / 2,
+  }
+}
+
+/**
+ * Where a physical Track is at a chainage: its offset from the Route
+ * centreline, measured from OSM (`pnpm bake:tracks`, #51).
+ */
+export function trackOffsetAt(layout: TrackLayout, track: number, chainageM: number): number {
+  return offsetInSection(layout, layout.sections[sectionIndexAt(layout, chainageM)], track, chainageM)
 }
 
 /**
  * Distance over which a Rake slides from one Section's Track to the next one's.
- * 5 m of shift across this reads as a turnout, not a swerve.
+ * Where the two are the same rails, as the real layout mostly has them, there
+ * is nothing to slide; where they are not, a Track's width over this reads as
+ * a turnout, not a swerve.
  */
 const TRACK_SHIFT_M = 400
 
@@ -101,23 +107,22 @@ const TRACK_SHIFT_M = 400
  * boundary instead leaves a dwelling Rake parked half a Track off the one it
  * is supposed to be standing on at all nine of those stations.
  */
-export function trackLateralAtChainage(
-  sections: TrackSection[],
-  track: number,
-  chainageM: number,
-): number {
-  let idx = sections.findIndex((s) => chainageM < s.toM)
-  if (idx === -1) idx = sections.length - 1
+export function trackLateralAtChainage(layout: TrackLayout, line: number, chainageM: number): number {
+  const { sections } = layout
+  const idx = sectionIndexAt(layout, chainageM)
   const section = sections[idx]
-  const here = trackLateralM(track, section.tracks)
+  const here = offsetInSection(layout, section, trackForLine(line, section.tracks), chainageM)
   if (idx === sections.length - 1) return here
   const shift = Math.min(TRACK_SHIFT_M, section.toM - section.fromM)
   const intoShift = chainageM - (section.toM - shift)
   if (intoShift <= 0) return here
   // Fully on the next Section's Track by the boundary, so the two sides agree
-  // there and the offset is continuous across it.
-  const next = trackLateralM(track, sections[idx + 1].tracks)
-  return here + smoothstep(intoShift / shift) * (next - here)
+  // there and the offset is continuous across it. The next Section's offsets
+  // run back past its start (SECTION_MARGIN_M in bake-tracks), so they are
+  // real here too, not held.
+  const next = sections[idx + 1]
+  const there = offsetInSection(layout, next, trackForLine(line, next.tracks), chainageM)
+  return here + smoothstep(intoShift / shift) * (there - here)
 }
 
 /** How far a cab's nose runs out past its half of the coach pitch, in the model. */

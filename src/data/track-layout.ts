@@ -1,0 +1,60 @@
+/**
+ * Where each Track really is: its sideways offset from the Route centreline
+ * along each Section, measured from OSM by `pnpm bake:tracks` (#51).
+ *
+ * + is left of travel, the normal Fleet and track-geometry offset along.
+ * Track t of a Section is the t-th from the right, as the evenly spaced
+ * fan it replaces numbered them, so `trackForLine` keeps its meaning.
+ */
+export interface TrackLayoutSection {
+  fromM: number
+  toM: number
+  tracks: number
+  /**
+   * How many of the Tracks OSM has no rails for here (a Track still being
+   * built is mapped as railway=construction, which the context bake drops):
+   * laid 5 m beyond the real ones, on the side away from the other Routes.
+   */
+  added: number
+  /** Chainage of the first sample; samples run past both ends of the Section. */
+  startM: number
+  /** One array per Track: offset in metres at startM + i * stepM. */
+  offsets: number[][]
+}
+
+export interface TrackLayout {
+  source: string
+  stepM: number
+  /** One per network Section, in the same order. */
+  sections: TrackLayoutSection[]
+  /**
+   * Each car shed's stabling roads, by yard id: real OSM yard tracks, as
+   * [lon, lat] polylines, one parked Rake to a road.
+   */
+  yards: Record<string, [number, number][][]>
+}
+
+/** A Track's offset at a chainage, interpolated between samples, held past the ends. */
+export function offsetInSection(layout: TrackLayout, section: TrackLayoutSection, track: number, chainageM: number): number {
+  const row = section.offsets[Math.max(0, Math.min(section.tracks - 1, track))]
+  const f = Math.max(0, Math.min(row.length - 1, (chainageM - section.startM) / layout.stepM))
+  const i = Math.floor(f)
+  if (i >= row.length - 1) return row[row.length - 1]
+  return row[i] + (row[i + 1] - row[i]) * (f - i)
+}
+
+/** The Section index containing a chainage. */
+export function sectionIndexAt(layout: TrackLayout, chainageM: number): number {
+  const { sections } = layout
+  for (let i = 0; i < sections.length; i++) if (chainageM < sections[i].toM) return i
+  return sections.length - 1
+}
+
+/** The outermost Track offsets at a chainage: [right, left]. */
+export function spanAt(layout: TrackLayout, chainageM: number): [number, number] {
+  const section = layout.sections[sectionIndexAt(layout, chainageM)]
+  return [
+    offsetInSection(layout, section, 0, chainageM),
+    offsetInSection(layout, section, section.tracks - 1, chainageM),
+  ]
+}

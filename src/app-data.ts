@@ -3,8 +3,10 @@
  * expanded service day, and the camera-focus state shape.
  */
 import westernJson from './data/western.json'
+import westernTracksJson from './data/western-tracks.json'
 import realTimetableJson from './data/western-real-timetable.json'
 import type { NetworkData } from './data/network-types'
+import type { TrackLayout } from './data/track-layout'
 import { buildCueStream, type Cue } from './sim/cues'
 import { syntheticScheduler } from './sim/scheduler'
 import { faceTracksByStation } from './sim/platforms'
@@ -12,6 +14,9 @@ import { buildRealTimetable, buildTimetable, type Timetable } from './sim/simula
 import type { ServiceType } from './sim/types'
 
 export const network = westernJson as NetworkData
+/** Where each Track really is along the Route (`pnpm bake:tracks`, #51). */
+// JSON imports widen the yard roads' [lon, lat] pairs to number[]; the bake writes pairs.
+export const trackLayout = westernTracksJson as unknown as TrackLayout
 
 interface RealServiceJson {
   id: string

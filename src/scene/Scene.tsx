@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { RailwayContext, useRailwayContext } from './RailwayContext'
 import { Canvas } from '@react-three/fiber'
 import { MapControls, Sky, Stars } from '@react-three/drei'
-import { faceTracks, network, timetables, type Focus } from '../app-data'
+import { faceTracks, network, timetables, trackLayout, type Focus } from '../app-data'
 import { Atmosphere } from './Atmosphere'
 import { AudioRig } from './AudioRig'
 import { Bridges } from './Bridges'
@@ -21,7 +22,6 @@ import { StationLabels } from './station-labels'
 import { buildTrainTrack } from './track-geometry'
 import { Terrain } from './Terrain'
 import { Wayside } from './Wayside'
-import { Yards } from './Yards'
 
 const FOV_DEG = 45
 /**
@@ -36,6 +36,7 @@ const MAX_ZOOM_OUT = 1.2
 
 export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) => void }) {
   const projection = useMemo(() => createProjection(network), [])
+  const railwayContext = useRailwayContext(network, projection)
   const pointerDownAt = useRef<[number, number] | null>(null)
   const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [projection])
   const controlsRef = useRef<React.ComponentRef<typeof MapControls> | null>(null)
@@ -117,37 +118,43 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           />
           <StationDressing
             network={network}
+            layout={trackLayout}
             projection={projection}
             heightfield={heightfield}
             night={daylight.night}
             faceTracks={faceTracks}
+            osmPlatformStations={railwayContext?.platformStations ?? null}
             onSelectStation={(stationId) => onFocus({ mode: 'station', stationId })}
           />
           <Corridor
             network={network}
+            layout={trackLayout}
             projection={projection}
             heightfield={heightfield}
             night={daylight.night}
             onSelectStation={(stationId) => onFocus({ mode: 'station', stationId })}
           />
-          <Yards
+          <Bridges
             network={network}
+            layout={trackLayout}
             projection={projection}
             heightfield={heightfield}
-            track={centerTrack}
+            crossings={railwayContext?.crossings ?? []}
           />
-          <Bridges network={network} projection={projection} heightfield={heightfield} />
-          <Wayside network={network} projection={projection} heightfield={heightfield} />
+          {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
+          <Wayside network={network} layout={trackLayout} projection={projection} heightfield={heightfield} />
           <SimClockDriver />
           <CueDriver />
           <AudioRig
             network={network}
+            layout={trackLayout}
             timetables={timetables}
             track={centerTrack}
             focus={focus}
           />
           <Fleet
             network={network}
+            layout={trackLayout}
             projection={projection}
             heightfield={heightfield}
             timetables={timetables}
@@ -165,6 +172,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             // MapControls satisfies the rig's narrow enabled+target slice.
             controls={controlsRef as React.RefObject<ControlsLike | null>}
             network={network}
+            layout={trackLayout}
             projection={projection}
             heightfield={heightfield}
             timetables={timetables}
