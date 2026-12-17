@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { NodeIO } from '@gltf-transform/core'
 import { describe, expect, it } from 'vitest'
 import { bake } from '../../scripts/bake-rake'
+import { COACH_PITCH_M } from './config'
 
 const committed = readFileSync(join(process.cwd(), 'public', 'models', 'rake.glb'))
 const doc = await new NodeIO().readBinary(new Uint8Array(committed))
@@ -47,6 +48,8 @@ describe('baked Rake model', () => {
     const pitch = (doc.getRoot().getDefaultScene()!.getExtras() as { coachPitchM: number }).coachPitchM
     expect(pitch).toBeGreaterThan(23.4)
     expect(pitch).toBeLessThan(23.7)
+    // Fleet spaces the vehicles by the config, so the two must agree.
+    expect(COACH_PITCH_M).toBeCloseTo(pitch, 2)
   })
 
   it('raises the pantograph to the roof and lays the shadow on the rail plane', () => {

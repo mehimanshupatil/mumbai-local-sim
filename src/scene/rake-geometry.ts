@@ -8,8 +8,7 @@ import type { NetworkData, TrackSection } from '../data/network-types'
 import { YARD_CAPACITY } from '../sim/simulate'
 import { trackForLine } from '../sim/lines'
 import {
-  COACH_GAP_M,
-  COACH_LENGTH_M,
+  COACH_PITCH_M,
   PLATFORM_LENGTH_M,
   TRACK_SPACING_M,
 } from './config'
@@ -17,7 +16,7 @@ import type { Projection } from './projection'
 import { buildYardRoads, smoothstep, type TrainTrack } from './track-geometry'
 
 export const COACHES = 12
-export const RAKE_LEN = COACHES * (COACH_LENGTH_M + COACH_GAP_M) - COACH_GAP_M
+export const RAKE_LEN = COACHES * COACH_PITCH_M
 
 /**
  * A yard stables its rakes on parallel roads, one rake each — what an EMU
@@ -121,8 +120,8 @@ export function trackLateralAtChainage(
   return here + smoothstep(intoShift / shift) * (next - here)
 }
 
-/** Length of the cab nose capping each end of a rake. */
-export const NOSE_L = 1.5
+/** How far a cab's nose runs out past its half of the coach pitch, in the model. */
+export const NOSE_L = 0.65
 /** How close a dwelling rake's nose pulls up to the platform's far edge (in
  * the direction of travel) — a real driver pulls up as far as the starter
  * signal allows, not to the platform's midpoint. */
