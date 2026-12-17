@@ -82,10 +82,10 @@ not shipped, and it does not reach into the output.
 
 `assets/rake/` holds the authored 3D models of the Rake (a 12-car WR EMU and
 its per-coach shadow), supplied as three.js scene files. `pnpm bake:rake`
-(#44) bakes them into the runtime model: it names the parts, converts the
-axes, adds normals, places one shadow under every coach, and tags the window
-vertices for the night look. Those are changes to the supplied files, recorded
-here.
+(#44) bakes them into the runtime model, `public/models/rake.glb`: it names
+the parts, converts the axes, adds normals, and rebuilds the shadow as one
+quad per coach on the rail plane. Those are changes to the supplied files,
+recorded here.
 
 | Files | Author | Licence |
 | --- | --- | --- |
