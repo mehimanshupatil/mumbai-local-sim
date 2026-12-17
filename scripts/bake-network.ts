@@ -8,21 +8,15 @@
  *
  * Usage: pnpm bake [--refresh]
  */
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { haversineM, type LonLat } from '../src/data/geo'
 import type { NetworkData, StationRecord, TrackSection, YardRecord } from '../src/data/network-types'
+import { overpass, type OsmNode, type OsmWay } from './lib/overpass'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const CACHE_DIR = join(ROOT, 'scripts', '.cache')
 const OUT_PATH = join(ROOT, 'src', 'data', 'western.json')
-const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-]
-const USER_AGENT = 'mumbai-local-sim-bake/0.1 (https://github.com/mehimanshupatil/mumbai-local-sim)'
-const REFRESH = process.argv.includes('--refresh')
 
 // Corridor bounding boxes (south,west,north,east): Churchgate→Virar and Virar→Dahanu Road.
 const BBOX_SOUTH = '18.92,72.79,19.48,72.90'
@@ -119,59 +113,6 @@ const YARD_WAYS: { id: string; name: string; wayIds: number[] }[] = [
   },
   { id: 'virar', name: 'Virar Carshed', wayIds: [257584187] },
 ]
-
-interface OsmNode {
-  type: 'node'
-  id: number
-  lat: number
-  lon: number
-  tags?: Record<string, string>
-}
-interface OsmWay {
-  type: 'way'
-  id: number
-  nodes: number[]
-  geometry: { lat: number; lon: number }[]
-  tags?: Record<string, string>
-}
-interface OsmRelation {
-  type: 'relation'
-  id: number
-  members: { type: string; ref: number; role: string }[]
-  tags?: Record<string, string>
-}
-type OsmElement = OsmNode | OsmWay | OsmRelation
-
-async function overpass(name: string, body: string): Promise<OsmElement[]> {
-  const cacheFile = join(CACHE_DIR, `${name}.json`)
-  if (!REFRESH && existsSync(cacheFile)) {
-    return JSON.parse(readFileSync(cacheFile, 'utf8')).elements
-  }
-  let lastError: unknown
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const endpoint = OVERPASS_ENDPOINTS[attempt % OVERPASS_ENDPOINTS.length]
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 5000 * attempt))
-    console.log(`fetching ${name} from ${new URL(endpoint).host}…`)
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(`[out:json][timeout:250];${body}`)}`,
-      })
-      if (!res.ok) throw new Error(`Overpass ${name}: HTTP ${res.status}`)
-      const text = await res.text()
-      // Parse before caching so a truncated/HTML body never poisons the cache.
-      const elements = JSON.parse(text).elements
-      mkdirSync(CACHE_DIR, { recursive: true })
-      writeFileSync(cacheFile, text)
-      return elements
-    } catch (err) {
-      lastError = err
-      console.warn(String(err))
-    }
-  }
-  throw lastError
-}
 
 const normalize = (s: string) =>
   s
