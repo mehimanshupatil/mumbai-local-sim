@@ -14,11 +14,11 @@ import { BufferAttribute, BufferGeometry, CapsuleGeometry, Color, SphereGeometry
 import type { Direction } from '../sim/types'
 import { crowding } from '../sim/crowding'
 import type { SimTime } from '../sim/clock'
-import { COACH_LENGTH_SCENE_M } from './config'
+import { COACH_LENGTH_M } from './config'
 import { COACH, SIDE_HEIGHT_M } from './livery-atlas'
 import { BODY_H, BODY_W } from './rake-visual'
 
-/** A Rider's height in scene units — ~1.7 m against the body's real 3.9 m. */
+/** A Rider's height: ~1.7 m against the body's 3.9 m side. */
 const RIDER_H = (1.7 / SIDE_HEIGHT_M) * BODY_H
 const RIDER_W = RIDER_H * 0.22
 
@@ -110,9 +110,9 @@ const slotCache = new Map<string, RiderSlot[]>()
 
 function buildSlots(seed: number, coach: number, load: number): RiderSlot[] {
   const slots: RiderSlot[] = []
-  const doorHalfW = (COACH.doorWidthM / COACH.bodyLenM) * COACH_LENGTH_SCENE_M * 0.5
+  const doorHalfW = (COACH.doorWidthM / COACH.bodyLenM) * COACH_LENGTH_M * 0.5
   for (let d = 0; d < COACH.doorCentreFrac.length; d++) {
-    const z = (COACH.doorCentreFrac[d] - 0.5) * COACH_LENGTH_SCENE_M
+    const z = (COACH.doorCentreFrac[d] - 0.5) * COACH_LENGTH_M
     for (const side of [-1, 1]) {
       const roll = hash(seed, coach * 8 + d, side + 2)
       // A doorway fills one Rider at a time as the load climbs, and the last

@@ -79,7 +79,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
         // hazed horizon with sky above it (see Atmosphere).
         position: [cx, distance * LANDING_UP, cz + distance * LANDING_SOUTH],
         fov: FOV_DEG,
-        near: 50,
+        near: 0.5,
         far: distance * 6,
       }}
       onPointerDown={(e) => (pointerDownAt.current = [e.clientX, e.clientY])}
@@ -179,7 +179,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
         makeDefault
         target={[cx, 0, cz]}
         maxPolarAngle={Math.PI / 2.3}
-        minDistance={150}
+        minDistance={15}
         maxDistance={landingDistance * MAX_ZOOM_OUT}
         enableDamping
         zoomToCursor

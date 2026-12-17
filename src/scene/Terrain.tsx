@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, Color } from 'three'
-import { SEA_LEVEL_Y, TERRAIN_EXAGGERATION } from './config'
+import { SEA_LEVEL_Y } from './config'
 import type { Daylight } from './daylight'
 import { smooth } from './daylight'
 import type { Heightfield } from './heightfield'
@@ -33,9 +33,8 @@ const HORIZON_COLOR = new Color('#6d7d55')
 /**
  * Clearance above the sea plane for any vertex the ramp still colours as land.
  *
- * Terrain Y is `elev * TERRAIN_EXAGGERATION`, so with the sea plane at
- * SEA_LEVEL_Y everything below `SEA_LEVEL_Y / TERRAIN_EXAGGERATION` real
- * metres sinks under it. The Vasai/Naigaon salt flats sit right in that band,
+ * Terrain Y is the elevation in real metres, so with the sea plane at
+ * SEA_LEVEL_Y everything below SEA_LEVEL_Y sinks under it. The Vasai/Naigaon salt flats sit right in that band,
  * so decimated cells there punched hundreds of hard-edged blue holes through
  * tan mudflat — geometry saying "sea" while the colour ramp said "land".
  *
@@ -188,7 +187,7 @@ export function Terrain({
     }
     const floor = SEA_LEVEL_Y + SHORE_CLEARANCE_Y
     for (let idx = 0; idx < w * h; idx++) {
-      const y = elevs[idx] * TERRAIN_EXAGGERATION
+      const y = elevs[idx]
       positions[idx * 3 + 1] = isSea[idx] ? y : Math.max(y, floor)
     }
 
