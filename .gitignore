@@ -6,3 +6,7 @@ scripts/.cache
 # Reference recordings for tuning the sound layer — large, and third-party.
 # Measured, never shipped; see docs/attribution.md.
 data/audio-reference
+# Station scenes as supplied by the model author (three.js JSON, ~50 MB each).
+# Source material for the station cleanup, never shipped; one file per
+# Station, named by its id in src/data/western.json.
+data/station-source
