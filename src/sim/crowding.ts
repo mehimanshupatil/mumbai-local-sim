@@ -8,7 +8,9 @@
  * renderer that wants to know how full it is can ask here.
  *
  * It lives in the sim core so there is one definition of "peak" for everything
- * that needs one — Riders in the doorways today, Platform Face crowds later.
+ * that needs one. Nothing draws from it since the generated Riders went with
+ * the generated Rake (#45); the authored people on platforms and in doorways
+ * (#53) are what it is for.
  *
  * Baked per-Route profiles in western.json are the right eventual home, and
  * the migration path when Central arrives; the shape of the working day is

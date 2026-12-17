@@ -1,5 +1,7 @@
 # Rake detail is a baked mask atlas, not authored models or painted textures
 
+**Superseded by ADR 0004:** the Rake is now the authored model.
+
 Making a Rake read as a Mumbai local at the follow camera needs surface detail —
 doorways, windows, panel lines, roof dirt, brake dust — that neither flat
 `meshStandardMaterial` nor affordable geometry can carry at ~70 concurrent
