@@ -1,0 +1,58 @@
+/**
+ * Invariants over the committed Rake model (public/models/rake.glb), baked by
+ * `pnpm bake:rake` from the authored originals in assets/rake/ (ADR 0004).
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { NodeIO } from '@gltf-transform/core'
+import { describe, expect, it } from 'vitest'
+import { bake } from '../../scripts/bake-rake'
+
+const committed = readFileSync(join(process.cwd(), 'public', 'models', 'rake.glb'))
+const doc = await new NodeIO().readBinary(new Uint8Array(committed))
+const meshes = new Map(doc.getRoot().listMeshes().map((m) => [m.getName(), m]))
+const bounds = (name: string) => {
+  const position = meshes.get(name)!.listPrimitives()[0].getAttribute('POSITION')!
+  return { min: position.getMin([]), max: position.getMax([]) }
+}
+
+describe('baked Rake model', () => {
+  it('matches a fresh bake of the committed originals', async () => {
+    expect(Buffer.from(await bake()).equals(committed)).toBe(true)
+  })
+
+  it('carries every part Fleet instances, by name', () => {
+    expect([...meshes.keys()].sort()).toEqual(
+      ['cab_front', 'cab_rear', 'coach', 'coach_shadow', 'light_glow', 'pantograph'].sort(),
+    )
+  })
+
+  it('stands each vehicle on the rail plane, Y-up, nose along +Z, at real size', () => {
+    for (const name of ['cab_front', 'coach', 'cab_rear']) {
+      const { min, max } = bounds(name)
+      expect(min[1]).toBeCloseTo(0, 1) // rail level
+      expect(max[1] - min[1]).toBeGreaterThan(3.8) // ~4.2 m to the roof
+      expect(max[1] - min[1]).toBeLessThan(4.6)
+      expect(max[0] - min[0]).toBeCloseTo(3.66, 0) // body width
+      expect(max[2] - min[2]).toBeGreaterThan(23) // ~23.6 m long
+    }
+    // The cab's nose runs out past the coupler face at the front, +Z.
+    expect(bounds('cab_front').max[2]).toBeGreaterThan(bounds('coach').max[2] + 0.3)
+  })
+
+  it('gives the lit parts normals, and the coaches their pitch', () => {
+    for (const name of ['cab_front', 'coach', 'cab_rear', 'pantograph']) {
+      expect(meshes.get(name)!.listPrimitives()[0].getAttribute('NORMAL')).not.toBeNull()
+    }
+    const pitch = (doc.getRoot().getDefaultScene()!.getExtras() as { coachPitchM: number }).coachPitchM
+    expect(pitch).toBeGreaterThan(23.4)
+    expect(pitch).toBeLessThan(23.7)
+  })
+
+  it('raises the pantograph to the roof and lays the shadow on the rail plane', () => {
+    expect(bounds('pantograph').min[1]).toBeGreaterThan(3.8)
+    const shadow = bounds('coach_shadow')
+    expect(shadow.min[1]).toBeGreaterThan(0)
+    expect(shadow.max[1]).toBeLessThan(0.5)
+  })
+})
