@@ -11,9 +11,14 @@
  *   - turns Z-up/+Y-forward into the scene's Y-up/+Z-forward, rail level at y 0;
  *   - computes normals, so the sim's sun and night light the Rake;
  *   - gathers the front cab's lamp and board glows into `light_glow`;
- *   - rebuilds the shadow as one per-coach quad on the rail plane.
+ *   - rebuilds the shadow as one per-coach quad on the rail plane;
+ *   - tags the side-window glass (`_WINDOW`), which the supplied colours paint
+ *     always-lit, so the sim can darken it by day and light it by night;
+ *   - adds tail lamps and a destination board on the cab face, placed off the
+ *     supplied lamp glows.
  *
- * Parts: cab_front, coach, cab_rear, pantograph (coach frame), light_glow
+ * Parts: cab_front, coach, cab_rear, pantograph (coach frame), light_glow,
+ * tail_lamps and destination_board (cab frame),
  * (cab_front frame), coach_shadow. Coach pitch is COACH_PITCH_M in the GLB's
  * extras, read from the supplied spacing.
  *
@@ -35,6 +40,47 @@ const CHECK = process.argv.includes('--check')
 
 /** The shadow sits this far above the rail plane, clear of the track ribbon. */
 const SHADOW_LIFT_M = 0.2
+/**
+ * Window glass, in scene axes: the side faces (|x| past this), between sill and
+ * head, painted a warm colour (the supplied lit-window orange and amber).
+ */
+const WINDOW_SIDE_X = 1.6
+const WINDOW_SILL_Y = 2.1
+const WINDOW_HEAD_Y = 3.2
+/** Lamp and board faces stand this far proud of the cab face, clear of it. */
+const FACE_PROUD_M = 0.03
+const TAIL_LAMP_M = 0.32
+/** The LED destination board: under the top headlamp, across the cab face. */
+const BOARD_W_M = 1.4
+const BOARD_H_M = 0.3
+const BOARD_BELOW_HEADLAMP_M = 0.4
+
+/** 1 on every vertex of side-window glass, 0 elsewhere. */
+function tagWindows(g: BufferGeometry): BufferGeometry {
+  const p = g.getAttribute('position')
+  const c = g.getAttribute('color')
+  const tag = new Float32Array(p.count)
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i)
+    const r = c.getX(i)
+    const warm = r >= 0.5 && c.getZ(i) <= 0.6 * r
+    tag[i] = Math.abs(p.getX(i)) >= WINDOW_SIDE_X && y >= WINDOW_SILL_Y && y <= WINDOW_HEAD_Y && warm ? 1 : 0
+  }
+  g.setAttribute('window', new BufferAttribute(tag, 1))
+  return g
+}
+
+/** A w x h quad facing +Z (out of a cab's face), centred at (x, y, z). */
+function quad(x: number, y: number, z: number, w: number, h: number): BufferGeometry {
+  const g = new BufferGeometry()
+  g.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array([x - w / 2, y + h / 2, z, x + w / 2, y + h / 2, z, x - w / 2, y - h / 2, z, x + w / 2, y - h / 2, z]), 3),
+  )
+  g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2))
+  g.setIndex([0, 2, 1, 2, 3, 1])
+  return g
+}
 
 interface JsonGeometry {
   uuid: string
@@ -124,6 +170,16 @@ export function bake(): Promise<Uint8Array> {
 
   const glows = merged((front.children ?? []).map((c) => part(scene, c.geometry!, new Matrix4().fromArray(c.matrix))))
 
+  // The supplied glows mark where the cab's lamps are: a headlamp top centre,
+  // two lamps low at the corners. Tail lamps go on the low pair, the board
+  // under the headlamp. Positions in scene axes: (x, y, z) -> (-x, z, y).
+  const lamps = (front.children ?? []).map((c) => new Vector3(-c.matrix[12], c.matrix[14], c.matrix[13]))
+  const headlamp = lamps.reduce((a, b) => (b.y > a.y ? b : a))
+  const lowLamps = lamps.filter((l) => l !== headlamp)
+  if (lowLamps.length !== 2) throw new Error('expected a headlamp and two low lamps on the front cab')
+  const tailLamps = merged(lowLamps.map((l) => quad(l.x, l.y, l.z + FACE_PROUD_M, TAIL_LAMP_M, TAIL_LAMP_M)))
+  const board = quad(0, headlamp.y - BOARD_BELOW_HEADLAMP_M, headlamp.z + FACE_PROUD_M, BOARD_W_M, BOARD_H_M)
+
   const shadowJson = shadowScene.geometries[0]
   const sw = (shadowJson.width ?? 0) / 2
   const sl = (shadowJson.height ?? 0) / 2
@@ -176,22 +232,25 @@ export function bake(): Promise<Uint8Array> {
       ['normal', 'NORMAL'],
       ['color', 'COLOR_0'],
       ['uv', 'TEXCOORD_0'],
+      ['window', '_WINDOW'],
     ] as const) {
       const a = g.getAttribute(attr)
       if (!a) continue
-      const type = a.itemSize === 2 ? 'VEC2' : 'VEC3'
+      const type = a.itemSize === 1 ? 'SCALAR' : a.itemSize === 2 ? 'VEC2' : 'VEC3'
       prim.setAttribute(gltf, doc.createAccessor().setType(type).setArray(new Float32Array(a.array)).setBuffer(buffer))
     }
     const index = g.getIndex()!.array
     prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(index)).setBuffer(buffer))
     root.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim)))
   }
-  add('cab_front', part(scene, front.geometry), body, true)
-  add('coach', part(scene, coach.geometry), body, true)
-  add('cab_rear', part(scene, rear.geometry), body, true)
+  add('cab_front', tagWindows(part(scene, front.geometry)), body, true)
+  add('coach', tagWindows(part(scene, coach.geometry)), body, true)
+  add('cab_rear', tagWindows(part(scene, rear.geometry)), body, true)
   add('pantograph', part(scene, pantograph.geometry, new Matrix4().fromArray(pantograph.matrix)), body, true)
   add('light_glow', glows, glow, false)
   add('coach_shadow', shadow, shadowMaterial, false)
+  add('tail_lamps', tailLamps, glow, false)
+  add('destination_board', board, glow, false)
 
   return new NodeIO().writeBinary(doc)
 }
