@@ -13,7 +13,7 @@ The coach is generated, never hand-edited: `pnpm bake:coach [A B C]` rebuilds ev
 2. **Edit the right file** (see Where things live). Measurements go in `layout.json`, never as numbers buried in code.
 3. **Bake only the type you changed**: `pnpm bake:coach B`. Done when it prints `TRIS`.
 4. **Render the check views** and look at them beside the reference:
-   `blender -b assets/coach/B/coach.blend -P scripts/coach/views.py -- <scratch dir> sides at:-7.6 close:-9.7:r` (`front` for the cab)
+   `blender -b assets/coach/B/coach.blend -P scripts/coach/views.py -- <scratch dir> sides at:-7.6 close:-9.7:r` (`front` and `cab` for the cab coach, `bogie:<y>` for running gear)
    Both sides, always: the two sides are drawn separately, so a fix can land on one only. Done when every view matches the reference, on both sides.
 5. **Bake every type** (`pnpm bake:coach`) before committing, since the scripts are shared. Commit the scripts and `assets/coach/` together.
 
@@ -21,7 +21,7 @@ The coach is generated, never hand-edited: `pnpm bake:coach [A B C]` rebuilds ev
 
 - `layout.json`: the trailer's measurements at the top; `TYPES` overrides them per Coach type (B: doors, windows, equipment room, pantograph; C: its own length `L`, `CAB`, `NOSE`, and `SHIFT`, which moves the trailer's lettering with its doors; every type: `EXHAUST`, `NUMBER`, `DOOR_STYLES`, `BAY_KINDS`).
 - `textures.mjs`: everything painted (livery, lettering, signs, dirt, door outlines, roof ribs and dark plate), as SVG in metres. The atlas is right side, left side, roof; `view(m)` lays a side out as seen from that side, mirroring positions but never lettering.
-- `coach.py`: body, cuts, doors, windows, underframe, UVs, the livery material. `interior.py`: the saloon. `roof.py`: every coach's roof fittings, plus `roof_z()` and `disc()`. `pantograph.py`: the motor coach only. `cab.py`: the cab coach's nose and front fittings (its own materials, coloured by face height, not the atlas).
+- `coach.py`: body, cuts, doors, windows, underframe, UVs, the livery material. `interior.py`: the saloon. `roof.py`: every coach's roof fittings, plus `roof_z()` and `disc()`. `pantograph.py`: the motor coach only. `underframe.py`: solebars, equipment boxes, bogies, jumper cables, steps. `cab.py`: the cab coach's nose and front fittings (its own materials, coloured by face height, not the atlas).
 
 ## Gotchas
 

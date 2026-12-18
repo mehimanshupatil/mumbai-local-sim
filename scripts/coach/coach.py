@@ -207,27 +207,7 @@ if SINGLE_DOOR:
 for sx in (1, -1):
     box('gutter', (sx * (HW - 0.02), 0, CANT + 0.08), (0.06, L - 0.3, 0.05), 'roof')
 
-# Underframe: solebar, equipment boxes, bogies, wheels.
-for sx in (1, -1):
-    box('solebar', (sx * (HW - 0.12), 0, FLOOR - 0.12), (0.18, L - 0.2, 0.2), 'under')
-# A motor coach carries the heavy traction gear (transformer, converter) between its bogies.
-UNDER = ([(-4.4, 2.6, 0.78), (-1.2, 2.2, 0.7), (1.6, 2.6, 0.74), (4.6, 2.2, 0.62)] if TYPE == 'B'
-         else [(-4.6, 2.2, 0.55), (-1.6, 2.6, 0.62), (1.7, 2.4, 0.5), (4.7, 2.0, 0.6)])
-for y, w, h in UNDER:
-    box('equipment', (0, y, FLOOR - 0.15 - h / 2), (2.3, w, h), 'under')
-for by in BOGIES:
-    box('bogieframe', (0, by, WHEEL_R + 0.02), (2.2, 3.4, 0.32), 'under')
-    for sx in (1, -1):
-        box('sideframe', (sx * 1.0, by, WHEEL_R), (0.16, 3.2, 0.42), 'under')
-        for ay in (-AXLE, AXLE):
-            box('spring', (sx * 1.0, by + ay, WHEEL_R + 0.3), (0.22, 0.3, 0.22), 'steel')
-    for ay in (-AXLE, AXLE):
-        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=WHEEL_R, depth=0.14, location=(0.75, by + ay, WHEEL_R), rotation=(0, math.pi / 2, 0))
-        bpy.context.active_object.data.materials.append(M['steel'])
-        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=WHEEL_R, depth=0.14, location=(-0.75, by + ay, WHEEL_R), rotation=(0, math.pi / 2, 0))
-        bpy.context.active_object.data.materials.append(M['steel'])
-        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.09, depth=1.6, location=(0, by + ay, WHEEL_R), rotation=(0, math.pi / 2, 0))
-        bpy.context.active_object.data.materials.append(M['steel'])
+# Underframe: see underframe.py.
 
 # Ends: a dark gangway bellows frame (a cab coach has one only at its coupled end).
 for sy in ((1,) if CAB else (1, -1)):
@@ -235,6 +215,7 @@ for sy in ((1,) if CAB else (1, -1)):
 
 exec(open(os.path.join(os.path.dirname(__file__), 'interior.py')).read())
 exec(open(os.path.join(os.path.dirname(__file__), 'roof.py')).read())
+exec(open(os.path.join(os.path.dirname(__file__), 'underframe.py')).read())
 if PANTOGRAPH is not None:
     exec(open(os.path.join(os.path.dirname(__file__), 'pantograph.py')).read())
 if CAB:
