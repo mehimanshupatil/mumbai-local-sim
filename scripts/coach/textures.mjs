@@ -1,0 +1,225 @@
+// Paints the coach's texture layers as SVG, in metres, and renders them with Chromium.
+// Atlas: side (top SIDE_H rows: along-coach u, height v) and roof (bottom ROOF_H rows).
+// Run by `pnpm bake:coach`. Writes each layer as .svg and .png into assets/coach/textures/.
+// Devanagari is shaped by Chromium with the system's Kohinoor Devanagari (macOS).
+import { chromium } from 'playwright-core'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+const here = path.dirname(fileURLToPath(import.meta.url))
+const dir = path.resolve(here, '../../assets/coach/textures')
+fs.mkdirSync(dir, { recursive: true })
+const Lo = JSON.parse(fs.readFileSync(path.join(here, 'layout.json'), 'utf8'))
+const T = Lo.TEX, W = T.W, H = T.SIDE_H + T.ROOF_H
+const ZS = T.Z1 - T.Z0
+// Side coordinates: x = metres from the coach's left end, y = metres down from Z1.
+const X = (y) => y + Lo.L / 2, Y = (z) => T.Z1 - z
+const sideOpen = `<g transform="scale(${W / Lo.L} ${T.SIDE_H / ZS})">`
+const roofOpen = `<g transform="translate(0 ${T.SIDE_H}) scale(${W / Lo.L} ${T.ROOF_H / (2 * Lo.HW)})">`
+const rect = (y0, y1, z0, z1, attrs) => `<rect x="${X(y0)}" y="${Y(z1)}" width="${y1 - y0}" height="${z1 - z0}" ${attrs}/>`
+// Text in metres: the side group is stretched (more px/m vertically), so undo it per glyph run.
+const ASPECT = (T.SIDE_H / ZS) / (W / Lo.L)
+const text = (y, z, size, str, attrs = '') =>
+  `<text transform="translate(${X(y)} ${Y(z)}) scale(1 1)" font-size="${size}" ${attrs}>${str}</text>`
+const win = (y, grow = 0) => `<rect x="${X(y - Lo.WIN_W / 2 - grow)}" y="${Y(Lo.WIN_HI + grow)}" width="${Lo.WIN_W + 2 * grow}" height="${Lo.WIN_HI - Lo.WIN_LO + 2 * grow}" rx="${Lo.WIN_R + grow}" ry="${Lo.WIN_R + grow}"`
+const svg = (body, bg) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+<rect width="${W}" height="${H}" fill="${bg}"/>${body}</svg>`
+const font = `font-family="Arial, Helvetica, sans-serif" font-weight="bold"`
+const deva = `font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif" font-weight="600"`
+const doorEnds = Lo.DOORS.flatMap((d) => [d - Lo.DOOR_W / 2, d + Lo.DOOR_W / 2])
+
+// --- mask: R band, G light lettering, B dark lettering ----------------------
+const mask = svg(`${sideOpen}
+  ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.BAND[1], 'fill="#f00"')}
+  ${rect(-Lo.L / 2, Lo.L / 2, Lo.LINE[0], Lo.LINE[1], 'fill="#f00"')}
+  ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.FLOOR + 0.05, 'fill="#0f0"')}
+  ${text(-5.75, Lo.BAND[0] + 0.07, 0.4, 'WR', `${font} fill="#0f0" letter-spacing="0.02"`)}
+  ${text(4.05, Lo.BAND[0] + 0.12, 0.24, 'पश्चिम रेलवे', `${deva} fill="#0f0"`)}
+  ${text(-1.0, 3.07, 0.105, 'WESTERN RAILWAY', `${font} fill="#00f"`)}
+  ${text(-10.15, 3.07, 0.12, '6064B', `${font} fill="#00f"`)}
+</g>`, '#000')
+
+// --- paint: fixed-colour art (flag, class boards), alpha where it applies ----
+const flag = (y, z) => `<g transform="translate(${X(y)} ${Y(z)})">
+  <rect width="0.2" height="0.045" fill="#ff9933"/><rect y="0.045" width="0.2" height="0.045" fill="#ffffff"/>
+  <rect y="0.09" width="0.2" height="0.045" fill="#138808"/><circle cx="0.1" cy="0.0675" r="0.017" fill="none" stroke="#000080" stroke-width="0.004"/></g>`
+const BOARD_W = 0.42, BOARD_H = 0.5, BOARD_GAP = (Lo.PANEL_W - BOARD_W) / 2  // boards centred in the panel
+const classBoard = (y, lines) => `<g transform="translate(${X(y)} ${Y(Lo.DOOR_TOP - 0.3)})">
+  <rect width="${BOARD_W}" height="${BOARD_H}" fill="#f6f4ee" stroke="#333" stroke-width="0.008"/>
+  <text x="0.035" y="0.12" font-size="0.07" ${deva} fill="#111">${lines[0]}</text>
+  <line x1="0.03" y1="0.16" x2="${BOARD_W - 0.03}" y2="0.16" stroke="#333" stroke-width="0.005"/>
+  <text x="0.035" y="0.26" font-size="0.07" ${deva} fill="#111">${lines[1]}</text>
+  <line x1="0.03" y1="0.3" x2="${BOARD_W - 0.03}" y2="0.3" stroke="#333" stroke-width="0.005"/>
+  <text x="0.035" y="0.385" font-size="0.042" ${font} font-weight="normal" fill="#111">${lines[2]}</text>
+  <line x1="0.03" y1="0.42" x2="${BOARD_W - 0.03}" y2="0.42" stroke="#333" stroke-width="0.005"/></g>`
+const PW = Lo.PANEL_W
+// Beside the door, each side: the sign column starts BOARD_GAP from the door edge.
+const signLeft = (d) => d - Lo.DOOR_W / 2 - BOARD_GAP - BOARD_W
+const signRight = (d) => d + Lo.DOOR_W / 2 + BOARD_GAP
+// The class plate: white, black numeral bars (I or II), centred over the board.
+const mark = (y0, n) => `<g transform="translate(${X(y0 + BOARD_W / 2 - 0.075)} ${Y(Lo.DOOR_TOP + 0.0)})">
+  <rect width="0.15" height="0.25" rx="0.015" fill="#f6f4ee" stroke="#333" stroke-width="0.008"/>
+  ${(n === 2 ? [0.045, 0.085] : [0.065]).map((x) => `<rect x="${x}" y="0.05" width="0.022" height="0.15" fill="#111"/>`).join('')}</g>`
+const wheelchair = (x, y) => `<g transform="translate(${x} ${y}) scale(0.0045)" fill="none" stroke="#111" stroke-width="3">
+  <circle cx="22" cy="6" r="4.5" fill="#111"/><path d="M20 12 L20 30 L36 30 L42 44" /><path d="M20 20 L32 20"/>
+  <path d="M16 22 A12 12 0 1 0 34 38"/></g>`
+const crab = (x, y) => `<g transform="translate(${x} ${y}) scale(0.0045)" fill="#111">
+  <ellipse cx="25" cy="28" rx="13" ry="9"/><circle cx="10" cy="12" r="5"/><circle cx="40" cy="12" r="5"/>
+  <path d="M14 22 L10 15 M36 22 L40 15 M14 32 L5 40 M36 32 L45 40 M16 36 L10 46 M34 36 L40 46" stroke="#111" stroke-width="3"/></g>`
+// Divyangjan door, after the reference photos: under the II plate an icon board
+// (wheelchair, crab), then text boards. Left: reservation and the pregnancy notice;
+// right: the Disabilities Act notice. Icons are our own drawings.
+const iconBoard = () => `<rect width="${BOARD_W}" height="0.21" rx="0.015" fill="#f4f1e6" stroke="#222" stroke-width="0.007"/>
+  ${[0.105, 0.315].map((cx) => `<circle cx="${cx}" cy="0.105" r="0.088" fill="none" stroke="#111" stroke-width="0.007"/>`).join('')}
+  <g transform="translate(0.035 0.035) scale(0.62)">${wheelchair(0, 0).replace('scale(0.0045)', 'scale(0.0045)')}</g>
+  <g transform="translate(0.245 0.035) scale(0.62)">${crab(0, 0)}</g>`
+// A board of sections; each section is lines of [text, isDevanagari].
+const textBoard = (sections, size = 0.03, lead = 0.046) => {
+  let y = 0, body = ''
+  sections.forEach((lines, k) => {
+    if (k) body += `<line x1="0.012" y1="${y}" x2="${BOARD_W - 0.012}" y2="${y}" stroke="#222" stroke-width="0.005"/>`
+    lines.forEach(([t, dv]) => { y += lead; body += `<text x="0.02" y="${y - 0.012}" font-size="${dv ? size : size * 0.8}" ${dv ? deva : font} fill="#111">${t}</text>` })
+    y += 0.012
+  })
+  return { h: y, svg: body }
+}
+const boards = (y0, list) => {
+  let z = Lo.DOOR_TOP - 0.3, out = ''
+  for (const b of list) {
+    const { h, svg } = b === 'icons' ? { h: 0.21, svg: iconBoard() } : b
+    out += `<g transform="translate(${X(y0)} ${Y(z)})">${b === 'icons' ? '' : `<rect width="${BOARD_W}" height="${h}" rx="0.015" fill="#f4f1e6" stroke="#222" stroke-width="0.007"/>`}${svg}</g>`
+    z -= h + 0.035
+  }
+  return out
+}
+const RESERVED = textBoard([
+  [['कर्करोगग्रस्तांसाठी आणि', 1], ['दिव्यांगजणांसाठी राखीव', 1]],
+  [['कैंसर पीड़ितों एवं', 1], ['दिव्यांगजन के लिए आरक्षित', 1]],
+  [['RESERVED FOR DIVYANGJAN', 0], ['& CANCER PATIENTS', 0]]])
+const PREGNANCY = textBoard([
+  [['गर्भवती स्त्रियांसाठी', 1], ['(प्रसुती काळ जवळ असलेल्या)', 1]],
+  [['गर्भवती महिलाओं के लिए', 1], ['(प्रसूति समय नजदीक होने पर)', 1]],
+  [['WOMEN IN ADVANCE STAGE', 0], ['OF PREGNANCY ALSO ALLOWED', 0]]], 0.028, 0.042)
+const ACT = textBoard([
+  [['दिव्यांग अधिनियम 2016', 1], ['अंतर्गत अतिक्रमण करणाऱ्यांवर', 1], ['दंडात्मक कारवाई केली जाईल.', 1]],
+  [['दिव्यांग अधिनियम 2016 के', 1], ['तहत अतिक्रमियों पर मुकदमा', 1], ['चलाया जायेगा।', 1]],
+  [['TRESPASSERS WILL BE', 0], ['PROSECUTED UNDER', 0], ['DISABILITIES ACT 2016.', 0]]], 0.029, 0.044)
+const disabled = (d) => mark(signLeft(d), 2) + boards(signLeft(d), ['icons', RESERVED, PREGNANCY]) +
+  mark(signRight(d), 2) + boards(signRight(d), ['icons', ACT])
+// The ladies' portrait: a large oval with a red ring, a woman in a grey blazer
+// (our own simple drawing, after the real plates' layout).
+const portrait = (y0) => `<g transform="translate(${X(y0 + 0.21)} ${Y(2.5)})">
+  <ellipse rx="0.19" ry="0.25" fill="#f4f1ea" stroke="#d2283a" stroke-width="0.016"/>
+  <clipPath id="oval${Math.round(y0 * 100)}"><ellipse rx="0.18" ry="0.24"/></clipPath>
+  <g clip-path="url(#oval${Math.round(y0 * 100)})">
+    <path d="M-0.05 -0.15 Q-0.06 -0.215 0 -0.215 Q0.06 -0.215 0.05 -0.15 L0.06 -0.02 L0.03 -0.03 L0.03 -0.12 L-0.03 -0.12 L-0.04 0.0 L-0.065 -0.01 Z" fill="#1d1715"/>
+    <ellipse cy="-0.15" rx="0.032" ry="0.042" fill="#e6bda0"/>
+    <rect x="-0.012" y="-0.115" width="0.024" height="0.03" fill="#e6bda0"/>
+    <path d="M-0.1 0.26 L-0.1 -0.02 Q-0.09 -0.08 -0.03 -0.088 L0 -0.02 L0.03 -0.088 Q0.09 -0.08 0.1 -0.02 L0.1 0.26 Z" fill="#7b7d85"/>
+    <path d="M-0.03 -0.088 L0 -0.02 L0.03 -0.088 Z" fill="#f4f4f4"/>
+    <path d="M-0.09 0.04 Q0 0.01 0.09 0.05 L0.09 0.085 Q0 0.05 -0.09 0.075 Z" fill="#9a9ca3"/>
+    <rect x="-0.07" y="0.13" width="0.14" height="0.14" fill="#1f1f22"/>
+  </g></g>`
+// The head icon at the top of a ladies' board: a profile with a bun, in a black disc.
+const headIcon = (cx, cy) => `<g transform="translate(${cx} ${cy})">
+  <circle r="0.042" fill="#111"/>
+  <circle cx="0.006" cy="-0.006" r="0.019" fill="#f6f4ee"/>
+  <path d="M0.0 0.01 L0.012 0.01 L0.016 0.034 L-0.006 0.034 Z" fill="#f6f4ee"/>
+  <circle cx="-0.022" cy="0.0" r="0.009" fill="#f6f4ee"/></g>`
+const LB_W = 0.5
+const ladiesBoard = (y, rows) => `<g transform="translate(${X(y)} ${Y(Lo.DOOR_TOP - 0.29)})">
+  <rect width="${LB_W}" height="0.6" rx="0.02" fill="#f6f4ee" stroke="#333" stroke-width="0.007"/>
+  ${headIcon(LB_W / 2, 0.06)}
+  ${rows.map(([big, small], i) => `<line x1="0" y1="${0.12 + i * 0.16}" x2="${LB_W}" y2="${0.12 + i * 0.16}" stroke="#333" stroke-width="0.004"/>
+    <text x="${LB_W / 2}" y="${0.175 + i * 0.16}" font-size="${i === 2 ? 0.028 : 0.033}" text-anchor="middle" ${i === 2 ? font : deva} fill="#111">${big}</text>
+    <text x="${LB_W / 2}" y="${0.23 + i * 0.16}" font-size="0.022" text-anchor="middle" ${i === 2 ? font : deva} font-weight="normal" fill="#222">${small}</text>`).join('')}</g>`
+const SECOND = ['द्वितीय श्रेणी', 'दूसरा दर्जा', 'SECOND CLASS'], FIRST = ['प्रथम श्रेणी', 'पहला दर्जा', 'FIRST CLASS']
+const signs = (d, n, lines) => [signLeft(d), signRight(d)].map((y) => mark(y, n) + classBoard(y, lines)).join('')
+// Ladies: plate and oval portrait on the left panel, plate and board on the right (from photos).
+const ladies = (d, n, rows) => mark(signLeft(d), n) + portrait(signLeft(d)) + mark(signRight(d), n) + ladiesBoard(d + Lo.DOOR_W / 2 + 0.06, rows)
+const LADIES = {
+  first24: [['प्रथम श्रेणी', '२४ तास फक्त स्त्रियांसाठी'], ['पहला दर्जा', '२४ घंटे केवल महिलाओं के लिए'], ['FIRST CLASS', '24 HOURS LADIES ONLY']],
+  second: [['द्वितीय श्रेणी - फक्त स्त्रियांसाठी', 'सकाळी ७ ते रात्री ११ पर्यंत'], ['दूसरा दर्जा - केवल महिलाओं के लिए', 'सुबह ७ से रात्रि ११ तक'], ['SECOND CLASS FOR LADIES ONLY', 'FROM 7 AM TO 11 PM']],
+  first: [['प्रथम श्रेणी - फक्त स्त्रियांसाठी', 'सकाळी ५:३० ते रात्री ११ पर्यंत'], ['पहला दर्जा - केवल महिलाओं के लिए', 'सुबह ५:३० से रात्रि ११ तक'], ['FIRST CLASS FOR LADIES ONLY', '5:30 AM TO 11:00 PM']],
+}
+// Styles, in style-number order: 0 second, 1 first, 2 disabled, 3 ladies second (green),
+// 4 ladies first 24 h (red), 5 second violet, 6 ladies first (blue).
+const STYLES = {
+  second: (d) => signs(d, 2, SECOND),
+  first: (d) => signs(d, 1, FIRST),
+  disabled,
+  'ladies-second': (d) => ladies(d, 2, LADIES.second),
+  'ladies-first24': (d) => ladies(d, 1, LADIES.first24),
+  'second-violet': (d) => signs(d, 2, SECOND),
+  'ladies-first': (d) => ladies(d, 1, LADIES.first),
+}
+// Art common to every style: the flag by the middle door.
+const common = flag(Lo.DOORS[2] + Lo.DOOR_W / 2 + PW + 0.1, 3.12)
+const art = Object.fromEntries(Object.entries(STYLES).map(([k, f]) =>
+  [k, svg(`${sideOpen}${common}${Lo.DOORS.map(f).join('')}</g>`, 'transparent')]))
+// Each door's neighbourhood, one channel per door: where its style's art applies.
+const areas = svg(`${sideOpen}
+  ${Lo.DOORS.map((d, i) => rect(d - Lo.DOOR_W / 2 - PW - 0.1, d + Lo.DOOR_W / 2 + PW + 0.1, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${Math.round(((i + 1) * 255) / 4)},0)"`)).join('')}
+</g>`, '#000')
+
+// --- detail: brightness multiplier (seams, rivets, grilles, dirt) -----------
+const streaks = Lo.WINDOWS.flatMap((y) => [y - Lo.WIN_W / 2 + 0.06, y + Lo.WIN_W / 2 - 0.06]).map((y, i) =>
+  `<rect x="${X(y - 0.05)}" y="${Y(Lo.WIN_LO)}" width="0.1" height="${0.6 + (i % 3) * 0.25}" fill="url(#streak)"/>`).join('')
+const seams = [...doorEnds.map((y, i) => y + (i % 2 ? 0.14 : -0.14)), -Lo.L / 2 + 0.25, Lo.L / 2 - 0.25]
+  .map((y) => rect(y - 0.006, y + 0.006, Lo.FLOOR, Lo.CANT, 'fill="#000" opacity="0.35"')).join('')
+const rivets = [1.12, 3.18].map((z) => Array.from({ length: Math.floor(Lo.L / 0.16) }, (_, i) =>
+  `<circle cx="${0.08 + i * 0.16}" cy="${Y(z)}" r="0.009" fill="#000" opacity="0.3"/>`).join('')).join('')
+const detail = svg(`<defs>
+  <filter id="dirt" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.012" numOctaves="4" seed="7"/>
+    <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.9 0.55"/></filter>
+  <filter id="fine" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="3"/>
+    <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.5 0.3"/></filter>
+  <linearGradient id="low" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2e261c" stop-opacity="0.3"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+  <linearGradient id="streak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2f22" stop-opacity="0.18"/><stop offset="1" stop-color="#3a2f22" stop-opacity="0"/></linearGradient>
+  <pattern id="mesh" width="0.045" height="0.03" patternUnits="userSpaceOnUse">
+    <rect width="0.045" height="0.03" fill="#2a2a2a"/><path d="M0 0.015 L0.0225 0 L0.045 0.015 L0.0225 0.03 Z" fill="none" stroke="#8a8a85" stroke-width="0.006"/></pattern>
+</defs>
+<rect width="${W}" height="${H}" fill="#f2f2f2"/>
+${sideOpen}
+  <rect x="0" y="0" width="${Lo.L}" height="${ZS}" filter="url(#dirt)" opacity="0.6"/>
+  <rect x="0" y="0" width="${Lo.L}" height="${ZS}" filter="url(#fine)" opacity="0.5"/>
+  <rect x="0" y="${Y(1.9)}" width="${Lo.L}" height="${1.9 - T.Z0}" fill="url(#low)"/>
+  ${streaks}${seams}${rivets}
+  ${Lo.WINDOWS.map((y) => `${win(y)} fill="url(#mesh)"/>`).join('')}
+</g>
+${roofOpen}
+  <rect x="0" y="0" width="${Lo.L}" height="${2 * Lo.HW}" fill="#b5b0a6"/>
+  <rect x="0" y="0" width="${Lo.L}" height="${2 * Lo.HW}" filter="url(#dirt)"/>
+  ${Array.from({ length: 30 }, (_, i) => `<rect x="${i * 0.8}" y="0" width="0.008" height="${2 * Lo.HW}" fill="#000" opacity="0.25"/>`).join('')}
+</g>`, '#ebebeb')
+
+const PANEL_W = Lo.PANEL_W
+// The violet second-class shape: a parallelogram round the whole door, from
+// the band up to the roof line, both sides leaning the same way (from photos).
+const SWOOSH_HALF = 1.2, SWOOSH_LEAN = 0.24 // half width at mid height (m); lean per metre of height
+const swoosh = (d) => {
+  const z0 = Lo.BAND[1], z1 = Lo.LINE[0], zm = (z0 + z1) / 2
+  const at = (z, side) => X(d + side * SWOOSH_HALF + (z - zm) * SWOOSH_LEAN)
+  return `${at(z0, -1)},${Y(z0)} ${at(z0, 1)},${Y(z0)} ${at(z1, 1)},${Y(z1)} ${at(z1, -1)},${Y(z1)}`
+}
+const doorId = (i) => Math.round(((i + 1) * 255) / 4)
+const doors = svg(`${sideOpen}
+  ${Lo.DOORS.map((d, i) => `<polygon points="${swoosh(d)}" fill="rgb(0,${doorId(i)},255)"/>`).join('')}
+  ${Lo.DOORS.map((d, i) => [d - Lo.DOOR_W / 2 - PANEL_W, d + Lo.DOOR_W / 2].map((y0) =>
+    rect(y0, y0 + PANEL_W, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${doorId(i)},255)"`)).join('')).join('')}
+  ${Lo.DOORS.map((d, i) => [d - Lo.DOOR_W / 2 - PANEL_W, d + Lo.DOOR_W / 2].map((y0) =>
+    rect(y0, y0 + PANEL_W, Lo.BAND[0], Lo.BAND[1], `fill="rgb(128,${doorId(i)},0)"`)).join('')).join('')}
+</g>`, '#000')
+
+;(async () => {
+  const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 })
+  for (const [name, s, transparent] of [['mask', mask, false], ['detail', detail, false], ['doors', doors, false], ['areas', areas, false], ...Object.keys(STYLES).map((k) => [`art-${k}`, art[k], true])]) {
+    fs.writeFileSync(path.join(dir, `${name}.svg`), s)
+    await page.setContent(`<html><body style="margin:0;background:transparent">${s}</body></html>`)
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: path.join(dir, `${name}.png`), omitBackground: transparent, clip: { x: 0, y: 0, width: W, height: H } })
+  }
+  await browser.close()
+  console.log('textures', W, 'x', H)
+})()

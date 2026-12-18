@@ -10,3 +10,4 @@ data/audio-reference
 # Source material for the station cleanup, never shipped; one file per
 # Station, named by its id in src/data/western.json.
 data/station-source
+*.blend1

@@ -1,0 +1,390 @@
+"""Our own Mumbai EMU coach, built from measurements and reference clips.
+Blender frame: X across, Y along the coach, Z up, rail top at z 0."""
+import bpy, bmesh, math, sys, os
+from mathutils import Vector
+
+# Usage: blender -b --factory-startup -P coach.py -- <assets/coach>
+# Reads textures/ there, writes ao.png, coach.glb, coach.blend and preview.png there.
+argv = sys.argv[sys.argv.index('--') + 1:]
+OUT = os.path.abspath(argv[0])
+OUT_GLB, OUT_PNG = os.path.join(OUT, 'coach.glb'), os.path.join(OUT, 'preview.png')
+
+import json, os
+LAYOUT = json.load(open(os.path.join(os.path.dirname(__file__), 'layout.json')))
+globals().update({k: v for k, v in LAYOUT.items() if k != 'TEX'})
+TEX = LAYOUT['TEX']
+WHEEL_R = 0.476
+BOGIES = LAYOUT['BOGIES']
+AXLE = 1.25                 # half wheelbase
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+def mat(name, rgb, rough=0.6, metal=0.0):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*rgb, 1)
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    return m
+
+def srgb(h):
+    c = [int(h[i:i+2], 16) / 255 for i in (0, 2, 4)]
+    return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+
+M = {
+    'body': mat('body', srgb('e9e3cf'), 0.45),
+    'band': mat('band', srgb('5b3a78'), 0.45),
+    'roof': mat('roof', srgb('b9b4a6'), 0.7),
+    'dark': mat('dark', srgb('1d1d20'), 0.8),
+    'interior': mat('interior', srgb('3a3a3a'), 0.9),
+    'glass': mat('glass', srgb('20262a'), 0.15),
+    'grille': mat('grille', srgb('6b6b66'), 0.5, 0.6),
+    'steel': mat('steel', srgb('7a7a78'), 0.4, 0.9),
+    'under': mat('under', srgb('2b2a28'), 0.85),
+}
+
+def obj_from_bm(bm, name, materials):
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
+    for m in materials: me.materials.append(M[m])
+    return o
+
+def box(name, c, s, material):
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
+    for v in bm.verts: v.co = Vector((v.co.x * s[0] + c[0], v.co.y * s[1] + c[1], v.co.z * s[2] + c[2]))
+    return obj_from_bm(bm, name, [material])
+
+# --- Body: extrude the cross-section along Y ---------------------------------
+prof = [(0, FLOOR - 0.05), (HW - 0.13, FLOOR - 0.05), (HW - 0.06, FLOOR + 0.08), (HW - 0.02, FLOOR + 0.25),
+        (HW, BAND[1]), (HW, WIN_LO), (HW, WIN_HI), (HW, LINE[0]), (HW, LINE[1]), (HW, CANT)]
+SH = 0.34   # shoulder radius
+for i in range(1, 7):   # rounded shoulder
+    a = i / 6 * math.pi / 2 * 0.78
+    prof.append((HW - SH + SH * math.cos(a), CANT + SH * math.sin(a)))
+x0, z0 = prof[-1]
+for i in range(1, 9):   # gentle roof arc to the crown
+    t = i / 8
+    prof.append((x0 * (1 - t), z0 + (ROOF - z0) * math.sin(t * math.pi / 2)))
+right = [(x, z) for x, z in prof]
+left = [(-x, z) for x, z in reversed(prof[:-1])]
+ring = right + left[1:] if right[-1][0] < 1e-6 else right + left
+bm = bmesh.new()
+front = [bm.verts.new((x, -L / 2, z)) for x, z in ring]
+back = [bm.verts.new((x, L / 2, z)) for x, z in ring]
+n = len(ring)
+for i in range(n):
+    j = (i + 1) % n
+    f = bm.faces.new((front[i], front[j], back[j], back[i]))
+bm.faces.new(list(reversed(front))); bm.faces.new(back)
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+body = obj_from_bm(bm, 'body', ['body', 'band', 'roof', 'dark'])
+# Material per face, by height and orientation.
+for p in body.data.polygons:
+    c = p.center
+    if abs(p.normal.y) > 0.9: p.material_index = 3              # dark ends
+    elif c.z > CANT + 0.01: p.material_index = 2                # roof
+    elif BAND[0] - 0.1 <= c.z <= BAND[1] or LINE[0] <= c.z <= LINE[1]: p.material_index = 1
+    else: p.material_index = 0
+
+def rounded_prism(c, w, h, r, depth, seg=4):
+    """A prism along X whose section (Y by Z) is a rounded rectangle."""
+    pts = []
+    for cy, cz, a0 in [(w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)]:
+        for k in range(seg + 1):
+            a = math.radians(a0 + 90 * k / seg)
+            pts.append((cy + r * math.cos(a), cz + r * math.sin(a)))
+    bm = bmesh.new()
+    a = [bm.verts.new((c[0] - depth / 2, c[1] + y, c[2] + z)) for y, z in pts]
+    b = [bm.verts.new((c[0] + depth / 2, c[1] + y, c[2] + z)) for y, z in pts]
+    for i in range(len(pts)):
+        j = (i + 1) % len(pts)
+        bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(list(reversed(a))); bm.faces.new(b)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return obj_from_bm(bm, 'cutter', ['dark'])
+
+def cut(target, c, s, r=0.0):
+    cutter = rounded_prism(c, s[1], s[2], r, s[0]) if r else box('cutter', c, s, 'dark')
+    mod = target.modifiers.new('cut', 'BOOLEAN'); mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = cutter
+    bpy.context.view_layer.objects.active = target
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.data.objects.remove(cutter)
+
+# Hollow the shell: the saloon is the body's own section, scaled in by the wall.
+T_WALL = 0.06; IW = HW - T_WALL; END_WALL = 0.12
+K_IN = (ROOF - T_WALL - FLOOR) / (ROOF - FLOOR)
+inner_right = [(0, FLOOR), (IW, FLOOR)] + [(x * IW / HW, FLOOR + (z - FLOOR) * K_IN) for x, z in prof[4:]]
+def ceiling_z(x):
+    pts = [p for p in inner_right if p[1] > CANT - 0.5]
+    for (x1, z1), (x2, z2) in zip(pts, pts[1:]):
+        if min(x1, x2) <= abs(x) <= max(x1, x2) and x1 != x2:
+            return z1 + (z2 - z1) * (abs(x) - x1) / (x2 - x1)
+    return inner_right[-1][1]
+def extrude(right, y0, y1, name, mats):
+    left = [(-x, z) for x, z in reversed(right[:-1])]
+    rg = right + left[1:] if right[-1][0] < 1e-6 else right + left
+    rg = rg[:-1] if rg[-1] == rg[0] else rg
+    bm = bmesh.new()
+    a = [bm.verts.new((x, y0, z)) for x, z in rg]; b = [bm.verts.new((x, y1, z)) for x, z in rg]
+    for i in range(len(rg)):
+        j = (i + 1) % len(rg); bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(list(reversed(a))); bm.faces.new(b)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return obj_from_bm(bm, name, mats)
+hollow = extrude(inner_right, -L / 2 + END_WALL, L / 2 - END_WALL, 'hollow', ['dark'])
+mod = body.modifiers.new('hollow', 'BOOLEAN'); mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = hollow
+bpy.context.view_layer.objects.active = body; bpy.ops.object.modifier_apply(modifier=mod.name); bpy.data.objects.remove(hollow)
+# Doorways and windows go right through the wall now.
+for y in DOORS:
+    for sx in (1, -1):
+        cut(body, (sx * HW, y, (FLOOR - 0.35 + DOOR_TOP) / 2), (0.4, DOOR_W, DOOR_TOP - FLOOR + 0.35), 0.16)
+        box('threshold', (sx * (HW - 0.1), y, FLOOR - 0.03), (0.2, DOOR_W + 0.02, 0.06), 'steel')
+for y in WINDOWS:
+    for sx in (1, -1):
+        cut(body, (sx * HW, y, (WIN_LO + WIN_HI) / 2), (0.3, WIN_W, WIN_HI - WIN_LO), WIN_R)
+# Faces the cuts made: those looking toward the coach's axis are the inside lining.
+body.data.materials.append(M['interior'])
+LINING = len(body.data.materials) - 1
+for p in body.data.polygons:
+    c_, n_ = p.center, p.normal
+    if abs(n_.y) > 0.9:
+        if abs(c_.y) < L / 2 - 0.05: p.material_index = LINING
+    elif n_.x * c_.x + n_.z * (c_.z - 2.3) < 0: p.material_index = LINING
+
+
+# Door frames and a grab pole in each doorway; window frames.
+for y in DOORS:
+    for sx in (1, -1):
+        for dy in (-1, 1):
+            box('doorpost', (sx * (HW - 0.01), y + dy * (DOOR_W / 2 + 0.02), (FLOOR + DOOR_TOP - 0.16) / 2), (0.05, 0.05, DOOR_TOP - 0.16 - FLOOR), 'steel')
+        bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.022, depth=DOOR_TOP - FLOOR, location=(sx * (HW - 0.5), y, (FLOOR + DOOR_TOP) / 2))
+        bpy.context.active_object.data.materials.append(M['steel'])
+        box('doortrack', (sx * (HW - 0.01), y, DOOR_TOP + 0.04), (0.04, DOOR_W + 0.5, 0.06), 'steel')
+        box('sill', (sx * (HW - 0.05), y, FLOOR + 0.01), (0.12, DOOR_W + 0.06, 0.03), 'steel')
+for y in WINDOWS:
+    for sx in (1, -1):
+        ring = rounded_prism((sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), WIN_W + 0.09, WIN_HI - WIN_LO + 0.09, WIN_R + 0.045, 0.03)
+        ring.name = 'winframe'
+        cut(ring, (sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), (0.1, WIN_W, WIN_HI - WIN_LO), WIN_R)
+        box('bar', (sx * (HW - 0.03), y, (WIN_LO + WIN_HI) / 2), (0.02, WIN_W, 0.02), 'steel')
+
+# Roof: gutters along each side, and a row of round ventilators.
+for sx in (1, -1):
+    box('gutter', (sx * (HW - 0.02), 0, CANT + 0.08), (0.06, L - 0.3, 0.05), 'roof')
+for i in range(6):
+    y = -8.75 + i * 3.5
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=6, radius=0.24, location=(0, y, ROOF - 0.12), scale=(1, 1, 0.55))
+    v = bpy.context.active_object; v.name = 'vent'; v.data.materials.append(M['roof'])
+
+# Underframe: solebar, equipment boxes, bogies, wheels.
+for sx in (1, -1):
+    box('solebar', (sx * (HW - 0.12), 0, FLOOR - 0.12), (0.18, L - 0.2, 0.2), 'under')
+for y, w, h in [(-4.6, 2.2, 0.55), (-1.6, 2.6, 0.62), (1.7, 2.4, 0.5), (4.7, 2.0, 0.6)]:
+    box('equipment', (0, y, FLOOR - 0.15 - h / 2), (2.3, w, h), 'under')
+for by in BOGIES:
+    box('bogieframe', (0, by, WHEEL_R + 0.02), (2.2, 3.4, 0.32), 'under')
+    for sx in (1, -1):
+        box('sideframe', (sx * 1.0, by, WHEEL_R), (0.16, 3.2, 0.42), 'under')
+        for ay in (-AXLE, AXLE):
+            box('spring', (sx * 1.0, by + ay, WHEEL_R + 0.3), (0.22, 0.3, 0.22), 'steel')
+    for ay in (-AXLE, AXLE):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=WHEEL_R, depth=0.14, location=(0.75, by + ay, WHEEL_R), rotation=(0, math.pi / 2, 0))
+        bpy.context.active_object.data.materials.append(M['steel'])
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=WHEEL_R, depth=0.14, location=(-0.75, by + ay, WHEEL_R), rotation=(0, math.pi / 2, 0))
+        bpy.context.active_object.data.materials.append(M['steel'])
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.09, depth=1.6, location=(0, by + ay, WHEEL_R), rotation=(0, math.pi / 2, 0))
+        bpy.context.active_object.data.materials.append(M['steel'])
+
+# Ends: a dark gangway bellows frame.
+for sy in (1, -1):
+    box('gangway', (0, sy * (L / 2 + 0.06), (FLOOR + DOOR_TOP) / 2 + 0.1), (1.3, 0.14, DOOR_TOP - FLOOR + 0.2), 'dark')
+
+# Seats per bay, end to end (shown mixed here, to see both).
+BAY_KINDS = ['second', 'second', 'second', 'first', 'first']
+exec(open(os.path.join(os.path.dirname(__file__), 'interior.py')).read())
+
+# --- Textures: UVs onto the atlas, baked shadowing, the livery material -----
+H_TEX = TEX['SIDE_H'] + TEX['ROOF_H']
+ZS = TEX['Z1'] - TEX['Z0']
+def side_uv(co, right):
+    # The side is chosen once per face (by its centre), never per corner, so no
+    # face straddling the centreline is stretched across the whole atlas.
+    u = (co.y + L / 2) / L if right else (L / 2 - co.y) / L
+    return (u, 1 - (TEX['Z1'] - co.z) / ZS * TEX['SIDE_H'] / H_TEX)
+def roof_uv(co):
+    return ((co.y + L / 2) / L, (co.x + HW) / (2 * HW) * TEX['ROOF_H'] / H_TEX)
+bm = bmesh.new(); bm.from_mesh(body.data)
+uv = bm.loops.layers.uv.new('UVMap')
+for f in bm.faces:
+    c = f.calc_center_median()
+    roof = c.z > CANT + 0.005 and f.normal.z > 0.2
+    if f.material_index == LINING:
+        for l in f.loops: l[uv].uv = (0.0005, 0.0005)
+        continue
+    for l in f.loops:
+        l[uv].uv = roof_uv(l.vert.co) if roof else side_uv(l.vert.co, c.x >= 0)
+bm.to_mesh(body.data); bm.free()
+
+def image(name):
+    img = bpy.data.images.load(os.path.join(OUT, 'textures', name + '.png'))
+    return img
+IMG = {n: image(n) for n in ('mask', 'detail', 'doors', 'areas') + ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first')}
+IMG['areas'].colorspace_settings.name = 'Non-Color'
+for n in ('doors', 'areas'): IMG[n].alpha_mode = 'NONE'
+IMG['mask'].colorspace_settings.name = 'Non-Color'
+IMG['doors'].colorspace_settings.name = 'Non-Color'
+ao_img = bpy.data.images.new('ao', TEX['W'], H_TEX)
+
+# Bake ambient occlusion onto the body's atlas with Cycles.
+scene.render.engine = 'CYCLES'
+try:
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    prefs.compute_device_type = 'METAL'; prefs.get_devices()
+    for dev in prefs.devices: dev.use = True
+    scene.cycles.device = 'GPU'
+except Exception as e:
+    print('GPU unavailable', e)
+scene.cycles.samples = 48
+scene.world = scene.world or bpy.data.worlds.new('w')
+scene.world.light_settings.distance = 0.8
+for m in body.data.materials:
+    n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = ao_img; n.name = 'ao_target'
+    m.node_tree.nodes.active = n
+for o in scene.objects: o.select_set(False)
+body.select_set(True); bpy.context.view_layer.objects.active = body
+bpy.ops.object.bake(type='AO', margin=8, use_clear=True)
+ao_img.filepath_raw = os.path.join(OUT, 'ao.png'); ao_img.file_format = 'PNG'; ao_img.save()
+for m in body.data.materials:
+    m.node_tree.nodes.remove(m.node_tree.nodes['ao_target'])
+print('AO baked')
+
+def livery_material(name, colours):
+    """Livery colours are plain inputs: change them in the material's node tree."""
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    nt = m.node_tree; N = nt.nodes; Lk = nt.links.new
+    bsdf = N['Principled BSDF']; bsdf.inputs['Roughness'].default_value = 0.42
+    tex = {k: N.new('ShaderNodeTexImage') for k in ('mask', 'detail', 'areas') + ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first')}
+    for k, n in tex.items(): n.image = IMG[k]
+    ao = N.new('ShaderNodeTexImage'); ao.image = ao_img
+    sep = N.new('ShaderNodeSeparateColor'); Lk(tex['mask'].outputs['Color'], sep.inputs['Color'])
+    rgb = {}
+    for k, hexc in colours.items():
+        n = N.new('ShaderNodeRGB'); n.label = n.name = k; n.outputs[0].default_value = (*srgb(hexc), 1); rgb[k] = n
+    def mix_f(a, b, fac):
+        n = N.new('ShaderNodeMix'); n.data_type = 'FLOAT'
+        Lk(fac, n.inputs['Factor']); Lk(a, n.inputs[2]); Lk(b, n.inputs[3]); return n.outputs[0]
+    def mix(a, b, fac):
+        n = N.new('ShaderNodeMix'); n.data_type = 'RGBA'
+        Lk(fac, n.inputs['Factor']); Lk(a, n.inputs[6]); Lk(b, n.inputs[7]); return n.outputs[2]
+    c = mix(rgb['Body'].outputs[0], rgb['Band'].outputs[0], sep.outputs['Red'])
+    # Door panels: each door's own style. 0 second class (the band colour),
+    # 1 first class (red and white diagonal stripes), 2 disabled (yellow).
+    dtex = N.new('ShaderNodeTexImage'); dtex.image = IMG['doors']
+    dsep = N.new('ShaderNodeSeparateColor'); Lk(dtex.outputs['Color'], dsep.inputs['Color'])
+    uvn = N.new('ShaderNodeUVMap'); uvs = N.new('ShaderNodeSeparateXYZ'); Lk(uvn.outputs['UV'], uvs.inputs['Vector'])
+    def math(op, a, b=0.0):
+        n = N.new('ShaderNodeMath'); n.operation = op
+        for k, x in enumerate((a, b)):
+            if isinstance(x, (int, float)): n.inputs[k].default_value = x
+            else: Lk(x, n.inputs[k])
+        return n.outputs[0]
+    # Diagonal stripes, in metres along the side.
+    um = math('MULTIPLY', uvs.outputs['X'], L)
+    vm = math('MULTIPLY', uvs.outputs['Y'], ZS * H_TEX / TEX['SIDE_H'])
+    diag = math('ADD', math('SUBTRACT', um, vm), 10.0)  # stripes lean '/'
+    def stripes(a, b, period):
+        return mix(rgb[a].outputs[0], rgb[b].outputs[0], math('GREATER_THAN', math('MODULO', diag, period), period / 2))
+    # Door styles: 0 second, 1 first, 2 disabled, 3 ladies (second), 4 ladies first.
+    # Door styles: 0 second (plain), 1 first, 2 disabled, 3 ladies, 4 ladies first,
+    # 5 second (violet shape). Plain second class has no panel colour at all.
+    panels = [None, stripes('First class red', 'Stripe white', 0.12), rgb['Disabled yellow'].outputs[0],
+              stripes('Ladies green', 'Stripe white', 0.12), stripes('First class red', 'Stripe white', 0.12),
+              rgb['Band'].outputs[0], stripes('Ladies blue', 'Stripe white', 0.12)]
+    STYLE_NAME = 'Door {} style: 0 2nd, 1 1st, 2 disabled, 3 ladies 2nd, 4 ladies 1st 24h, 5 2nd violet, 6 ladies 1st'
+    dtex.interpolation = 'Closest'
+    for k in range(len(DOORS)):
+        style = N.new('ShaderNodeValue'); style.name = f'Door {k + 1} style'; style.label = f'Door {k + 1} style (0-6)'
+        style.outputs[0].default_value = DOOR_STYLES[k]
+        is_id = math('LESS_THAN', math('ABSOLUTE', math('SUBTRACT', dsep.outputs['Green'], (k + 1) / 4)), 0.1)
+        panel = panels[1]
+        for v in range(2, len(panels)):
+            panel = mix(panel, panels[v], math('COMPARE', style.outputs[0], float(v)))
+        # Where: the side panels, or the whole violet shape for style 5; nowhere for style 0.
+        # R: 1 the side panels, 0.5 their part over the band (yellow divyangjan panels only).
+        upper = math('GREATER_THAN', dsep.outputs['Red'], 0.75)
+        lower = math('MULTIPLY', math('GREATER_THAN', dsep.outputs['Red'], 0.3), math('COMPARE', style.outputs[0], 2.0))
+        region = mix_f(math('MAXIMUM', upper, lower), dsep.outputs['Blue'], math('COMPARE', style.outputs[0], 5.0))
+        region = math('MULTIPLY', region, math('GREATER_THAN', style.outputs[0], 0.5))
+        c = mix(c, panel, math('MULTIPLY', region, is_id))
+    c = mix(c, rgb['Light lettering'].outputs[0], sep.outputs['Green'])
+    c = mix(c, rgb['Dark lettering'].outputs[0], sep.outputs['Blue'])
+    # Each door's signs follow its style: the art of that style, in that door's area.
+    asep = N.new('ShaderNodeSeparateColor'); Lk(tex['areas'].outputs['Color'], asep.inputs['Color'])
+    arts = ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first')
+    tex['areas'].interpolation = 'Closest'
+    for k in range(len(DOORS)):
+        style = N[f'Door {k + 1} style'].outputs[0]
+        rgbc, alpha = tex[arts[0]].outputs['Color'], tex[arts[0]].outputs['Alpha']
+        for v in range(1, len(arts)):
+            hit = math('COMPARE', style, float(v))
+            rgbc = mix(rgbc, tex[arts[v]].outputs['Color'], hit)
+            al = N.new('ShaderNodeMix'); al.data_type = 'FLOAT'
+            Lk(hit, al.inputs['Factor']); Lk(alpha, al.inputs[2]); Lk(tex[arts[v]].outputs['Alpha'], al.inputs[3])
+            alpha = al.outputs[0]
+        here = math('MULTIPLY', asep.outputs['Red'], math('LESS_THAN', math('ABSOLUTE', math('SUBTRACT', asep.outputs['Green'], (k + 1) / 4)), 0.1))
+        c = mix(c, rgbc, math('MULTIPLY', alpha, here))
+    m1 = N.new('ShaderNodeMix'); m1.data_type = 'RGBA'; m1.blend_type = 'MULTIPLY'; m1.inputs['Factor'].default_value = 1
+    Lk(c, m1.inputs[6]); Lk(tex['detail'].outputs['Color'], m1.inputs[7])
+    m2 = N.new('ShaderNodeMix'); m2.data_type = 'RGBA'; m2.blend_type = 'MULTIPLY'; m2.inputs['Factor'].default_value = 1
+    Lk(m1.outputs[2], m2.inputs[6]); Lk(ao.outputs['Color'], m2.inputs[7])
+    Lk(m2.outputs[2], bsdf.inputs['Base Color'])
+    return m
+
+NON_AC = {'Body': 'ece6d2', 'Band': '5d3b7a', 'Light lettering': 'f4f1ea', 'Dark lettering': '2a2730',
+          'First class red': 'c9262e', 'Stripe white': 'f2efe8', 'Disabled yellow': 'e9ad2a', 'Ladies green': '1d4a3b', 'Ladies blue': '1f2f72'}
+# Shown here: one door of each style, to see them all on one coach.
+DOOR_STYLES = [0, 2, 1, 3]
+liv = livery_material('livery', NON_AC)
+def textured(name, base_hex, rough, metal=0.0):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    nt = m.node_tree; N = nt.nodes; b = N['Principled BSDF']
+    b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
+    d = N.new('ShaderNodeTexImage'); d.image = IMG['detail']
+    a = N.new('ShaderNodeTexImage'); a.image = ao_img
+    col = N.new('ShaderNodeRGB'); col.outputs[0].default_value = (*srgb(base_hex), 1)
+    m1 = N.new('ShaderNodeMix'); m1.data_type = 'RGBA'; m1.blend_type = 'MULTIPLY'; m1.inputs['Factor'].default_value = 1
+    nt.links.new(col.outputs[0], m1.inputs[6]); nt.links.new(d.outputs['Color'], m1.inputs[7])
+    m2 = N.new('ShaderNodeMix'); m2.data_type = 'RGBA'; m2.blend_type = 'MULTIPLY'; m2.inputs['Factor'].default_value = 1
+    nt.links.new(m1.outputs[2], m2.inputs[6]); nt.links.new(a.outputs['Color'], m2.inputs[7])
+    nt.links.new(m2.outputs[2], b.inputs['Base Color'])
+    return m
+roof_m = textured('roof_textured', 'ffffff', 0.75)
+grille_m = textured('grille_textured', 'ffffff', 0.5, 0.5)
+mats = body.data.materials
+for i, m in enumerate(list(mats)):
+    if m.name.startswith(('body', 'band')): mats[i] = liv
+    elif m.name.startswith('roof'): mats[i] = roof_m
+    elif m.name.startswith('grille'): mats[i] = grille_m
+
+# --- Export and render -------------------------------------------------------
+tris = sum(len(o.data.loop_triangles) for o in scene.objects if o.type == 'MESH' and (o.data.calc_loop_triangles() or True))
+print('TRIS', tris)
+bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format='GLB', export_apply=True)
+
+scene.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE'
+scene.render.resolution_x, scene.render.resolution_y = 1600, 900
+world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
+world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.7, 0.78, 0.9, 1)
+world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.8
+sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); scene.collection.objects.link(sun)
+sun.data.energy = 3.5; sun.rotation_euler = (math.radians(45), math.radians(10), math.radians(-35))
+box('ground', (0, 0, -0.05), (30, 60, 0.1), 'under')
+cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); scene.collection.objects.link(cam); scene.camera = cam
+cam.data.lens = 35
+target = Vector((0, -1.5, 2.0)); cam.location = Vector((13.5, -17, 3.6))
+cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
+scene.view_settings.view_transform = 'AgX'
+scene.render.filepath = OUT_PNG
+bpy.ops.render.render(write_still=True)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'coach.blend'), relative_remap=True)
