@@ -306,10 +306,12 @@ def lay_rails(b, rails, check=4.0, wing=3.0):
             start = s if f > 0 else s + g
             pre = []
             if f < 0 and wing_dir:  # the onward ray stops short: its wing reaches back past the nose
+                # The wing runs from the throat on past the nose, along the other rail's
+                # nose leg, just as for a rail arriving the other way: only its order in
+                # the path is reversed.
                 k = at(path, start)[0]
-                back = (-wing_dir[0], -wing_dir[1])
-                pre = [(k[0] + back[0] * t, k[1] + back[1] * t) for t in (g + wing, 0.5)]
-                pre.insert(0, (pre[0][0] + back[0] * 0.5 + gnorm[0] * 0.06, pre[0][1] + back[1] * 0.5 + gnorm[1] * 0.06))
+                pre = [(k[0] + wing_dir[0] * t, k[1] + wing_dir[1] * t) for t in (g + wing, 0.5)]
+                pre.insert(0, (pre[0][0] + wing_dir[0] * 0.5 + gnorm[0] * 0.06, pre[0][1] + wing_dir[1] * 0.5 + gnorm[1] * 0.06))
                 pre.append(k)
             elif f < 0:
                 pre = [at(path, start)[0]]
@@ -404,8 +406,9 @@ def turnout(Nkey, side):
     sw = T['SWITCH']
     straight = [(x - side * 0.035 * max(0, 1 - (y / sw)), y) for x, y in clip(main_in, toe, length(main_in))]
     curved = [(x + side * 0.115 * max(0, 1 - (y / sw)), y) for x, y in clip(div_in, toe, length(div_in))]
-    lay_rails(b, [(main_out, 'main', -side), (straight, 'main', side),
-                  (div_out, 'div', side), (curved, 'div', -side)], check=T['CHECK'])
+    # Gauge sides as rail_of gives them: a rail left of its track's centre has its gauge side to its right.
+    lay_rails(b, [(main_out, 'main', side), (straight, 'main', -side),
+                  (div_out, 'div', -side), (curved, 'div', side)], check=T['CHECK'])
     # Stretcher bars and the point machine beside the toe.
     for y in (0.25, 0.9):
         b.box('clip', (0, y, RAIL_Z + 0.02), (G + 0.1, 0.06, 0.03))
