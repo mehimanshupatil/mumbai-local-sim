@@ -53,6 +53,7 @@ export function App() {
           trainId={focus.trainId}
           view={focus.view ?? 'chase'}
           onView={(view) => setFocus({ mode: 'follow', trainId: focus.trainId, view })}
+          onRelease={() => setFocus({ mode: 'free' })}
         />
       )}
     </div>

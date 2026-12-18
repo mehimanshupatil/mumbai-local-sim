@@ -6,6 +6,8 @@ import type { ServiceType } from './sim/types'
 import { simClock } from './scene/sim-clock'
 import { IS_COARSE_POINTER } from './scene/config'
 
+const LOOK_VIEWS = new Set<FollowView>(['cab', 'window-left', 'window-right', 'side', 'lineside'])
+
 const stationName = (id: string) => network.stations.find((s) => s.id === id)?.name ?? id
 
 interface FollowInfo {
@@ -23,10 +25,13 @@ export function FollowHint({
   trainId,
   view,
   onView,
+  onRelease,
 }: {
   trainId: string
   view: FollowView
   onView: (v: FollowView) => void
+  /** Stop following: the only way off a train besides Esc (a click on the scene keeps it). */
+  onRelease: () => void
 }) {
   const [info, setInfo] = useState<FollowInfo | null>(null)
 
@@ -62,6 +67,9 @@ export function FollowHint({
             {v.label}
           </button>
         ))}
+        <button className="follow-view follow-release" onClick={onRelease}>
+          Stop following
+        </button>
       </span>
       {info && (
         <>
@@ -76,11 +84,13 @@ export function FollowHint({
           {' · '}
         </>
       )}
-      {/* Name the gesture this device actually has: a phone has no C key and
-          no Esc, but tapping the scene off the train releases the follow
-          (Scene's onPointerMissed), and the view buttons above are the
-          cycle. */}
-      {IS_COARSE_POINTER ? 'tap the scene to release' : 'C to cycle view · Esc to release'}
+      {/* Name the gestures this device actually has: a phone has no C key and
+          no Esc, but the view buttons above are the cycle and the last one
+          stops following. The views that put the viewer somewhere look
+          around under a drag (CameraRig). */}
+      {[LOOK_VIEWS.has(view) && 'drag to look around', !IS_COARSE_POINTER && 'C to cycle view · Esc to stop']
+        .filter(Boolean)
+        .join(' · ')}
     </div>
   )
 }

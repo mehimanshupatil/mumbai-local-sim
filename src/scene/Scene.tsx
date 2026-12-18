@@ -92,6 +92,9 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
         // A drag that ends off-target is navigation, not a click-away.
         const d = pointerDownAt.current
         if (d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 8) return
+        // A followed train is kept until the viewer lets it go (the hint's
+        // button, or Esc): a stray click while riding it must not drop it.
+        if (focus.mode === 'follow') return
         onFocus({ mode: 'free' })
       }}
     >

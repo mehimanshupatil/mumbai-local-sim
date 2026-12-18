@@ -545,6 +545,11 @@ body {
   color: #fff;
 }
 
+.follow-release {
+  margin-left: 6px;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
 
 /* --- phones and small tablets -----------------------------------------
  * The breakpoint is NARROW_MAX_PX in src/viewport.ts, stated twice because
