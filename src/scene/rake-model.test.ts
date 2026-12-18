@@ -1,8 +1,10 @@
 /**
  * Invariants over the committed Rake model (public/models/rake.glb), baked by
- * `pnpm bake:rake` from the authored originals in assets/rake/ (ADR 0004).
+ * `pnpm bake:rake` from the authored originals (ADR 0004). The originals stay
+ * on the maintainer's machine (data/rake-source/, never committed: their
+ * author sells them), so the fresh-bake comparison runs only where they are.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NodeIO } from '@gltf-transform/core'
 import { describe, expect, it } from 'vitest'
@@ -18,8 +20,22 @@ const bounds = (name: string) => {
 }
 
 describe('baked Rake model', () => {
-  it('matches a fresh bake of the committed originals', async () => {
+  it.skipIf(!existsSync(join(process.cwd(), 'data', 'rake-source', 'local.json')))('matches a fresh bake of the originals', async () => {
     expect(Buffer.from(await bake()).equals(committed)).toBe(true)
+  })
+
+  it('is a derived, lower-detail version, not the supplied model', () => {
+    // Supplied: 7 832 triangles a cab, 6 968 a coach, in 196 and 109 colours.
+    const supplied: Record<string, number> = { cab_front: 7832, coach: 6968, cab_rear: 7832 }
+    for (const [name, tris] of Object.entries(supplied)) {
+      const prim = meshes.get(name)!.listPrimitives()[0]
+      expect(prim.getIndices()!.getCount() / 3, name).toBeLessThanOrEqual(tris * 0.55)
+      const colours = new Set<string>()
+      const c = prim.getAttribute('COLOR_0')!
+      const v: number[] = []
+      for (let i = 0; i < c.getCount(); i++) colours.add(c.getElement(i, v).join(','))
+      expect(colours.size, name).toBeLessThanOrEqual(16)
+    }
   })
 
   it('carries every part Fleet instances, by name', () => {
@@ -67,7 +83,8 @@ describe('baked Rake model', () => {
         expect(at[1]).toBeGreaterThan(2) // between sill and head
         expect(at[1]).toBeLessThan(3.3)
       }
-      expect(tagged).toBeGreaterThan(1000)
+      // The simplified glass is a few triangles a pane: 312 vertices a coach, from over 1 000 supplied.
+      expect(tagged).toBeGreaterThan(200)
     }
   })
 

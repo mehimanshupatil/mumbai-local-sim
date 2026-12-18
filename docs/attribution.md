@@ -80,15 +80,16 @@ not shipped, and it does not reach into the output.
 
 ## Rake models
 
-`assets/rake/` holds the authored 3D models of the Rake (a 12-car WR EMU and
-its per-coach shadow), supplied as three.js scene files. `pnpm bake:rake`
-(#44) bakes them into the runtime model, `public/models/rake.glb`: it names
-the parts, converts the axes, adds normals, and rebuilds the shadow as one
-quad per coach on the rail plane. Those are changes to the supplied files,
-recorded here.
+The Rake (a 12-car WR EMU and its per-coach shadow) was modelled by a friend
+of the project, who supplied it as three.js scene files for use here. He
+asked not to be named, and he sells the originals, so they are not in this
+repo: `pnpm bake:rake` (#44) reads them from the maintainer's machine and
+ships only a derived version, `public/models/rake.glb`. The bake names the
+parts, converts the axes, adds normals, rebuilds the shadow as one quad per
+coach on the rail plane, repaints each part in a palette of its own and
+simplifies it to half its triangles. Those are changes to the supplied
+files, recorded here.
 
 | Files | Author | Licence |
 | --- | --- | --- |
-| `assets/rake/local.json`, `assets/rake/coach-shadow.json` | TODO: author name or handle | TODO: terms the author agreed to |
-
-TODO: fill in the author and terms before this branch is pushed.
+| `public/models/rake.glb` (derived) | a friend of the project, not named at his request | used here with his permission; the originals are his and are not redistributed |
