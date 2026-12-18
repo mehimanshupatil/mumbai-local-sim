@@ -16,7 +16,15 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { buildLiveryMaterial, type CoachTextures, type LiveryColours, loadCoachTextures, NON_AC, simMaterials } from './coach-livery'
+import {
+  buildLiveryMaterial,
+  type CoachTextures,
+  type LiveryColours,
+  loadCoachTextures,
+  NON_AC,
+  saloonLight,
+  simMaterials,
+} from './coach-livery'
 
 /** The coach types the Rake Plan uses, and C-plain: a C inside the Rake, with no cab. */
 export type CoachModelType = 'A' | 'B' | 'C' | 'C-plain'
@@ -92,7 +100,10 @@ export async function loadCoachModel(type: CoachModelType, colours: LiveryColour
       if (!mesh.isMesh) return
       const geometry = dequantize(mesh.geometry).applyMatrix4(mesh.matrixWorld)
       geometry.computeBoundingSphere()
-      pieces.push({ geometry, material: swap(mesh.material as Material) })
+      const material = swap(mesh.material as Material)
+      // The saloon is lit after dark; afar, its windows (coach-livery.ts).
+      const lit = node.name === 'interior' || (node.name === 'far' && material.name === 'far_window')
+      pieces.push({ geometry, material: lit ? saloonLight(material) : material })
     })
     if (pieces.length) parts.set(node.name as CoachPartName, pieces)
   }

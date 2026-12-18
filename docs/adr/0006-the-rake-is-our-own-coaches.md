@@ -43,8 +43,8 @@ close by.
 `rake-material.ts` and their test are removed; the friend's originals stay
 off the repo, on the maintainer's machine.
 
-What the old Rake had and ours does not yet: lit saloons after dark and
-riders in the doorways. Not there yet either: AC liveries, and ads that
+What the old Rake had and ours does not yet: riders in the doorways. The
+saloon is lit after dark (`saloonLight` in `coach-livery.ts`). Not there yet either: AC liveries, and ads that
 change from Rake to Rake (every coach of a type carries the same posters; a
 switch hides them all). The cab's destination displays are set per Service
 (`coach-displays.ts`).

@@ -42,8 +42,10 @@ export const LAMP_UNIFORMS = { uNight: { value: 0 } }
  * A lamp lit by where its coach stands: the headlight lenses on the leading cab, the
  * red tail lamps on the trailing one; dark glass and paint everywhere else.
  */
-function lampMaterial(name: string, color: string, glow: string, litWhen: 'lead' | 'rear'): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ color, emissive: glow, roughness: 0.2 })
+function lampMaterial(name: string, color: string, emissive: string, litWhen: 'lead' | 'rear'): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color, emissive, roughness: 0.2 })
+  // Headlights blaze, well into the bloom by day and more so at night; tail lamps glow.
+  const glow = litWhen === 'lead' ? '(2.5 + uNight * 6.0);' : '(0.8 + uNight * 2.2);'
   m.name = name
   m.customProgramCacheKey = () => `coach-lamp:${litWhen}`
   m.onBeforeCompile = (shader) => {
@@ -53,9 +55,44 @@ function lampMaterial(name: string, color: string, glow: string, litWhen: 'lead'
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLit = ${litWhen === 'lead' ? LEAD_ATTRIBUTE : `1.0 - ${LEAD_ATTRIBUTE}`};`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vLit;\nuniform float uNight;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vLit * (0.8 + uNight * 2.2);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vLit * ${glow}`)
   }
   return m
+}
+
+/**
+ * The saloon after dark: lit by its own tubes, every surface inside gives back its
+ * colour whatever the sun is doing, the tubes themselves burn white, and a distant
+ * coach's dark window panes turn the tubes' warm white. Strength is per material and
+ * scales with the night; by day nothing changes.
+ */
+const SALOON_FILL = 0.55
+const TUBE_GLOW = 2.5
+const PANE_GLOW = 1.1
+const saloonLit = new Map<Material, Material>()
+export function saloonLight(m: Material): Material {
+  const std = m as MeshStandardMaterial
+  if (!std.isMeshStandardMaterial) return m
+  let out = saloonLit.get(m)
+  if (out) return out
+  const c = std.clone()
+  const prev = std.onBeforeCompile
+  const prevKey = std.customProgramCacheKey.bind(std)
+  const pane = std.name === 'far_window'
+  const add =
+    std.name === 'tube' ? `vec3(${TUBE_GLOW.toFixed(2)})`
+    : pane ? `vec3(1.0, 0.86, 0.62) * ${PANE_GLOW.toFixed(2)}`
+    : `diffuseColor.rgb * ${SALOON_FILL.toFixed(2)}`
+  c.customProgramCacheKey = () => `${prevKey()}:saloon:${std.name === 'tube' ? 'tube' : pane ? 'pane' : 'fill'}`
+  c.onBeforeCompile = (shader, renderer) => {
+    prev.call(std, shader, renderer)
+    shader.uniforms.uNight = LAMP_UNIFORMS.uNight
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${add} * uNight;`)
+  }
+  saloonLit.set(m, (out = c))
+  return out
 }
 
 /** Where things are in a coach type's atlas (textures.mjs writes it as livery.json). */
