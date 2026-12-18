@@ -92,6 +92,8 @@ const CHECK_FLARE_M = 0.06
 const OWN_SLEEPERS_M = 3.4
 /** Points no further apart than this, before the rails are offset. */
 const RESAMPLE_M = 2
+/** Longest segment smoothed as it is (see densify). */
+const SMOOTH_SEG_M = 40
 const BUFFER_SERVICES = new Set(['siding', 'yard', 'spur'])
 
 // ---------------------------------------------------------------- geometry
@@ -169,6 +171,21 @@ function resample(path: P[], step: number): P[] {
     const n = Math.max(1, Math.ceil(dist(path[i - 1], path[i]) / step))
     for (let k = 1; k <= n; k++)
       out.push([path[i - 1][0] + ((path[i][0] - path[i - 1][0]) * k) / n, path[i - 1][1] + ((path[i][1] - path[i - 1][1]) * k) / n])
+  }
+  return out
+}
+
+/**
+ * OSM's points kept, and a point added every SMOOTH_SEG_M between them: Chaikin
+ * cuts a quarter of a segment at each corner, which on a sparsely mapped main
+ * line (a node every 300 m) pulls the track metres inside OSM's.
+ */
+function densify(path: P[], maxM: number): P[] {
+  const out: P[] = [path[0]]
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]]
+    const n = Math.ceil(dist(a, b) / maxM)
+    for (let k = 1; k <= n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n])
   }
   return out
 }
@@ -381,7 +398,7 @@ export function buildRails(ways: Way[], profile: RailProfile): Built {
   }
 
   // 2. Round every route, then bend each diverging road onto its through road.
-  const smooth = routes.map((r) => resample(chaikin(r.points, 3), RESAMPLE_M))
+  const smooth = routes.map((r) => resample(chaikin(densify(r.points, SMOOTH_SEG_M), 3), RESAMPLE_M))
   const cums = smooth.map(cumulative)
   const turnouts: Built['turnouts'] = []
   type Toe = { through: number; s0: number; dir: 1 | -1; div: number; atStart: boolean; n: 8.5 | 12; side: 1 | -1; toe: P; heel: P }

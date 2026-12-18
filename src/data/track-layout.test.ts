@@ -13,6 +13,7 @@ import {
   railCrossingsAt,
   SECTION_MARGIN_M,
 } from '../../scripts/bake-tracks'
+import { trackLateralAtChainage } from '../scene/rake-geometry'
 import { YARD_CAPACITY } from '../sim/simulate'
 import type { NetworkData } from './network-types'
 import { offsetInSection, sectionIndexAt, type TrackLayout } from './track-layout'
@@ -120,6 +121,22 @@ describe('baked track layout', () => {
       }
       expect(off / (cuts * layout.lines.length)).toBeLessThan(0.01)
     }, 60_000)
+
+    // Drawn between the samples too: through a turnout's lead and round a
+    // curve, on the baked rails (pnpm bake:rails) the scene lays near the camera.
+    it('is drawn on the baked rails, within 30 cm every 5 m, on 98.5% of the Route', () => {
+      const bakedAt = railCrossingsAt(LINE_CUT_HALF_M, 'baked')
+      let off = 0
+      let n = 0
+      for (let m = 0; m <= network.lengthM; m += 5) {
+        const rails = bakedAt(m)
+        for (let line = 0; line < layout.lines.length; line++, n++) {
+          const o = trackLateralAtChainage(layout, line, m)
+          if (Math.min(99, ...rails.map((r) => Math.abs(r - o))) > 0.3) off++
+        }
+      }
+      expect(off / n).toBeLessThan(0.015)
+    }, 120_000)
 
     it('moves sideways no faster than a crossover', () => {
       for (const path of layout.lines)
