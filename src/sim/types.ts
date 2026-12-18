@@ -23,9 +23,14 @@ export const LINE_FAST_UP = 3
 export const LINE_THROUGH_DOWN = 4
 export const LINE_THROUGH_UP = 5
 
+/** How many Coaches a Rake has: the real timetable books each Service's. */
+export type RakeLength = 12 | 15
+
 export interface TrainState {
   id: string
   serviceType: ServiceType
+  /** Coaches in the Rake working this Service. */
+  cars: RakeLength
   direction: Direction
   /** The Line this Service is booked on — one of the LINE_* constants. */
   lineId: number
@@ -69,4 +74,6 @@ export interface ServiceDef {
   stopIds: string[]
   /** Seconds spent at each halt; defaults to the standard 30 s. 0 = nonstop passage points. */
   dwellS?: number
+  /** Coaches in the Rake; 12 unless booked otherwise. */
+  cars?: RakeLength
 }

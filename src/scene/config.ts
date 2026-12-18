@@ -15,13 +15,6 @@
 export const TRACK_SPACING_M = 5
 
 /**
- * Centre to centre of two neighbouring vehicles in a Rake: the authored
- * model's spacing (pnpm bake:rake reads it off the supplied placement, and
- * rake-model.test.ts holds the two together). A 12-car Rake is ~282 m.
- */
-export const COACH_PITCH_M = 23.52
-
-/**
  * Height of the overhead contact wire above the rail. Indian 25 kV OHE runs
  * the contact wire at ~5.5–5.6 m in the open, which is where the authored
  * Rake's raised pantographs reach. Wayside strings the wire at it.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Focus, FollowView } from './app-data'
+import { FOLLOW_VIEWS, type Focus } from './app-data'
 
 declare global {
   interface Window {
@@ -21,7 +21,7 @@ export function App() {
       if (e.key === 'c' || e.key === 'C') {
         setFocus((f) => {
           if (f.mode !== 'follow') return f
-          const order: FollowView[] = ['chase', 'cab', 'lineside']
+          const order = FOLLOW_VIEWS.map((v) => v.id)
           const next = order[(order.indexOf(f.view ?? 'chase') + 1) % order.length]
           return { ...f, view: next }
         })
@@ -53,6 +53,7 @@ export function App() {
           trainId={focus.trainId}
           view={focus.view ?? 'chase'}
           onView={(view) => setFocus({ mode: 'follow', trainId: focus.trainId, view })}
+          onRelease={() => setFocus({ mode: 'free' })}
         />
       )}
     </div>

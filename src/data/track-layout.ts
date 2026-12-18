@@ -28,6 +28,13 @@ export interface TrackLayout {
   /** One per network Section, in the same order. */
   sections: TrackLayoutSection[]
   /**
+   * Where a train on each Line is drawn, by Line id: its offset from the
+   * centreline every `stepM` from chainage 0, along the real rails (see
+   * linePaths in scripts/bake-tracks.ts). The Tracks above are for what
+   * stands beside them: masts, signals, platforms, bridges.
+   */
+  lines: number[][]
+  /**
    * Each car shed's stabling roads, by yard id: real OSM yard tracks, as
    * [lon, lat] polylines, one parked Rake to a road.
    */

@@ -4,7 +4,15 @@
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { bake, MIN_TRACK_CENTRES_M, MIN_YARD_ROAD_M, railCrossingsAt, SECTION_MARGIN_M } from '../../scripts/bake-tracks'
+import {
+  bake,
+  LINE_CUT_HALF_M,
+  MAX_LINE_STEP_M,
+  MIN_TRACK_CENTRES_M,
+  MIN_YARD_ROAD_M,
+  railCrossingsAt,
+  SECTION_MARGIN_M,
+} from '../../scripts/bake-tracks'
 import { YARD_CAPACITY } from '../sim/simulate'
 import type { NetworkData } from './network-types'
 import { offsetInSection, sectionIndexAt, type TrackLayout } from './track-layout'
@@ -90,6 +98,50 @@ describe('baked track layout', () => {
     }
     expect(off / cuts).toBeLessThan(0.03)
   }, 60_000)
+
+  // Where a train is drawn (layout.lines): along the real rails, from one to
+  // the next where they cross over, which the Tracks eased between Sections
+  // over a fixed 400 m did not do (a train up to 26 m off its rails at Mumbai
+  // Central, 15 m through Khar Road's platforms).
+  describe('each Line’s path', () => {
+    const lineCrossingsAt = railCrossingsAt(LINE_CUT_HALF_M)
+    const cuts = layout.lines[0].length
+
+    it('runs the whole Route for every Line', () => {
+      expect(layout.lines).toHaveLength(6)
+      for (const path of layout.lines) expect((path.length - 1) * layout.stepM).toBeGreaterThan(network.lengthM - layout.stepM)
+    })
+
+    it('is on a real rail, within 1 m, on 99% of the Route', () => {
+      let off = 0
+      for (let i = 0; i < cuts; i++) {
+        const rails = lineCrossingsAt(i * layout.stepM)
+        for (const path of layout.lines) if (Math.min(99, ...rails.map((r) => Math.abs(r - path[i]))) > 1) off++
+      }
+      expect(off / (cuts * layout.lines.length)).toBeLessThan(0.01)
+    }, 60_000)
+
+    it('moves sideways no faster than a crossover', () => {
+      for (const path of layout.lines)
+        for (let i = 1; i < path.length; i++) expect(Math.abs(path[i] - path[i - 1])).toBeLessThan(MAX_LINE_STEP_M + 0.01)
+    })
+
+    // Two Lines running opposite ways change sides where the Sections order
+    // them differently, and pass in one cut; they never run alongside closer
+    // than two coaches can pass. The Tracks eased between Sections ran trains
+    // through each other for up to 375 m.
+    it('keeps trains running opposite ways a coach’s clearance apart, but where they change sides', () => {
+      for (let a = 0; a < 6; a++)
+        for (let b = a + 1; b < 6; b++) {
+          if (a % 2 === b % 2) continue // the same way, they may share a rail
+          const gap = (i: number) => layout.lines[a][i] - layout.lines[b][i]
+          for (let i = 1; i < cuts - 1; i++) {
+            if (Math.abs(gap(i)) > MIN_TRACK_CENTRES_M - 0.02) continue
+            expect(Math.sign(gap(i - 1)), `${a}&${b} at ${i * layout.stepM} m`).toBe(-Math.sign(gap(i + 1)))
+          }
+        }
+    })
+  })
 
   it('stables every car shed’s Rakes on its real yard tracks, one Rake to a road', () => {
     const m = (a: [number, number], b: [number, number]) =>

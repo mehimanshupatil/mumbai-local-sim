@@ -1,0 +1,111 @@
+/**
+ * Our coach as the sim uses it: a type's model (public/models/coach-<type>.glb, baked
+ * by `pnpm bake:coach`) and its texture set, as parts the Fleet can instance and show
+ * or hide per coach. Each part is a list of pieces, one per material, every piece's
+ * geometry in the coach's own frame (metres, Y up, rail at 0, the cab end toward +Z),
+ * with the meshopt quantization undone, so a coach's pose is its instance matrix alone.
+ */
+import {
+  BufferAttribute,
+  type BufferGeometry,
+  type Material,
+  type Matrix4,
+  type Mesh,
+  type Object3D,
+  type PerspectiveCamera,
+} from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import {
+  buildLiveryMaterial,
+  type CoachTextures,
+  type LiveryColours,
+  loadCoachTextures,
+  NON_AC,
+  saloonLight,
+  simMaterials,
+} from './coach-livery'
+
+/** The coach types the Rake Plan uses, and C-plain: a C inside the Rake, with no cab. */
+export type CoachModelType = 'A' | 'B' | 'C' | 'C-plain'
+
+/** The model's parts, as sim_export.py names them. */
+export type CoachPartName =
+  | 'shell'
+  | 'interior'
+  | 'roof'
+  | 'underframe'
+  | 'pantograph'
+  | 'cab'
+  | 'cab_door'
+  | 'ads'
+  | 'display_left'
+  | 'display_right'
+  | 'far'
+
+export interface CoachPiece {
+  geometry: BufferGeometry
+  material: Material
+}
+
+export interface CoachModel {
+  type: CoachModelType
+  parts: Map<CoachPartName, CoachPiece[]>
+  /** The driver's eye in an end cab coach, in the coach's frame. */
+  cabCamera: Matrix4 | null
+  /** The cab camera's vertical field of view, degrees. */
+  cabFovDeg: number | null
+  textures: CoachTextures
+  livery: Material
+}
+
+/** Plain float attributes: quantized ones cannot take the node's transform. */
+function dequantize(geometry: BufferGeometry): BufferGeometry {
+  const g = geometry.clone()
+  for (const [name, attr] of Object.entries(g.attributes)) {
+    if (attr instanceof BufferAttribute && attr.array instanceof Float32Array && !attr.normalized) continue
+    const n = attr.count * attr.itemSize
+    const out = new Float32Array(n)
+    for (let i = 0; i < attr.count; i++) for (let c = 0; c < attr.itemSize; c++) out[i * attr.itemSize + c] = attr.getComponent(i, c)
+    g.setAttribute(name, new BufferAttribute(out, attr.itemSize))
+  }
+  return g
+}
+
+export async function loadCoachModel(type: CoachModelType, colours: LiveryColours = NON_AC): Promise<CoachModel> {
+  const base = `${import.meta.env.BASE_URL}models/coach-${type}`
+  const [gltf, textures] = await Promise.all([
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}.glb`),
+    loadCoachTextures(`${base}/`),
+  ])
+  const livery = buildLiveryMaterial(textures, colours)
+  const swap = simMaterials(textures, livery)
+  const root = gltf.scene
+  root.updateMatrixWorld(true)
+  const parts = new Map<CoachPartName, CoachPiece[]>()
+  let cabCamera: Matrix4 | null = null
+  let cabFovDeg: number | null = null
+  // A part is a node directly under the scene; the loader splits it into a mesh per material.
+  for (const node of root.children) {
+    if (node.name === 'cab_camera') {
+      cabCamera = node.matrixWorld.clone()
+      node.traverse((o) => {
+        if ((o as PerspectiveCamera).isPerspectiveCamera) cabFovDeg = (o as PerspectiveCamera).fov
+      })
+      continue
+    }
+    const pieces: CoachPiece[] = []
+    node.traverse((o: Object3D) => {
+      const mesh = o as Mesh
+      if (!mesh.isMesh) return
+      const geometry = dequantize(mesh.geometry).applyMatrix4(mesh.matrixWorld)
+      geometry.computeBoundingSphere()
+      const material = swap(mesh.material as Material)
+      // The saloon is lit after dark; afar, its windows (coach-livery.ts).
+      const lit = node.name === 'interior' || (node.name === 'far' && material.name === 'far_window')
+      pieces.push({ geometry, material: lit ? saloonLight(material) : material })
+    })
+    if (pieces.length) parts.set(node.name as CoachPartName, pieces)
+  }
+  return { type, parts, cabCamera, cabFovDeg, textures, livery }
+}

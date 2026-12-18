@@ -62,6 +62,7 @@ M['lamp'] = mat('lamp', srgb('d8d8d4'), 0.08, 0.9)
 M['lens'] = mat('lens', srgb('f4f2ea'), 0.05)
 M['lamp_ring'] = weather(mat('lamp_ring', srgb('74306f'), 0.45), 0.35, 10.0)
 M['red'] = mat('red', srgb('c8202a'), 0.5)
+M['tail_lamp'] = mat('tail_lamp', srgb('c8202a'), 0.3)   # the red lamps, lit by the sim at the Rake's rear
 M['white'] = weather(mat('white', srgb('eeece4'), 0.6), 0.4, 12.0)
 M['cab_desk'] = mat('cab_desk', srgb('4b5552'), 0.7)
 M['seat'] = mat('seat', srgb('2a3a52'), 0.8)
@@ -206,11 +207,11 @@ for dx in (-0.09, 0.09):
 # Red marker dots on the black band, the two tail boards below it.
 for x in (-0.32, 0.02):
     for z in (1.5, 1.7):
-        disc(0.03, 0.012, (x, YF - 0.02, z), 'red', (math.pi / 2, 0, 0), 12)
+        disc(0.03, 0.012, (x, YF - 0.02, z), 'tail_lamp', (math.pi / 2, 0, 0), 12)
 plate('tailboard', -0.62, 1.42, 0.24, 0.22, 0.015, 0.01, 'white', 0.012)
 for dx in (-0.05, 0.05):
     for dz in (-0.05, 0.05):
-        disc(0.025, 0.01, (-0.62 + dx, YF - 0.03, 1.42 + dz), 'red', (math.pi / 2, 0, 0), 12)
+        disc(0.025, 0.01, (-0.62 + dx, YF - 0.03, 1.42 + dz), 'tail_lamp', (math.pi / 2, 0, 0), 12)
 plate('tailboard', 0.42, 1.42, 0.24, 0.22, 0.015, 0.01, 'white', 0.012)
 for a in (45, -45):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0.42, YF - 0.032, 1.42), rotation=(0, math.radians(a), 0), scale=(0.26, 0.006, 0.03))

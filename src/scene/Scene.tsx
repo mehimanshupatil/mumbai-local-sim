@@ -92,6 +92,9 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
         // A drag that ends off-target is navigation, not a click-away.
         const d = pointerDownAt.current
         if (d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 8) return
+        // A followed train is kept until the viewer lets it go (the hint's
+        // button, or Esc): a stray click while riding it must not drop it.
+        if (focus.mode === 'follow') return
         onFocus({ mode: 'free' })
       }}
     >
@@ -159,7 +162,11 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             heightfield={heightfield}
             timetables={timetables}
             night={daylight.night}
-            onSelectTrain={(trainId) => onFocus({ mode: 'follow', trainId })}
+            // The train already followed stays as it is; another one is ridden the same way.
+            onSelectTrain={(trainId) => {
+              if (focus.mode === 'follow' && focus.trainId === trainId) return
+              onFocus({ mode: 'follow', trainId, view: focus.mode === 'follow' ? focus.view : undefined })
+            }}
           />
           {/* After the components that register labels: one pass decides
               which Station names are visible this frame. */}

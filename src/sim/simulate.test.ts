@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import westernJson from '../data/western.json'
 import type { NetworkData } from '../data/network-types'
 import type { ServiceDef, TrainState } from './types'
-import { buildTimetable, PARK_DURATION_S, trainStates } from './simulate'
+import { buildRealTimetable, buildTimetable, PARK_DURATION_S, trainStates } from './simulate'
 
 const network = westernJson as NetworkData
 
@@ -129,6 +129,7 @@ describe('one slow local Churchgate → Virar', () => {
     expect(mid.serviceType).toBe('slow')
     expect(mid.direction).toBe('down')
     expect(mid.lineId).toBe(0)
+    expect(mid.cars).toBe(12) // unbooked, a Rake runs 12
   })
 
   it('replays deterministically — same time, same state', () => {
@@ -159,5 +160,25 @@ describe('yard origination (#17)', () => {
     expect(dwelling.parkedYardId).toBeNull()
     expect(dwelling.dwelling).toBe(true) // simTime === stop.arriveT: pre-departure dwell begins
     expect(dwelling.chainageM).toBe(parked.chainageM)
+  })
+})
+
+describe('rake length', () => {
+  const realStops = [
+    { stationId: stopIds[0], t: DEPART },
+    { stationId: stopIds[5], t: DEPART + 15 * 60 },
+  ]
+  const real = (cars: number | null) =>
+    buildRealTimetable(network, { id: 'R', serviceType: 'slow', direction: 'down', lineId: 0, cars }, realStops)
+
+  it('runs as booked: a 15-car Service stays 15 cars from yard to yard', () => {
+    const tt = real(15)
+    for (const t of [DEPART - PARK_DURATION_S / 2, DEPART + 5 * 60, DEPART + 15 * 60 + PARK_DURATION_S / 2]) {
+      expect(trainStates([tt], t)[0]?.cars).toBe(15)
+    }
+  })
+
+  it('runs 12 where the timetable is silent', () => {
+    expect(trainStates([real(null)], DEPART + 5 * 60)[0].cars).toBe(12)
   })
 })

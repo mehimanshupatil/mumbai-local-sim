@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest'
+import { COACH_EXTENT, rakeCoaches, rakeLengthM } from './rake-coaches'
+
+const S = { general: 0, first: 1, divyangjan: 2, ladies: 3, ladiesFirst: 6, senior: 7, luggage: 8 }
+
+describe.each([12, 15] as const)('a %i-coach Rake', (cars) => {
+  const coaches = rakeCoaches(cars)
+
+  it('has that many coaches', () => {
+    expect(coaches).toHaveLength(cars)
+  })
+
+  it('has a driving cab at its two ends only: an inner C is drawn plain', () => {
+    expect(coaches[0].type).toBe('C')
+    expect(coaches[cars - 1].type).toBe('C')
+    expect(coaches.slice(1, -1).map((c) => c.type)).not.toContain('C')
+    expect(coaches.slice(1, -1).filter((c) => c.type === 'C-plain').length).toBe(cars / 3 - 2)
+  })
+
+  it('runs C B A from Churchgate, the Virar-end Unit turned round (A B C)', () => {
+    const types = coaches.map((c) => c.type.replace('-plain', ''))
+    expect(types.slice(0, 3)).toEqual(['C', 'B', 'A'])
+    expect(types.slice(-3)).toEqual(['A', 'B', 'C'])
+    expect(coaches.map((c) => c.turned)).toEqual(coaches.map((_, i) => i >= cars - 3))
+  })
+
+  it('stands coupler to coupler, Churchgate nose at 0', () => {
+    let end = 0
+    for (const c of coaches) {
+      const { minZ, maxZ } = COACH_EXTENT[c.type]
+      const south = c.originM - (c.turned ? -minZ : maxZ)
+      expect(south).toBeCloseTo(end, 6)
+      end = c.originM + (c.turned ? maxZ : -minZ)
+    }
+    expect(rakeLengthM(cars)).toBeCloseTo(end, 6)
+  })
+
+  it('gives the Churchgate cab coach to ladies second class, luggage at its far end on 12', () => {
+    // Doors from the coach's own +Z (cab) end, which faces Churchgate.
+    const far = cars === 12 ? S.luggage : S.ladies
+    expect(coaches[0].doorStyles).toEqual([S.ladies, S.ladies, far, far])
+  })
+
+  it('turns the Virar cab coach round: luggage toward Churchgate, its cab end senior and general', () => {
+    // From Churchgate: luggage, luggage, senior, general; from its own cab end the other way.
+    expect(coaches[cars - 1].doorStyles).toEqual([S.general, S.senior, S.luggage, S.luggage])
+  })
+
+  it('gives the turned motor coach one ladies door at its Churchgate end and two general', () => {
+    // The motor coach has three doorways; turned, its own first is at Virar.
+    expect(coaches[cars - 2].doorStyles).toEqual([S.general, S.general, S.ladies, 0])
+  })
+})
+
+describe('the C coaches holding divyangjan and luggage', () => {
+  // From Churchgate: divyangjan, ladies, ladies, luggage (the maintainer, December 2026).
+  const both = [S.divyangjan, S.ladies, S.ladies, S.luggage]
+  it('are 12-coach coach 4', () => {
+    expect(rakeCoaches(12)[3].doorStyles).toEqual(both)
+  })
+  it('are 15-coach coaches 4 and 7', () => {
+    expect(rakeCoaches(15)[3].doorStyles).toEqual(both)
+    expect(rakeCoaches(15)[6].doorStyles).toEqual(both)
+  })
+})
+
+describe('rake lengths', () => {
+  it('are about 270 m and 335 m', () => {
+    expect(rakeLengthM(12)).toBeGreaterThan(260)
+    expect(rakeLengthM(12)).toBeLessThan(280)
+    expect(rakeLengthM(15)).toBeGreaterThan(325)
+    expect(rakeLengthM(15)).toBeLessThan(345)
+  })
+})

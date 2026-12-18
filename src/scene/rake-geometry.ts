@@ -7,15 +7,13 @@
 import type { NetworkData } from '../data/network-types'
 import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout } from '../data/track-layout'
 import { trackForLine } from '../sim/lines'
-import {
-  COACH_PITCH_M,
-  PLATFORM_LENGTH_M,
-} from './config'
+import { PLATFORM_LENGTH_M } from './config'
 import type { Projection } from './projection'
+import { rakeLengthM } from './rake-coaches'
 import { cumulativeLength, poseAt, smoothstep, type TrainTrack } from './track-geometry'
 
-export const COACHES = 12
-export const RAKE_LEN = COACHES * COACH_PITCH_M
+/** A 12-coach Rake's length, nose to nose: the usual one (rake-coaches.ts). */
+export const RAKE_LEN = rakeLengthM(12)
 
 /**
  * Every car shed's stabling roads, by yard id: the real yard tracks the
@@ -41,8 +39,8 @@ export function buildYardRoadTracks(
 }
 
 /** Where a parked Rake's nose stands on its road: the Rake centred along it. */
-export function parkedNoseM(road: TrainTrack): number {
-  return (road.lengths[road.lengths.length - 1] + RAKE_LEN) / 2
+export function parkedNoseM(road: TrainTrack, rakeLengthM = RAKE_LEN): number {
+  return (road.lengths[road.lengths.length - 1] + rakeLengthM) / 2
 }
 
 /** The road a parked rake stands on; slot comes from the sim (ticket #17). */
@@ -108,6 +106,15 @@ const TRACK_SHIFT_M = 400
  * is supposed to be standing on at all nine of those stations.
  */
 export function trackLateralAtChainage(layout: TrackLayout, line: number, chainageM: number): number {
+  // Where a train is drawn: the Line's own path along the real rails, baked
+  // from this easing as its target (linePaths in scripts/bake-tracks.ts). The
+  // easing below is what the bake asks of it, and the fallback without one.
+  const path = layout.lines[line]
+  if (path?.length) {
+    const f = Math.max(0, Math.min(path.length - 1, chainageM / layout.stepM))
+    const i = Math.min(path.length - 2, Math.floor(f))
+    return path[i] + (path[i + 1] - path[i]) * (f - i)
+  }
   const { sections } = layout
   const idx = sectionIndexAt(layout, chainageM)
   const section = sections[idx]

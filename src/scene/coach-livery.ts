@@ -1,0 +1,399 @@
+/**
+ * Our coach's paint, rebuilt in three.js from the texture layers `pnpm bake:coach`
+ * writes beside each model (public/models/coach-<type>/), the way the Blender
+ * livery material builds it (scripts/coach/coach.py, `livery_material`): body and
+ * band from the mask, each door's panels in that door's style, the lettering, each
+ * door's signs, then the detail and baked shadowing over all of it.
+ *
+ * A GLB cannot carry Blender's node logic, and the point of it is that door styles
+ * are inputs: each coach's own come from the Rake Plan. Here they are a per-instance
+ * attribute, so every coach of a type shares one material and one draw call.
+ *
+ * Door styles: 0 second class, 1 first, 2 divyangjan, 3 ladies second, 4 ladies first
+ * 24 h, 5 second (violet panel), 6 ladies first, 7 senior citizens, 8 luggage.
+ */
+import {
+  DoubleSide,
+  type Side,
+  Color,
+  type BufferGeometry,
+  InstancedBufferAttribute,
+  type Material,
+  type Mesh,
+  MeshStandardMaterial,
+  NearestFilter,
+  NoColorSpace,
+  type Object3D,
+  SRGBColorSpace,
+  type Texture,
+  TextureLoader,
+  Vector4,
+} from 'three'
+
+/** Per-instance attribute: a coach's door styles, door 1 to 4 from its own south (cab) end. */
+export const DOOR_STYLES_ATTRIBUTE = 'aDoorStyles'
+/** Per instance: 1 on the cab coach leading its Rake, 0 on every other coach. */
+export const LEAD_ATTRIBUTE = 'aLead'
+
+/** Shared by every coach lamp: 0 by day, 1 by night. */
+export const LAMP_UNIFORMS = { uNight: { value: 0 } }
+
+/**
+ * A lamp lit by where its coach stands: the headlight lenses on the leading cab, the
+ * red tail lamps on the trailing one; dark glass and paint everywhere else.
+ */
+function lampMaterial(name: string, color: string, emissive: string, litWhen: 'lead' | 'rear'): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color, emissive, roughness: 0.2 })
+  // Headlights blaze, well into the bloom by day and more so at night; tail lamps glow.
+  const glow = litWhen === 'lead' ? '(2.5 + uNight * 6.0);' : '(0.8 + uNight * 2.2);'
+  m.name = name
+  m.customProgramCacheKey = () => `coach-lamp:${litWhen}`
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = LAMP_UNIFORMS.uNight
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float ${LEAD_ATTRIBUTE};\nvarying float vLit;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLit = ${litWhen === 'lead' ? LEAD_ATTRIBUTE : `1.0 - ${LEAD_ATTRIBUTE}`};`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLit;\nuniform float uNight;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vLit * ${glow}`)
+  }
+  return m
+}
+
+/**
+ * The saloon after dark: lit by its own tubes, every surface inside gives back its
+ * colour whatever the sun is doing, the tubes themselves burn white, and a distant
+ * coach's dark window panes turn the tubes' warm white. Strength is per material and
+ * scales with the night; by day nothing changes.
+ */
+const SALOON_FILL = 0.55
+const TUBE_GLOW = 2.5
+const PANE_GLOW = 1.1
+const saloonLit = new Map<Material, Material>()
+export function saloonLight(m: Material): Material {
+  const std = m as MeshStandardMaterial
+  if (!std.isMeshStandardMaterial) return m
+  let out = saloonLit.get(m)
+  if (out) return out
+  const c = std.clone()
+  const prev = std.onBeforeCompile
+  const prevKey = std.customProgramCacheKey.bind(std)
+  const pane = std.name === 'far_window'
+  const add =
+    std.name === 'tube' ? `vec3(${TUBE_GLOW.toFixed(2)})`
+    : pane ? `vec3(1.0, 0.86, 0.62) * ${PANE_GLOW.toFixed(2)}`
+    : `diffuseColor.rgb * ${SALOON_FILL.toFixed(2)}`
+  c.customProgramCacheKey = () => `${prevKey()}:saloon:${std.name === 'tube' ? 'tube' : pane ? 'pane' : 'fill'}`
+  c.onBeforeCompile = (shader, renderer) => {
+    prev.call(std, shader, renderer)
+    shader.uniforms.uNight = LAMP_UNIFORMS.uNight
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${add} * uNight;`)
+  }
+  saloonLit.set(m, (out = c))
+  return out
+}
+
+/** Where things are in a coach type's atlas (textures.mjs writes it as livery.json). */
+export interface LiveryInfo {
+  L: number
+  W: number
+  SIDE_H: number
+  ROOF_H: number
+  Z0: number
+  Z1: number
+  /** Heights (m) where the saloon lining changes colour: below the windows, and the ceiling. */
+  WIN_LO: number
+  CANT: number
+  /** Each door's centre, per side, in metres from the side's left edge in the atlas. */
+  doorX: number[][]
+  /** Sign tiles: TW metres across, door centred, from Z[0] up to Z[1]. */
+  signs: { TW: number; Z: [number, number] }
+}
+
+export interface CoachTextures {
+  info: LiveryInfo
+  mask: Texture
+  doors: Texture
+  areas: Texture
+  signs: Texture
+  shade: Texture
+  ads: Texture
+}
+
+/** The non-AC livery's colours, as in coach.py's NON_AC (sRGB hex). */
+export const NON_AC = {
+  body: '#ece6d2',
+  band: '#5d3b7a',
+  lightLettering: '#f4f1ea',
+  darkLettering: '#2a2730',
+  firstRed: '#c9262e',
+  stripeWhite: '#f2efe8',
+  disabledYellow: '#e9ad2a',
+  ladiesGreen: '#1d4a3b',
+  ladiesBlue: '#1f2f72',
+}
+export type LiveryColours = typeof NON_AC
+
+/** Load a coach type's texture set, e.g. `${BASE_URL}models/coach-A/`. */
+export async function loadCoachTextures(base: string): Promise<CoachTextures> {
+  const loader = new TextureLoader()
+  const tex = async (name: string, data: boolean) => {
+    const t = await loader.loadAsync(base + name)
+    t.flipY = false // the atlas is top-down, as glTF UVs are
+    t.colorSpace = data ? NoColorSpace : SRGBColorSpace
+    if (data && name !== 'mask.png') {
+      // Id masks: read exactly, never blended into a neighbouring door's id.
+      t.magFilter = NearestFilter
+      t.minFilter = NearestFilter
+      t.generateMipmaps = false
+    } else t.anisotropy = 8
+    return t
+  }
+  const [info, mask, doors, areas, signs, shade, ads] = await Promise.all([
+    fetch(base + 'livery.json').then((r) => r.json() as Promise<LiveryInfo>),
+    tex('mask.png', true),
+    tex('doors.png', true),
+    tex('areas.png', true),
+    tex('signs.png', false),
+    tex('shade.jpg', false),
+    tex('ads.png', false),
+  ])
+  return { info, mask, doors, areas, signs, shade, ads }
+}
+
+const glsl = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n))
+
+/** The livery: one material for every coach of a type, door styles per instance. */
+export function buildLiveryMaterial(t: CoachTextures, colours: LiveryColours = NON_AC): MeshStandardMaterial {
+  const { info } = t
+  const H_TEX = 2 * info.SIDE_H + info.ROOF_H
+  const ZS = info.Z1 - info.Z0
+  const doorX = info.doorX.map((side) => new Vector4(...[0, 1, 2, 3].map((i) => side[i] ?? -100)))
+  const c = (hex: string) => ({ value: new Color(hex) })
+  const uniforms = {
+    tMask: { value: t.mask },
+    tDoors: { value: t.doors },
+    tAreas: { value: t.areas },
+    tSigns: { value: t.signs },
+    tShade: { value: t.shade },
+    uDoorX: { value: doorX },
+    uBody: c(colours.body),
+    uBand: c(colours.band),
+    uLight: c(colours.lightLettering),
+    uDark: c(colours.darkLettering),
+    uRed: c(colours.firstRed),
+    uWhite: c(colours.stripeWhite),
+    uYellow: c(colours.disabledYellow),
+    uGreen: c(colours.ladiesGreen),
+    uBlue: c(colours.ladiesBlue),
+  }
+  const material = new MeshStandardMaterial({ roughness: 0.5, metalness: 0 })
+  material.name = 'livery'
+  material.defines = { USE_UV: '' } // three declares the uv attribute only for materials with a map
+  // Each type's atlas numbers are baked into the source; three would otherwise share one program.
+  material.customProgramCacheKey = () => `coach-livery:${JSON.stringify([info.L, info.doorX, info.signs])}`
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec4 ${DOOR_STYLES_ATTRIBUTE};
+varying vec4 vDoorStyles;
+varying vec2 vAtlas;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vDoorStyles = ${DOOR_STYLES_ATTRIBUTE};
+vAtlas = uv;`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform sampler2D tMask, tDoors, tAreas, tSigns, tShade;
+uniform vec4 uDoorX[2];
+uniform vec3 uBody, uBand, uLight, uDark, uRed, uWhite, uYellow, uGreen, uBlue;
+varying vec4 vDoorStyles;
+varying vec2 vAtlas;
+float doorStyle(float k) {
+  return k < 0.5 ? vDoorStyles.x : k < 1.5 ? vDoorStyles.y : k < 2.5 ? vDoorStyles.z : vDoorStyles.w;
+}
+// A door id mask stores door k as (k + 1) / 4; no door is 0.
+float doorId(float g) { return floor(g * 4.0 + 0.5) - 1.0; }
+vec3 stripes(vec3 a, vec3 b) {
+  // Diagonal stripes in metres along the side, leaning '/', 12 cm a pair (coach.py).
+  float um = vAtlas.x * ${glsl(info.L)};
+  float vm = (1.0 - vAtlas.y) * ${glsl((ZS * H_TEX) / info.SIDE_H)};
+  return mod(um - vm + 10.0, 0.12) > 0.06 ? b : a;
+}
+vec3 panel(float s) {
+  if (s < 1.5) return stripes(uRed, uWhite);
+  if (s < 2.5) return uYellow;
+  if (s < 3.5) return stripes(uGreen, uWhite);
+  if (s < 4.5) return stripes(uRed, uWhite);
+  if (s < 5.5) return uBand;
+  if (s < 6.5) return stripes(uBlue, uWhite);
+  return uBody;
+}
+vec3 livery() {
+  vec3 m = texture2D(tMask, vAtlas).rgb;
+  vec3 c = mix(uBody, uBand, m.r);
+  // Door panels: the door this pixel belongs to, in that door's style.
+  vec3 d = texture2D(tDoors, vAtlas).rgb;
+  float k = doorId(d.g);
+  if (k >= 0.0) {
+    float s = doorStyle(k);
+    float upper = step(0.75, d.r);
+    float lower = step(0.3, d.r) * (abs(s - 2.0) < 0.5 ? 1.0 : 0.0);
+    float region = abs(s - 5.0) < 0.5 ? d.b : max(upper, lower);
+    region *= step(0.5, s) * (1.0 - step(6.5, s)); // plain second, senior and luggage: no panel colour
+    c = mix(c, panel(s), region);
+  }
+  c = mix(c, uLight, m.g);
+  c = mix(c, uDark, m.b);
+  // Signs: the tile of this door's style, placed by the door's centre.
+  vec4 a = texture2D(tAreas, vAtlas);
+  float ka = doorId(a.g);
+  float row = vAtlas.y * ${glsl(H_TEX)};
+  if (a.r > 0.5 && ka >= 0.0 && row < ${glsl(2 * info.SIDE_H)}) {
+    float side = step(${glsl(info.SIDE_H)}, row);
+    vec4 dx = side < 0.5 ? uDoorX[0] : uDoorX[1];
+    float cx = ka < 0.5 ? dx.x : ka < 1.5 ? dx.y : ka < 2.5 ? dx.z : dx.w;
+    float x = vAtlas.x * ${glsl(info.L)};
+    float z = ${glsl(info.Z1)} - (row - side * ${glsl(info.SIDE_H)}) / ${glsl(info.SIDE_H)} * ${glsl(ZS)};
+    vec2 tuv = vec2((x - cx) / ${glsl(info.signs.TW)} + 0.5, (${glsl(info.signs.Z[1])} - z) / ${glsl(info.signs.Z[1] - info.signs.Z[0])});
+    if (all(greaterThanEqual(tuv, vec2(0.0))) && all(lessThanEqual(tuv, vec2(1.0)))) {
+      float s = doorStyle(ka);
+      vec2 cell = vec2(mod(s, 3.0), floor(s / 3.0 + 1e-3));
+      vec4 sign = texture2D(tSigns, (cell + tuv) / 3.0);
+      c = mix(c, sign.rgb, sign.a);
+    }
+  }
+  return c * texture2D(tShade, vAtlas).rgb;
+}`,
+      )
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = livery();')
+  }
+  return material
+}
+
+/** Give a coach geometry its per-instance door-styles slot, for `capacity` instances. */
+export function addDoorStylesAttribute(geometry: BufferGeometry, capacity: number): InstancedBufferAttribute {
+  const styles = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
+  geometry.setAttribute(DOOR_STYLES_ATTRIBUTE, styles)
+  return styles
+}
+
+/**
+ * A material drawn from the coach's own coordinates, as Blender's procedural ones are
+ * (interior.py): `p` is the point in Blender's frame (x across, y along, z up), so the
+ * formulas read as they do there. Needs geometry in coach coordinates (coach-model.ts).
+ */
+function procedural(
+  name: string,
+  params: { color: string; roughness: number; metalness: number; side?: Side },
+  body: string,
+): MeshStandardMaterial {
+  const m = new MeshStandardMaterial(params)
+  m.name = name
+  // three caches programs by onBeforeCompile's source, the same function for every one of these.
+  m.customProgramCacheKey = () => `coach-procedural:${name}`
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCoach;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoach = vec3(position.x, -position.z, position.y);')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCoach;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 p = vCoach;\n${body}\n}`)
+  }
+  return m
+}
+
+/** The saloon's own materials, which Blender builds from nodes a GLB cannot carry. */
+function interiorMaterials(info: LiveryInfo): Record<string, MeshStandardMaterial> {
+  const rgb = (hex: string) => {
+    const c = new Color(hex)
+    return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`
+  }
+  return {
+    // Beige paint, darker below the windows and lighter on the ceiling.
+    interior: procedural('interior', { color: '#ffffff', roughness: 0.6, metalness: 0 },
+      `diffuseColor.rgb = p.z > ${glsl(info.CANT - 0.15)} ? ${rgb('#dcd6c6')} : p.z > ${glsl(info.WIN_LO - 0.05)} ? ${rgb('#d3cbb6')} : ${rgb('#a8a291')};`),
+    // Welded mesh of rounded diamond cells on two offset lattices; see-through between.
+    // Seen from the platform and from the seat beside it: the right side's copy faces out.
+    window_mesh: procedural('window_mesh', { color: '#3b3632', roughness: 0.55, metalness: 0.6, side: DoubleSide },
+      `vec2 q = vec2(p.y / 0.115, p.z / 0.09);
+      vec2 a = abs(fract(q) - 0.5), b = abs(fract(q + 0.5) - 0.5);
+      float d = min(pow(pow(a.x, 1.35) + pow(a.y, 1.35), 1.0 / 1.35), pow(pow(b.x, 1.35) + pow(b.y, 1.35), 1.0 / 1.35));
+      if (d <= 0.395) discard;`),
+    // Stainless sheet punched with rows of 3 mm holes, 16 mm apart.
+    bench_perforated: procedural('bench_perforated', { color: '#ffffff', roughness: 0.38, metalness: 0.9 },
+      `vec2 h = vec2(fract((p.x + p.y) / 0.016), fract(p.z / 0.016)) - 0.5;
+      diffuseColor.rgb = dot(h, h) < 0.035 ? ${rgb('#1e1f1f')} : ${rgb('#a9abaa')};`),
+  }
+}
+
+/**
+ * Put the sim's materials on a loaded coach: the livery shader, the shade texture on
+ * the roof and the window grilles (white times shade, as in Blender), the poster
+ * image on the ads, and the saloon's procedural ones (lining, window grille, punched
+ * bench backs). Other materials are the model's own.
+ */
+export function dressCoach(root: Object3D, t: CoachTextures, livery: Material): void {
+  const swap = simMaterials(t, livery)
+  root.traverse((o) => {
+    const mesh = o as Mesh
+    if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material)
+  })
+}
+
+/** The sim's material for each of the model's, by name (see dressCoach). */
+export function simMaterials(t: CoachTextures, livery: Material): (m: Material) => Material {
+
+  const shaded = (name: string) => {
+    const m = new MeshStandardMaterial({ map: t.shade, roughness: name === 'grille' ? 0.5 : 0.75, metalness: name === 'grille' ? 0.5 : 0 })
+    m.name = name
+    return m
+  }
+  const roof = shaded('roof')
+  const grille = shaded('grille')
+  const ads = new MeshStandardMaterial({ map: t.ads, alphaTest: 0.5, roughness: 0.6 })
+  ads.name = 'ads'
+  const inside = interiorMaterials(t.info)
+  inside.lens = lampMaterial('lens', '#f4f2ea', '#fff3c4', 'lead')
+  inside.tail_lamp = lampMaterial('tail_lamp', '#5a1014', '#ff2a1a', 'rear')
+  const tamed = new Map<Material, Material>()
+  return (m: Material) => {
+    const out =
+      m.name === 'livery' ? livery
+      : m.name.startsWith('roof_textured') ? roof
+      : m.name.startsWith('grille_textured') ? grille
+      : m.name === 'ads' ? ads
+      : (inside[m.name] ?? m)
+    return tameMetal(out, tamed)
+  }
+}
+
+/**
+ * The scene has no environment map for metal to reflect, so a fully metallic surface
+ * renders near black. Steel, stainless and the floor plate keep their colour and sheen
+ * at metalness 0.3, as the old Rake's kit did.
+ */
+const MAX_METALNESS = 0.3
+function tameMetal(m: Material, cache: Map<Material, Material>): Material {
+  const std = m as MeshStandardMaterial
+  if (!std.isMeshStandardMaterial || std.metalness <= MAX_METALNESS) return m
+  let out = cache.get(m)
+  if (!out) {
+    const c = std.clone()
+    c.metalness = MAX_METALNESS
+    c.onBeforeCompile = std.onBeforeCompile
+    c.customProgramCacheKey = std.customProgramCacheKey
+    cache.set(m, (out = c))
+  }
+  return out
+}

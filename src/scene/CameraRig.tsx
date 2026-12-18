@@ -1,19 +1,18 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { TrackLayout } from '../data/track-layout'
-import { useFrame } from '@react-three/fiber'
-import { Vector3 } from 'three'
+import { useFrame, useThree } from '@react-three/fiber'
+import { Matrix4, MOUSE, type PerspectiveCamera, TOUCH, Vector3 } from 'three'
 import type { Focus } from '../app-data'
 import type { NetworkData } from '../data/network-types'
 import { trainStates, type Timetable } from '../sim/simulate'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
+import { type FollowedCoach, followedRake } from './followed-rake'
 import {
   stationCentre,
   buildYardRoadTracks,
   trackLateralAtChainage,
-  NOSE_L,
   parkedNoseM,
-  platformNoseOffsetM,
   RAKE_LEN,
   roadForSlot,
 } from './rake-geometry'
@@ -23,15 +22,31 @@ import { poseAt, type TrainTrack } from './track-geometry'
 /** Chase-cam geometry: behind and above the rake, whole train in frame. */
 const CHASE_BACK_M = 380
 const CHASE_UP_M = 130
-/** Cab view: driver's eye just ahead of the nose, looking down the rails.
- * Height is about a driver's eye above the rail, and the eye sits just ahead
- * of the cab face, clear of the roof. Measured from the
- * rake's *drawn* nose — platformNoseOffsetM shifts that up to ~150 m
- * ahead of the sim chainage near stations, and an eye placed at the chainage
- * instead ends up looking at the back of its own train. */
-const CAB_AHEAD_M = 0.5
-const CAB_EYE_M = 3.2
-const CAB_LOOK_AHEAD_M = 300
+/** Orbit view: where it starts, off the Rake's left side and above. */
+const ORBIT_OUT_M = 90
+const ORBIT_UP_M = 40
+/** Side view: alongside the middle coach at about its window height. */
+const SIDE_OUT_M = 12
+const SIDE_EYE_M = 2.6
+/**
+ * Window views, in the coach's own frame: a seat by the window, eye at a
+ * seated passenger's height above the floor (FLOOR 1.05 m in layout.json), in
+ * the bay between the middle doors, looking out and a little ahead.
+ */
+const WINDOW_EYE = { x: 1.05, y: 2.25, z: 0.55 }
+const WINDOW_LOOK = { x: 20, y: 2.0, z: 6 }
+/**
+ * Looking around: in the views that put the viewer somewhere (cab, windows,
+ * side, lineside) a drag turns the head from where the view looks, like
+ * grabbing the scene: drag right and the view turns left. As far as a head
+ * turns with the shoulders, and up and down short of the vertical.
+ */
+const LOOK_YAW_MAX = (150 * Math.PI) / 180
+const LOOK_PITCH_MAX = (70 * Math.PI) / 180
+const LOOK_VIEWS = new Set(['cab', 'window-left', 'window-right', 'side', 'lineside'])
+const UP = new Vector3(0, 1, 0)
+/** Inside a coach the walls are within a metre: the near plane comes in to suit. */
+const NEAR_INSIDE_M = 0.05
 /**
  * Lineside view: the camera is planted beside the track ahead of the train
  * and holds still while the train comes past, instead of tracking it — the
@@ -59,11 +74,45 @@ const STATION_SOUTH_M = 320
 
 const desired = new Vector3()
 const lookTarget = new Vector3()
+const mid = new Vector3()
+const ahead = new Vector3()
+const lastMid = new Vector3()
+const eyeMatrix = new Matrix4()
+const unitScale = new Vector3()
 
 /** The slice of MapControls the rig drives — keeps three-stdlib types out. */
 export interface ControlsLike {
   enabled: boolean
   target: Vector3
+  /** Present on MapControls; the orbit view takes them over while it lasts. */
+  mouseButtons?: { LEFT?: MOUSE | null; MIDDLE?: MOUSE | null; RIGHT?: MOUSE | null }
+  touches?: { ONE?: TOUCH | null; TWO?: TOUCH | null }
+  zoomToCursor?: boolean
+  update?: (...args: unknown[]) => unknown
+}
+
+/** The coach's travel direction along its own Z: +Z faces Churchgate unless it is turned. */
+const forwardZ = (c: FollowedCoach) => (c.turned ? 1 : -1) * followedRake.dirSign
+/** A point given in a coach's own frame, in the world. */
+const inCoach = (c: FollowedCoach, x: number, y: number, z: number, out: Vector3) =>
+  out.set(x, y, z).applyMatrix4(c.matrix)
+/** The trailer nearest the middle of the Rake: a seat in it is a seat mid-train. */
+function windowCoach(coaches: FollowedCoach[]): FollowedCoach {
+  let best = coaches[Math.floor(coaches.length / 2)]
+  let bestD = Infinity
+  coaches.forEach((c, i) => {
+    const d = Math.abs(i - (coaches.length - 1) / 2)
+    if (c.type === 'A' && d < bestD) [best, bestD] = [c, d]
+  })
+  return best
+}
+
+/** Set a perspective camera's near plane and field of view, recomputing only on change. */
+function lens(camera: PerspectiveCamera, near: number, fov: number) {
+  if (camera.near === near && camera.fov === fov) return
+  camera.near = near
+  camera.fov = fov
+  camera.updateProjectionMatrix()
 }
 
 /**
@@ -94,6 +143,14 @@ export function CameraRig({
   track: TrainTrack
 }) {
   const landed = useRef(false)
+  /** The camera's own lens, put back when a view inside the train ends. */
+  const baseLens = useRef<{ near: number; fov: number } | null>(null)
+  /** The followed train and view the orbit was started for; empty when not orbiting. */
+  const orbiting = useRef('')
+  /** MapControls' own buttons, put back when the orbit ends. */
+  const savedControls = useRef<Pick<ControlsLike, 'mouseButtons' | 'touches' | 'zoomToCursor'> | null>(null)
+  /** The head turn a drag has added to the view, and the view it was added in. */
+  const look = useRef({ yaw: 0, pitch: 0, key: '' })
   /** Where the lineside camera is planted, and for which service. */
   const linesideAnchor = useRef({ trainId: '', chainageM: 0 })
   const lastFocusRef = useRef<Focus>(focus)
@@ -101,6 +158,62 @@ export function CameraRig({
     () => buildYardRoadTracks(network, projection, track, layout),
     [network, projection, track, layout],
   )
+
+  // drei updates the controls every frame, enabled or not, and an update re-clamps the
+  // camera to the controls' limits (its polar angle, its 15 m minimum distance): a level
+  // cab or window camera is lifted metres off where the rig put it, before Fleet culls
+  // the coaches by it. While the rig drives the camera, the controls keep their hands off.
+  useEffect(() => {
+    const ctl = controls.current
+    const update = ctl?.update
+    if (!ctl || !update) return
+    ctl.update = (...args: unknown[]) => (ctl.enabled ? update.apply(ctl, args) : false)
+    return () => {
+      ctl.update = update
+    }
+  }, [controls])
+
+  // Drag to look around, in the views the controls are not driving.
+  const gl = useThree((s) => s.gl)
+  const camForDrag = useThree((s) => s.camera)
+  const viewNow = focus.mode === 'follow' ? (focus.view ?? 'chase') : null
+  useEffect(() => {
+    if (!viewNow || !LOOK_VIEWS.has(viewNow)) return
+    const el = gl.domElement
+    let from: { x: number; y: number; id: number } | null = null
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return
+      from = { x: e.clientX, y: e.clientY, id: e.pointerId }
+      el.setPointerCapture(e.pointerId)
+    }
+    const move = (e: PointerEvent) => {
+      if (!from || e.pointerId !== from.id) return
+      // One pixel turns the view by one pixel's worth of the field of view, so the scene stays under the finger.
+      const perPx = (((camForDrag as PerspectiveCamera).fov ?? 60) * Math.PI) / 180 / el.clientHeight
+      const l = look.current
+      l.yaw = Math.max(-LOOK_YAW_MAX, Math.min(LOOK_YAW_MAX, l.yaw + (e.clientX - from.x) * perPx))
+      l.pitch = Math.max(-LOOK_PITCH_MAX, Math.min(LOOK_PITCH_MAX, l.pitch + (e.clientY - from.y) * perPx))
+      from.x = e.clientX
+      from.y = e.clientY
+    }
+    const up = (e: PointerEvent) => {
+      if (from?.id === e.pointerId) from = null
+    }
+    // A double-click looks where the view looks again.
+    const reset = () => Object.assign(look.current, { yaw: 0, pitch: 0 })
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+    el.addEventListener('dblclick', reset)
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      el.removeEventListener('dblclick', reset)
+    }
+  }, [gl, camForDrag, viewNow])
 
   // Only the followed service's timetable is simulated per frame.
   const followed = useMemo(
@@ -119,6 +232,30 @@ export function CameraRig({
     const ctl = controls.current
     if (!ctl) return
     const damp = 1 - Math.exp(-3.5 * delta)
+    const cam = camera as PerspectiveCamera
+    baseLens.current ??= { near: cam.near, fov: cam.fov }
+    followedRake.id = focus.mode === 'follow' ? focus.trainId : null
+    const view = focus.mode === 'follow' ? (focus.view ?? 'chase') : null
+    // A new view, or a new train, starts looking where the view looks.
+    const lookKey = focus.mode === 'follow' ? `${focus.trainId}:${view}` : ''
+    if (look.current.key !== lookKey) Object.assign(look.current, { yaw: 0, pitch: 0, key: lookKey })
+    /** Turn the head by the drag, after the view has set where it looks. */
+    const turnHead = () => {
+      camera.rotateOnWorldAxis(UP, look.current.yaw)
+      camera.rotateX(-look.current.pitch)
+    }
+    // Views from inside the train bring the near plane in; every other view puts it back.
+    if (view !== 'cab' && view !== 'window-left' && view !== 'window-right')
+      lens(cam, baseLens.current.near, baseLens.current.fov)
+    // The orbit lends MapControls to the viewer, with drag to turn; anything else takes it back.
+    const orbitKey = focus.mode === 'follow' ? `${focus.trainId}:orbit` : ''
+    if (view !== 'orbit' || orbiting.current !== orbitKey) {
+      if (savedControls.current) {
+        Object.assign(ctl, savedControls.current)
+        savedControls.current = null
+      }
+      if (view !== 'orbit') orbiting.current = ''
+    }
 
     if (focus.mode === 'follow') {
       const state = trainStates(followed, simClock.t)[0]
@@ -147,24 +284,79 @@ export function CameraRig({
         x: p.x + -Math.cos(p.angleRad) * m,
         z: p.z + Math.sin(p.angleRad) * m,
       })
-      const view = focus.view ?? 'chase'
       ctl.enabled = false
 
-      if (view === 'cab' && !yardTrack) {
-        const nextStopChainageM =
-          network.stations.find((s) => s.id === state.nextStopId)?.chainageM ?? state.chainageM
-        const nose =
-          platformNoseOffsetM(state.chainageM, nextStopChainageM, state.legDistanceM) + NOSE_L
-        const eye = poseAt(chaseTrack, chaseChainageM, dirSign * (nose + CAB_AHEAD_M))
-        const ahead = poseAt(chaseTrack, chaseChainageM, dirSign * (nose + CAB_LOOK_AHEAD_M))
-        const e = offsetOf(eye, lateral)
-        const a = offsetOf(ahead, lateral)
+      // The views that ride the Rake as Fleet drew it this frame (followed-rake.ts).
+      // Until it has been drawn once (the models still loading), they wait where they are.
+      const coaches = followedRake.coaches
+      const riding = view !== 'chase' && view !== 'lineside'
+      if (riding && coaches.length === 0) return
+      const middle = coaches[Math.floor(coaches.length / 2)]
+
+      if (view === 'cab') {
+        // The driver's eye in the leading cab, as modelled (cab.py's cab_camera).
+        const lead = followedRake.dirSign === 1 ? coaches[coaches.length - 1] : coaches[0]
+        if (followedRake.cabCamera) {
+          eyeMatrix.multiplyMatrices(lead.matrix, followedRake.cabCamera)
+          eyeMatrix.decompose(camera.position, camera.quaternion, unitScale)
+        } else {
+          inCoach(lead, 0, 3.0, 12.4, camera.position)
+          camera.lookAt(inCoach(lead, 0, 2.4, 60, lookTarget))
+        }
+        lens(cam, NEAR_INSIDE_M, followedRake.cabCamera ? followedRake.cabFovDeg : baseLens.current.fov)
+        turnHead()
         // Snapped, not damped: a cab camera that lags its own train reads as
         // the train sliding sideways out from under the viewer.
-        camera.position.set(e.x, heightfield.railY(e.x, e.z) + CAB_EYE_M, e.z)
-        lookTarget.set(a.x, heightfield.railY(a.x, a.z) + CAB_EYE_M * 0.6, a.z)
-        ctl.target.lerp(lookTarget, damp)
-        camera.lookAt(ctl.target)
+        ctl.target.copy(ahead.set(0, 0, -50).applyQuaternion(camera.quaternion).add(camera.position))
+        return
+      }
+
+      if (view === 'window-left' || view === 'window-right') {
+        const coach = windowCoach(coaches)
+        const fz = forwardZ(coach)
+        // Left of travel is +X when travel is +Z (Y up), so the side's sign follows fz.
+        const sx = (view === 'window-left' ? 1 : -1) * fz
+        inCoach(coach, sx * WINDOW_EYE.x, WINDOW_EYE.y, -fz * WINDOW_EYE.z, camera.position)
+        inCoach(coach, sx * WINDOW_LOOK.x, WINDOW_LOOK.y, fz * WINDOW_LOOK.z, lookTarget)
+        lens(cam, NEAR_INSIDE_M, baseLens.current.fov)
+        ctl.target.copy(lookTarget)
+        camera.lookAt(lookTarget)
+        turnHead()
+        return
+      }
+
+      if (view === 'side') {
+        const sx = forwardZ(middle)
+        inCoach(middle, sx * SIDE_OUT_M, SIDE_EYE_M, 0, camera.position)
+        inCoach(middle, 0, SIDE_EYE_M - 0.4, 0, lookTarget)
+        ctl.target.copy(lookTarget)
+        camera.lookAt(lookTarget)
+        turnHead()
+        return
+      }
+
+      if (view === 'orbit') {
+        inCoach(middle, 0, 2, 0, mid)
+        if (orbiting.current !== orbitKey) {
+          // Start off the Rake's left side, then hand the controls to the viewer.
+          orbiting.current = orbitKey
+          inCoach(middle, forwardZ(middle) * ORBIT_OUT_M, ORBIT_UP_M, 0, camera.position)
+          ctl.target.copy(mid)
+          savedControls.current = {
+            mouseButtons: { ...ctl.mouseButtons },
+            touches: { ...ctl.touches },
+            zoomToCursor: ctl.zoomToCursor,
+          }
+          ctl.mouseButtons = { ...ctl.mouseButtons, LEFT: MOUSE.ROTATE, RIGHT: MOUSE.PAN }
+          ctl.touches = { ...ctl.touches, ONE: TOUCH.ROTATE }
+          ctl.zoomToCursor = false
+          lastMid.copy(mid)
+        }
+        // Carry the camera along with the train; the controls turn and zoom it around.
+        camera.position.add(ahead.subVectors(mid, lastMid))
+        ctl.target.add(ahead)
+        lastMid.copy(mid)
+        ctl.enabled = true
         return
       }
 
@@ -187,6 +379,7 @@ export function CameraRig({
         lookTarget.set(p.x, heightfield.railY(p.x, p.z) + 20, p.z)
         ctl.target.lerp(lookTarget, damp)
         camera.lookAt(ctl.target)
+        turnHead()
         return
       }
 

@@ -48,4 +48,4 @@ its own colours.
 Credit is owed: `docs/attribution.md` holds the entry, with the author's name
 and terms still to confirm before anything ships with the model.
 
-Supersedes ADR 0003.
+Supersedes ADR 0003. Superseded by ADR 0006.
