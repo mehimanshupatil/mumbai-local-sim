@@ -46,6 +46,25 @@ describe.each(Object.entries(plans))('the %s-coach Western Rake', (length, coach
     for (const c of coaches) for (const half of [c.south, c.north]) if (half.includes('senior')) expect(half[0]).toBe('senior')
   })
 
+  it('puts divyangjan and luggage at opposite ends of a cab Coach, with ladies between', () => {
+    for (const c of coaches.filter((c) => holds(c, 'divyangjan') && holds(c, 'luggage'))) {
+      expect([...c.south, ...c.north]).toEqual(['divyangjan', 'ladies-second', 'ladies-second', 'luggage'])
+    }
+  })
+
+  it('gives ladies one door of the turned motor Coach, at its Churchgate end, and general the other two', () => {
+    expect(coaches.at(-2)).toMatchObject({ type: 'B', south: ['ladies-second', 'general'], north: ['general'] })
+  })
+
+  it('couples every inner C, which has no cab, to the trailer of the Unit before it', () => {
+    coaches.forEach((c, i) => {
+      if (c.type !== 'C') return
+      const turned = i >= coaches.length - 3
+      const faced = coaches[turned ? i + 1 : i - 1]   // the cab is at the Churchgate end, or Virar if turned
+      if (faced) expect(faced.type).toBe('A')
+    })
+  })
+
   it('names only known Compartment kinds', () => {
     for (const c of coaches) for (const k of [...c.south, ...c.north]) expect(Object.keys(plan.kinds)).toContain(k)
   })

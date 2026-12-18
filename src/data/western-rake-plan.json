@@ -1,5 +1,5 @@
 {
-  "about": "Which Coach stands where in a Western Rake, and the Compartments each holds, as observed on WR rakes by the maintainer, December 2026. Coaches run from the Churchgate (south) end. Each Coach is split into its south and north halves, two doorways each on a trailer; within a half, Compartments run south to north too, so senior citizens (seven seats at the half's Churchgate-side door) come first. The order of luggage and divyangjan where they share a half is not yet checked.",
+  "about": "Which Coach stands where in a Western Rake, and the Compartments each holds, as observed on WR rakes by the maintainer, December 2026. Coaches run from the Churchgate (south) end. Each Coach is split into its south and north halves, two doorways each on a trailer; within a half, Compartments run south to north too, so senior citizens (seven seats at the half's Churchgate-side door) come first. A cab Coach holding both divyangjan and luggage has divyangjan at its Churchgate-end door, luggage at its Virar-end door and ladies second class between (the maintainer, December 2026). Only the C Coaches at the two ends of the Rake have a driving cab; an inner C is the same Coach with a plain end, coupled to the trailer of the Unit before it.",
   "kinds": {
     "general": "second class",
     "first": "first class",
@@ -42,10 +42,11 @@
         "type": "C",
         "south": [
           "divyangjan",
-          "luggage"
+          "ladies-second"
         ],
         "north": [
-          "ladies-second"
+          "ladies-second",
+          "luggage"
         ]
       },
       {
@@ -106,7 +107,8 @@
       {
         "type": "B",
         "south": [
-          "ladies-second"
+          "ladies-second",
+          "general"
         ],
         "north": [
           "general"
@@ -155,11 +157,12 @@
       {
         "type": "C",
         "south": [
+          "divyangjan",
           "ladies-second"
         ],
         "north": [
-          "luggage",
-          "divyangjan"
+          "ladies-second",
+          "luggage"
         ]
       },
       {
@@ -184,10 +187,11 @@
         "type": "C",
         "south": [
           "divyangjan",
-          "luggage"
+          "ladies-second"
         ],
         "north": [
-          "ladies-second"
+          "ladies-second",
+          "luggage"
         ]
       },
       {
@@ -248,7 +252,8 @@
       {
         "type": "B",
         "south": [
-          "ladies-second"
+          "ladies-second",
+          "general"
         ],
         "north": [
           "general"
