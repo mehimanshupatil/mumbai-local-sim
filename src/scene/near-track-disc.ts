@@ -1,8 +1,8 @@
 /**
- * The disc around the camera where the track kit lays real track
- * (TrackKit.tsx): the textured rail ribbon (RailwayContext.tsx) is not drawn
- * inside it, so the two never show at once. TrackKit moves it; radius 0 is no
- * disc (the camera too high for the near track to matter).
+ * The disc around the camera where real track is drawn (TrackKit.tsx): the
+ * textured rail ribbon (RailwayContext.tsx) is not drawn inside it and the
+ * real track not outside, so the two meet at its edge and never show at once.
+ * TrackKit moves it with the camera; radius 0 is no disc.
  */
 import { Vector2, type Material } from 'three'
 
@@ -11,18 +11,28 @@ export const nearTrackDisc = {
   uNearRadius: { value: 0 },
 }
 
-/** A material that discards its fragments inside the near-track disc. */
-export function holedForNearTrack<M extends Material>(m: M): M {
+/**
+ * A material that discards its fragments inside the disc (`inside`: the ribbon)
+ * or outside it (`outside`: the real track).
+ */
+export function holedForNearTrack<M extends Material>(m: M, keep: 'outside' | 'inside' = 'outside'): M {
+  const test = keep === 'outside' ? '<' : '>='
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uNearCentre = nearTrackDisc.uNearCentre
     shader.uniforms.uNearRadius = nearTrackDisc.uNearRadius
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vNearXZ;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvNearXZ = (modelMatrix * vec4(transformed, 1.0)).xz;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vNearXZ;').replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+vec4 nearWorld = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+nearWorld = instanceMatrix * nearWorld;
+#endif
+vNearXZ = (modelMatrix * nearWorld).xz;`,
+    )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vNearXZ;\nuniform vec2 uNearCentre;\nuniform float uNearRadius;')
-      .replace('void main() {', 'void main() {\n  if (distance(vNearXZ, uNearCentre) < uNearRadius) discard;')
+      .replace('void main() {', `void main() {\n  if (distance(vNearXZ, uNearCentre) ${test} uNearRadius) discard;`)
   }
-  m.customProgramCacheKey = () => 'near-track-hole'
+  m.customProgramCacheKey = () => `near-track-${keep}`
   return m
 }

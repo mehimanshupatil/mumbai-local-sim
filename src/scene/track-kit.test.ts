@@ -21,8 +21,8 @@ describe('the track kit', () => {
       expect(names).toContain(n)
   })
 
-  it('ships a model for every piece', () => {
-    for (const name of Object.keys(kit.pieces)) expect(existsSync(path.join(dir, `${name}.glb`)), name).toBe(true)
+  it('ships the sim the pieces it lays: the sleeper and the buffer stop (its turnouts and crossings come from the baked rails)', () => {
+    for (const name of ['sleeper', 'buffer-stop']) expect(existsSync(path.join(dir, `${name}.glb`)), name).toBe(true)
   })
 
   it('says where each track leaves a piece: a turnout three ways, its diverging track at 1 in N', () => {

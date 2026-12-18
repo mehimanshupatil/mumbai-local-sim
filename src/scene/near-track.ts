@@ -1,55 +1,51 @@
 /**
- * Plain track near the camera: along every OSM rail within a radius, the two
- * rails swept from the kit's rail profile, a sleeper every pitch, and a
- * ballast shoulder for them to sit in. Stopped wherever a kit piece is laid
- * (a turnout, a diamond: track-joins.ts), which has its own. Pure geometry, no
- * three.js: arrays the component turns into meshes.
+ * Real track from the baked rails (`pnpm bake:rails`), one CELL_M square at a
+ * time: every rail piece swept from the kit's rail profile, a sleeper every
+ * pitch along each track (long ones through a turnout, carrying both roads),
+ * and a ballast shoulder. Pure geometry, no three.js: arrays the component
+ * turns into meshes, cell by cell, as the camera comes near.
  */
-import type { Kit } from './track-joins'
+import type { P } from '../data/rail-build'
+import type { Block, RailsIndex } from '../data/rails-blocks'
 
-type Point = [number, number]
+/** The track kit's measurements (`public/models/track/kit.json`, `pnpm bake:track`). */
+export interface Kit {
+  gauge: number
+  rail: { profile: [number, number][]; foot_z: number; top_z: number }
+  sleeper: { pitch: number; length: number }
+}
 
-/** Spacing the rails are resampled at, so they follow the ground. */
-const SAMPLE_M = 2
-/** The ballast shoulder, across the track from its centre: (half-width, depth below rail top). */
-const BALLAST_PROFILE: Point[] = [
+/** Side of the square a cell of track is built and cached for. */
+export const CELL_M = 250
+/** Long stretches are resampled to this, so the rails follow the ground. */
+const SAMPLE_M = 4
+/** The ballast shoulder across the track: (offset from its centre, depth below rail top). */
+const BALLAST_PROFILE: P[] = [
   [-3.0, 0.8],
   [-1.8, 0.25],
   [1.8, 0.25],
   [3.0, 0.8],
 ]
+/** How far a long sleeper reaches past the outer rail. */
+const SLEEPER_OVERHANG_M = 0.55
 
 export interface Strip {
   positions: number[]
   indices: number[]
 }
 
-export interface NearTrack {
-  /** The rails' webs and feet, and their running heads apart, for two materials. */
+export interface CellTrack {
   rails: Strip
   heads: Strip
   ballast: Strip
-  /** Each sleeper: x, y (its underside), z and its turn about y; the first `nearCount` are the closest. */
-  sleepers: Float32Array
-  sleeperCount: number
+  /** Per sleeper, six numbers: x, y (its underside), z, turn about y, stretch of its length, shift of its middle to the right. */
+  sleepers: number[]
 }
 
-export interface NearTrackInput {
-  rails: Point[][]
-  /** Each rail's box, [minX, minZ, maxX, maxZ], to skip the far ones quickly. */
-  boxes: [number, number, number, number][]
-  centre: Point
-  radiusM: number
-  kit: Kit
-  /** Whether a point lies on a laid kit piece. */
-  onPiece: (x: number, z: number) => boolean
-  /** Rail-top height at a point. */
-  railY: (x: number, z: number) => number
-}
+export const cellKey = ([x, z]: P) => `${Math.floor(x / CELL_M)},${Math.floor(z / CELL_M)}`
 
-/** A polyline resampled every `step` metres. */
-function resample(points: Point[], step: number): Point[] {
-  const out: Point[] = [points[0]]
+function resample(points: P[], step: number): P[] {
+  const out: P[] = [points[0]]
   for (let i = 1; i < points.length; i++) {
     const [ax, az] = points[i - 1]
     const [bx, bz] = points[i]
@@ -59,19 +55,8 @@ function resample(points: Point[], step: number): Point[] {
   return out
 }
 
-/**
- * Sweep a cross-section along a run: each section point (across, down from the
- * rail top) placed at the run's sample, across its direction. Faces between
- * section points i and i+1 go to `pick(i)`.
- */
-function sweep(
-  run: Point[],
-  ys: number[],
-  section: Point[],
-  shift: number,
-  strips: Strip[],
-  pick: (i: number) => number,
-) {
+/** Sweep a section (across, right +; down from rail top) along a path; faces between section points j and j+1 go to strips[pick(j)]. */
+function sweep(run: P[], ys: number[], section: P[], strips: Strip[], pick: (j: number) => number) {
   const base = strips.map((s) => s.positions.length / 3)
   run.forEach(([x, z], i) => {
     const a = run[Math.max(0, i - 1)]
@@ -80,8 +65,7 @@ function sweep(
     // Right of travel, seen from above.
     const rx = -(b[1] - a[1]) / len
     const rz = (b[0] - a[0]) / len
-    for (const s of strips)
-      for (const [across, down] of section) s.positions.push(x + rx * (shift + across), ys[i] - down, z + rz * (shift + across))
+    for (const s of strips) for (const [across, down] of section) s.positions.push(x + rx * across, ys[i] - down, z + rz * across)
   })
   const n = section.length
   for (let i = 0; i < run.length - 1; i++)
@@ -94,92 +78,78 @@ function sweep(
     }
 }
 
-export function buildNearTrack({ rails, boxes, centre, radiusM, kit, onPiece, railY }: NearTrackInput): NearTrack {
-  const out: NearTrack = {
+/** The track of one cell: the rail pieces and track chunks that start in it. */
+export function buildCell(
+  rails: P[][],
+  routes: Block['routes'],
+  index: RailsIndex,
+  kit: Kit,
+  railY: (x: number, z: number) => number,
+): CellTrack {
+  const out: CellTrack = {
     rails: { positions: [], indices: [] },
     heads: { positions: [], indices: [] },
     ballast: { positions: [], indices: [] },
-    sleepers: new Float32Array(0),
-    sleeperCount: 0,
+    sleepers: [],
   }
-  const sleepers: number[][] = []
-  const [cx, cz] = centre
-  const r2 = radiusM * radiusM
-  const g = kit.gauge
   const top = kit.rail.top_z
   const railH = top - kit.rail.foot_z
-  // The rail's section, foot to head and back: across from its centre, down from its top.
   const prof = kit.rail.profile
-  const railSection: Point[] = [...prof.map(([w, h]) => [w, railH - h] as Point), ...[...prof].reverse().map(([w, h]) => [-w, railH - h] as Point)]
+  // The rail's section, foot to head on one side and back down the other.
+  const section: P[] = [...prof.map(([w, h]) => [w, railH - h] as P), ...[...prof].reverse().map(([w, h]) => [-w, railH - h] as P)]
   const headFrom = prof.findIndex(([, h]) => h >= 0.16)
-  const isHead = (j: number) => (j >= headFrom && j < railSection.length - headFrom - 1 ? 1 : 0)
+  const isHead = (j: number) => (j >= headFrom && j < section.length - headFrom - 1 ? 1 : 0)
+  for (const r of rails) {
+    const run = resample(r, SAMPLE_M)
+    sweep(
+      run,
+      run.map(([x, z]) => railY(x, z)),
+      section,
+      [out.rails, out.heads],
+      isHead,
+    )
+  }
   const pitch = kit.sleeper.pitch
-
-  rails.forEach((line, li) => {
-    const [x0, z0, x1, z1] = boxes[li]
-    const dx = Math.max(x0 - cx, 0, cx - x1)
-    const dz = Math.max(z0 - cz, 0, cz - z1)
-    if (dx * dx + dz * dz > r2) return
-    // Runs of samples inside the disc and off any piece.
-    const samples = resample(line, SAMPLE_M)
-    // The ballast runs on under the pieces; the rails and sleepers stop for them.
-    let bed: Point[] = []
-    const flushBed = () => {
-      if (bed.length > 1)
-        sweep(
-          bed,
-          bed.map(([x, z]) => railY(x, z)),
-          BALLAST_PROFILE,
-          0,
-          [out.ballast],
-          () => 0,
-        )
-      bed = []
-    }
-    let run: Point[] = []
-    const flush = () => {
-      if (run.length > 1) {
-        const ys = run.map(([x, z]) => railY(x, z))
-        for (const side of [-1, 1]) sweep(run, ys, railSection, (side * g) / 2, [out.rails, out.heads], isHead)
-        // Sleepers along the run at their pitch, square to it.
-        let carry = 0
-        for (let i = 1; i < run.length; i++) {
-          const [ax, az] = run[i - 1]
-          const [bx, bz] = run[i]
-          const d = Math.hypot(bx - ax, bz - az)
-          if (carry >= d) {
-            carry -= d
-            continue
-          }
-          for (let s = carry; s < d; s += pitch) {
-            const t = s / d
-            const x = ax + (bx - ax) * t
-            const z = az + (bz - az) * t
-            const y = ys[i - 1] + (ys[i] - ys[i - 1]) * t - top
-            sleepers.push([x, y, z, Math.atan2(-(bx - ax), -(bz - az)), (x - cx) ** 2 + (z - cz) ** 2])
-            carry = s + pitch - d
-          }
+  const half = kit.gauge / 2
+  const baseLen = kit.sleeper.length
+  for (const c of routes) {
+    const run = resample(c.points, SAMPLE_M)
+    const ys = run.map(([x, z]) => railY(x, z))
+    sweep(run, ys, BALLAST_PROFILE, [out.ballast], () => 0)
+    const meta = index.routes[c.id]
+    // Sleepers at every pitch of the whole route's length, so chunks meet without a seam.
+    let s = c.s0
+    for (let i = 1; i < run.length; i++) {
+      const [ax, az] = run[i - 1]
+      const [bx, bz] = run[i]
+      const d = Math.hypot(bx - ax, bz - az)
+      if (!d) continue
+      for (let q = Math.ceil(s / pitch) * pitch; q < s + d; q += pitch) {
+        if (meta.skip.some(([a, b]) => q >= a && q <= b)) continue
+        let stretch = 1
+        let shift = 0
+        for (const zone of meta.zones) {
+          const along = (q - zone.s0) * zone.dir
+          if (along < 0 || along >= zone.lateral.length) continue
+          // The other road's centre, right of this one (+); the sleeper reaches past its far rail.
+          const lat = zone.lateral[Math.round(along)]
+          const reach = Math.abs(lat) + half + SLEEPER_OVERHANG_M
+          if (reach <= baseLen / 2) continue
+          stretch = (baseLen / 2 + reach) / baseLen
+          shift = (Math.sign(lat) * (reach - baseLen / 2)) / 2
         }
+        const t = (q - s) / d
+        out.sleepers.push(
+          ax + (bx - ax) * t,
+          ys[i - 1] + (ys[i] - ys[i - 1]) * t - top,
+          az + (bz - az) * t,
+          Math.atan2(-(bx - ax), -(bz - az)),
+          stretch,
+          shift,
+        )
       }
-      run = []
+      s += d
     }
-    for (const [x, z] of samples) {
-      if ((x - cx) ** 2 + (z - cz) ** 2 > r2) {
-        flush()
-        flushBed()
-        continue
-      }
-      bed.push([x, z])
-      if (onPiece(x, z)) flush()
-      else run.push([x, z])
-    }
-    flush()
-    flushBed()
-  })
-  // Closest first, so the clips can be drawn on only the nearest.
-  sleepers.sort((a, b) => a[4] - b[4])
-  out.sleepers = new Float32Array(sleepers.length * 4)
-  sleepers.forEach((s, i) => out.sleepers.set(s.slice(0, 4), i * 4))
-  out.sleeperCount = sleepers.length
+  }
   return out
 }

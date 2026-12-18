@@ -17,7 +17,6 @@ import {
   crossings,
   platformOutlines,
   osmRails,
-  osmRailWays,
   type Crossing,
   type PlatformOutline,
 } from './railway-context'
@@ -40,8 +39,6 @@ const TILE_SAMPLES = 150
 
 export interface RailwayContextData {
   rails: [number, number][][]
-  /** The same rails as OSM's ways, unresampled and with their service, for finding joins. */
-  ways: { points: [number, number][]; service?: string }[]
   platforms: PlatformOutline[]
   crossings: Crossing[]
   /** Stations OSM maps platforms at; the rest keep the derived ones. */
@@ -74,7 +71,6 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
     const platforms = platformOutlines(layers.railway, projection, locate, network)
     return {
       rails: osmRails(layers.railway, projection),
-      ways: osmRailWays(layers.railway, projection),
       platforms,
       crossings: crossings(layers.railway, layers.water, projection, locate),
       platformStations: new Set(platforms.flatMap((p) => (p.stationId ? [p.stationId] : []))),

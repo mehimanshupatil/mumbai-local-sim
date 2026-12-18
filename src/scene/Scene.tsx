@@ -146,7 +146,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             crossings={railwayContext?.crossings ?? []}
           />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
-          {railwayContext && <TrackKit context={railwayContext} heightfield={heightfield} />}
+          <TrackKit heightfield={heightfield} />
           <Wayside network={network} layout={trackLayout} projection={projection} heightfield={heightfield} />
           <SimClockDriver />
           <CueDriver />
