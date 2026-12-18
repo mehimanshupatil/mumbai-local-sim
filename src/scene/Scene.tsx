@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
+import { TrackKit } from './TrackKit'
 import { Canvas } from '@react-three/fiber'
 import { MapControls, Sky, Stars } from '@react-three/drei'
 import { faceTracks, network, timetables, trackLayout, type Focus } from '../app-data'
@@ -145,6 +146,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             crossings={railwayContext?.crossings ?? []}
           />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
+          {railwayContext && <TrackKit context={railwayContext} heightfield={heightfield} />}
           <Wayside network={network} layout={trackLayout} projection={projection} heightfield={heightfield} />
           <SimClockDriver />
           <CueDriver />

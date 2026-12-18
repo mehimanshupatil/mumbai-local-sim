@@ -17,6 +17,7 @@ import {
   crossings,
   platformOutlines,
   osmRails,
+  osmRailWays,
   type Crossing,
   type PlatformOutline,
 } from './railway-context'
@@ -29,6 +30,7 @@ import {
   PLATFORM_H,
 } from './StationDressing'
 import { createTrackTexture } from './track-texture'
+import { holedForNearTrack } from './near-track-disc'
 import { buildTrainTrack } from './track-geometry'
 
 /** Side of a culling tile. */
@@ -38,6 +40,8 @@ const TILE_SAMPLES = 150
 
 export interface RailwayContextData {
   rails: [number, number][][]
+  /** The same rails as OSM's ways, unresampled and with their service, for finding joins. */
+  ways: { points: [number, number][]; service?: string }[]
   platforms: PlatformOutline[]
   crossings: Crossing[]
   /** Stations OSM maps platforms at; the rest keep the derived ones. */
@@ -70,6 +74,7 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
     const platforms = platformOutlines(layers.railway, projection, locate, network)
     return {
       rails: osmRails(layers.railway, projection),
+      ways: osmRailWays(layers.railway, projection),
       platforms,
       crossings: crossings(layers.railway, layers.water, projection, locate),
       platformStations: new Set(platforms.flatMap((p) => (p.stationId ? [p.stationId] : []))),
@@ -165,7 +170,8 @@ export function RailwayContext({
   const materials = useMemo(
     () => ({
       ballast: new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }),
-      rails: new MeshStandardMaterial({ map: texture, roughness: 0.95 }),
+      // Hidden near the camera, where the track kit lays real rails (TrackKit.tsx).
+      rails: holedForNearTrack(new MeshStandardMaterial({ map: texture, roughness: 0.95 })),
       platforms: new MeshStandardMaterial({ color: PLATFORM_COLOR, roughness: 0.9, side: DoubleSide }),
     }),
     [texture],

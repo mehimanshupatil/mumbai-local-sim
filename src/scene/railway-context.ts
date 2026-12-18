@@ -118,6 +118,23 @@ export function osmRails(railway: ContextCollection, projection: Projection): Po
   return out
 }
 
+/**
+ * Every OSM rail way with its own vertices, not resampled, so the ways that
+ * share a node (a turnout, a diamond) still share a point; and its `service`,
+ * which says a dead end is a siding's (a buffer stop) or the map's edge.
+ */
+export function osmRailWays(railway: ContextCollection, projection: Projection): { points: Point[]; service?: string }[] {
+  const out: { points: Point[]; service?: string }[] = []
+  for (const f of railway.features) {
+    if (f.properties.railway !== 'rail') continue
+    for (const line of lines(f.geometry)) {
+      const points = line.map((p) => projection.toScene(p as [number, number]))
+      if (points.length > 1) out.push({ points, service: f.properties.service })
+    }
+  }
+  return out
+}
+
 export interface PlatformOutline {
   /** Outline in scene metres, without the closing repeat. */
   ring: Point[]
