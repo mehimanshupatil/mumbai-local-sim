@@ -10,8 +10,8 @@ data/audio-reference
 # Source material for the station cleanup, never shipped; one file per
 # Station, named by its id in src/data/western.json.
 data/station-source
-# The Rake as supplied (three.js JSON). Never committed: its author sells the
-# originals; the sim ships only the derived public/models/rake.glb.
+# The Rake as a friend supplied it (three.js JSON), which the sim no longer uses.
+# Never committed: its author sells the originals.
 data/rake-source
 # Reference photos of the real trains (for modelling). Never committed: they
 # are the maintainer's own, and only the models made from them ship.

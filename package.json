@@ -13,7 +13,6 @@
     "bake:terrain": "tsx scripts/fetch-terrain.ts",
     "bake:realtimetable": "tsx scripts/bake-real-timetable.ts",
     "bake:context": "tsx scripts/bake-context.ts",
-    "bake:rake": "tsx scripts/bake-rake.ts",
     "bake:tracks": "tsx scripts/bake-tracks.ts",
     "bake:announcements": "python3 scripts/bake-announcements.py",
     "bake:coach": "tsx scripts/bake-coach.ts"

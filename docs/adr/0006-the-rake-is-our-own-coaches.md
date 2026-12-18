@@ -39,9 +39,9 @@ close by.
 
 ## Consequences
 
-`public/models/rake.glb`, `pnpm bake:rake`, `rake-material.ts` and their test
-are no longer drawn by the sim. They stay until the maintainer decides to
-remove them.
+`public/models/rake.glb`, `pnpm bake:rake`, its derivation (`scripts/lib/derive.ts`),
+`rake-material.ts` and their test are removed; the friend's originals stay
+off the repo, on the maintainer's machine.
 
 What the old Rake had and ours does not yet: lit saloons after dark and
 riders in the doorways. Not there yet either: AC liveries, and ads that

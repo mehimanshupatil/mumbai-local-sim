@@ -80,16 +80,6 @@ not shipped, and it does not reach into the output.
 
 ## Rake models
 
-The Rake (a 12-car WR EMU and its per-coach shadow) was modelled by a friend
-of the project, who supplied it as three.js scene files for use here. He
-asked not to be named, and he sells the originals, so they are not in this
-repo: `pnpm bake:rake` (#44) reads them from the maintainer's machine and
-ships only a derived version, `public/models/rake.glb`. The bake names the
-parts, converts the axes, adds normals, rebuilds the shadow as one quad per
-coach on the rail plane, repaints each part in a palette of its own and
-simplifies it to half its triangles. Those are changes to the supplied
-files, recorded here.
-
-| Files | Author | Licence |
-| --- | --- | --- |
-| `public/models/rake.glb` (derived) | a friend of the project, not named at his request | used here with his permission; the originals are his and are not redistributed |
+The Rake was once a friend of the project's model, shipped as a derived copy
+(#44). It is no longer in the sim or the repo (ADR 0006): the coaches are our
+own, modelled for this project (`pnpm bake:coach`).
