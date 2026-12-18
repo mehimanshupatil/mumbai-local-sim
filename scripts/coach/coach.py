@@ -248,7 +248,7 @@ bm.to_mesh(body.data); bm.free()
 def image(name):
     img = bpy.data.images.load(os.path.join(OUT, 'textures', name + '.png'))
     return img
-IMG = {n: image(n) for n in ('mask', 'detail', 'doors', 'areas') + ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first', 'art-senior')}
+IMG = {n: image(n) for n in ('mask', 'detail', 'doors', 'areas', 'ads') + ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first', 'art-senior')}
 IMG['areas'].colorspace_settings.name = 'Non-Color'
 for n in ('doors', 'areas'): IMG[n].alpha_mode = 'NONE'
 IMG['mask'].colorspace_settings.name = 'Non-Color'
@@ -365,6 +365,33 @@ NON_AC = {'Body': 'ece6d2', 'Band': '5d3b7a', 'Light lettering': 'f4f1ea', 'Dark
           'First class red': 'c9262e', 'Stripe white': 'f2efe8', 'Disabled yellow': 'e9ad2a', 'Ladies green': '1d4a3b', 'Ladies blue': '1f2f72'}
 # DOOR_STYLES and BAY_KINDS come from the coach type in layout.json.
 liv = livery_material('livery', NON_AC)
+
+# Ads: optional, so not painted into the livery. Each poster (textures/ads.json, drawn into
+# textures/ads.png) is a thin panel 4 mm off the side, all in one object 'ads' with its own
+# material 'ads', UV'd into the same atlas as the body: hide the object to run a coach
+# without ads, or give the material another image of the same layout to change them.
+import json as _json
+AD_PANELS = _json.load(open(os.path.join(OUT, 'textures', 'ads.json')))
+if AD_PANELS:
+    am = bpy.data.materials.new('ads'); am.use_nodes = True
+    nt = am.node_tree; b = nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = 0.35
+    at = nt.nodes.new('ShaderNodeTexImage'); at.image = IMG['ads']
+    ad_ao = nt.nodes.new('ShaderNodeTexImage'); ad_ao.image = ao_img
+    mm = nt.nodes.new('ShaderNodeMix'); mm.data_type = 'RGBA'; mm.blend_type = 'MULTIPLY'; mm.inputs['Factor'].default_value = 1
+    nt.links.new(at.outputs['Color'], mm.inputs[6]); nt.links.new(ad_ao.outputs['Color'], mm.inputs[7])
+    nt.links.new(mm.outputs[2], b.inputs['Base Color'])
+    bm = bmesh.new(); auv = bm.loops.layers.uv.new('UVMap')
+    for a_ in AD_PANELS:
+        right = a_['side'] == 0
+        sx = 1 if right else -1                     # the left side is laid out as seen from the left
+        x = sx * (HW + 0.004)
+        ys = (a_['y0'], a_['y1']) if right else (-a_['y0'], -a_['y1'])
+        corners = [Vector((x, ys[0], a_['z0'])), Vector((x, ys[1], a_['z0'])), Vector((x, ys[1], a_['z1'])), Vector((x, ys[0], a_['z1']))]
+        if (ys[1] - ys[0]) * sx < 0: corners.reverse()  # face outward
+        f = bm.faces.new([bm.verts.new(v) for v in corners])
+        for l in f.loops: l[auv].uv = side_uv(l.vert.co, right)
+    ads = bpy.data.objects.new('ads', bpy.data.meshes.new('ads')); bm.to_mesh(ads.data); bm.free()
+    ads.data.materials.append(am); scene.collection.objects.link(ads)
 def textured(name, base_hex, rough, metal=0.0):
     m = bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree; N = nt.nodes; b = N['Principled BSDF']

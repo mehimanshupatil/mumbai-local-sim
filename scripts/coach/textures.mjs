@@ -276,6 +276,87 @@ const led = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${DW}" hei
 <rect width="${DW}" height="${DH}" fill="#060504"/>${body}</svg>`
 const ledText = (x, str, size, anchor, family) =>
   `<text x="${x}" y="${DH / 2}" dominant-baseline="central" text-anchor="${anchor}" font-size="${size}" ${family} fill="url(#dots)">${str}</text>`
+// --- ads: made-up brands on vinyl, between the band and the windows (clips 20, 32, 39) and,
+// on a motor coach, one big poster over the equipment room's violet panel (6018B). Its own
+// layer: coach.py puts each poster on a thin panel of its own (object 'ads', material 'ads'),
+// so the sim shows or hides them per coach, or swaps the image, and the livery stays clean.
+const AD_Z = [Lo.BAND[1] - 0.02, Lo.WIN_LO - 0.03]
+const D = deva, F = font
+// Each poster is drawn on a 400 x 100 board and fitted into its slot.
+const POSTERS = [
+  { bg: '#16285a', body: `<g fill="#0e1c40">${[[20, 40, 30], [55, 25, 45], [95, 50, 28], [130, 30, 40]].map(([x, w, h]) => `<rect x="${x}" y="${100 - h * 2}" width="${w}" height="${h * 2}"/>`).join('')}</g>
+      <g fill="#f5c542">${[30, 40, 65, 75, 105, 140, 150].map((x, i) => `<rect x="${x}" y="${50 + (i % 3) * 12}" width="5" height="6"/>`).join('')}</g>
+      <text x="190" y="42" font-size="34" fill="#f5c542" ${F}>SAPNA HEIGHTS</text>
+      <text x="190" y="66" font-size="17" fill="#fff" ${F}>1 &amp; 2 BHK · VIRAR WEST</text>
+      <text x="190" y="88" font-size="16" fill="#f5c542" ${D}>बुकिंग सुरू · स्टेशनपासून ५ मिनिटे</text>` },
+  { bg: '#b5121b', body: `${[0, 1, 2].map((i) => `<path d="M${30 + i * 34} 25 q 20 30 -2 68 q -6 -40 2 -68" fill="${['#f9d71c', '#2e7d32', '#ff7043'][i]}"/>`).join('')}
+      <text x="140" y="50" font-size="40" fill="#f9d71c" ${F}>BINDU MASALE</text>
+      <text x="142" y="82" font-size="24" fill="#fff" ${D}>घरचा स्वाद, रोज</text>` },
+  { bg: '#00838f', body: `<path d="M0 78 q 25 -18 50 0 t 50 0 t 50 0 t 50 0 V100 H0Z" fill="#4dd0e1"/>
+      <text x="20" y="48" font-size="40" fill="#fff" ${F}>lehar</text><text x="128" y="48" font-size="18" fill="#b2ebf2" ${F}>MOBILE</text>
+      <text x="215" y="42" font-size="20" fill="#fff" ${F}>Unlimited calls</text>
+      <text x="215" y="80" font-size="40" fill="#ffeb3b" ${F}>₹199</text><text x="318" y="80" font-size="16" fill="#fff" ${F}>/ month</text>` },
+  { bg: '#fdf6e3', body: `<rect width="400" height="22" fill="#c62828"/><rect y="88" width="400" height="12" fill="#c62828"/>
+      <text x="200" y="17" font-size="14" fill="#fff" text-anchor="middle" ${F}>ADMISSIONS OPEN 2027</text>
+      <circle cx="48" cy="55" r="26" fill="#c62828"/><text x="48" y="64" font-size="26" fill="#fff" text-anchor="middle" ${F}>S</text>
+      <text x="90" y="56" font-size="32" fill="#1a1a1a" ${F}>SHIKHAR CLASSES</text>
+      <text x="92" y="80" font-size="15" fill="#c62828" ${F}>JEE · NEET · FOUNDATION · Dahisar | Bhayandar</text>` },
+  { bg: '#ffffff', body: `${['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'].map((c, i) => `<rect x="${12 + i * 26}" y="18" width="22" height="64" rx="4" fill="${c}"/>`).join('')}
+      <text x="180" y="50" font-size="30" fill="#3949ab" ${F}>RANGOLI</text><text x="330" y="50" font-size="18" fill="#e53935" ${F}>PAINTS</text>
+      <text x="182" y="80" font-size="22" fill="#333" ${D}>रंग भरा, घर सजा</text>` },
+  { bg: '#4a148c', body: `<rect x="24" y="12" width="44" height="76" rx="8" fill="#ede7f6"/><rect x="32" y="24" width="28" height="28" fill="#4a148c"/>
+      <g fill="#ede7f6">${[0, 1, 2, 3].map((i) => `<rect x="${35 + (i % 2) * 13}" y="${27 + Math.floor(i / 2) * 13}" width="9" height="9"/>`).join('')}</g>
+      <text x="92" y="48" font-size="38" fill="#ffd54f" ${F}>TURANT PAY</text>
+      <text x="94" y="80" font-size="22" fill="#fff" ${F}>Scan. Pay. Done.</text>` },
+  { bg: '#1b5e20', body: `<ellipse cx="58" cy="70" rx="38" ry="12" fill="#0d3b12"/><rect x="22" y="34" width="72" height="36" rx="6" fill="#a5d6a7"/><rect x="18" y="26" width="80" height="14" rx="5" fill="#ffd600"/>
+      <text x="120" y="50" font-size="38" fill="#ffd600" ${F}>SUKOON</text><text x="290" y="50" font-size="22" fill="#fff" ${F}>BALM</text>
+      <text x="122" y="82" font-size="22" fill="#fff" ${D}>सिरदर्द? सुकून!</text>` },
+  { bg: '#ef6c00', body: `<path d="M24 36 h56 l-6 46 h-44 z" fill="#fff3e0"/><path d="M80 46 q 18 4 0 22" stroke="#fff3e0" stroke-width="6" fill="none"/>
+      <path d="M38 30 q 6 -10 0 -20 M54 30 q 6 -10 0 -20" stroke="#fff3e0" stroke-width="3" fill="none"/>
+      <text x="112" y="52" font-size="38" fill="#fff" ${F}>CHAI CHAKRA</text>
+      <text x="114" y="82" font-size="22" fill="#4e2600" ${D}>कटिंग, कधीही · ₹15</text>` },
+]
+// Squeeze any line that would run past the board's edge (widths estimated per glyph).
+const fit = (body) => body.replace(/<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"([^>]*)>([^<]*)<\/text>/g, (all, x, y, size, rest, str) => {
+  if (rest.includes('text-anchor')) return all
+  const plain = str.replace(/&amp;/g, '&'), est = [...plain].length * size * (/[\u0900-\u097f]/.test(plain) ? 0.5 : 0.66)
+  const room = 392 - x
+  return est <= room ? all : `<text x="${x}" y="${y}" font-size="${size}"${rest} textLength="${room}" lengthAdjust="spacingAndGlyphs">${str}</text>`
+})
+const poster = (k, y0, y1, z0, z1) => {
+  const p = { ...POSTERS[k % POSTERS.length] }
+  p.body = fit(p.body)
+  return `${rect(y0, y1, z0, z1, `fill="${p.bg}"`)}<svg x="${X(y0)}" y="${Y(z1)}" width="${y1 - y0}" height="${z1 - z0}" viewBox="0 0 400 100" preserveAspectRatio="xMidYMid meet" overflow="hidden">${p.body}</svg>
+    ${rect(y0, y1, z1 - 0.012, z1, 'fill="#000" fill-opacity="0.25"')}`
+}
+const AD_PANELS = []      // written to ads.json: coach.py builds a panel for each
+const adsSide = (S, side) => {
+  const put = (k, y0, y1, z0, z1) => (AD_PANELS.push({ side, y0, y1, z0, z1 }), poster(k, y0, y1, z0, z1))
+  // What the posters keep clear of: the door panels and their signs, the coach ends, a
+  // single door, the cab and the equipment room.
+  const span = (a, b) => [Math.min(a, b), Math.max(a, b)]
+  const busy = S.DOORS.map((d) => [d - Lo.DOOR_W / 2 - PW - 0.1, d + Lo.DOOR_W / 2 + PW + 0.1])
+  busy.push([-Lo.L / 2, -Lo.L / 2 + 0.3], [Lo.L / 2 - 0.3, Lo.L / 2])
+  if (S.SINGLE_DOOR) busy.push([S.SINGLE_DOOR[0] - S.SINGLE_DOOR[1] / 2 - 0.15, S.SINGLE_DOOR[0] + S.SINGLE_DOOR[1] / 2 + 0.15])
+  if (Lo.CAB) busy.push(span(S.at(Lo.CAB[0]), S.at(Lo.CAB[1])))
+  if (Lo.EQUIP) busy.push(span(S.at(Lo.EQUIP[0]), S.at(Lo.EQUIP[1])))
+  busy.sort((a, b) => a[0] - b[0])
+  let out = '', k = side * 3, edge = -Lo.L / 2
+  for (const [a, b] of busy) {
+    if (a - edge >= 1.4) {
+      const w = Math.min(a - edge - 0.2, 3.2), c = (a + edge) / 2
+      out += put(k++, c - w / 2, c + w / 2, AD_Z[0], AD_Z[1])
+    }
+    edge = Math.max(edge, b)
+  }
+  if (S.EQUIP_PANEL) {        // the big one, clear of the single door
+    const [y0, y1] = span(S.at(Lo.EQUIP[1]) , S.SINGLE_DOOR[0] + Math.sign(S.m) * (S.SINGLE_DOOR[1] / 2 + 0.1))
+    out += put(side + 1, y0 + 0.15, y1 - 0.05, Lo.BAND[1] - 0.17, Lo.LINE[0] - 0.12)
+  }
+  return out
+}
+const ads = svg(SIDES.map((S, i) => `${sideAt(i)}${adsSide(S, i)}</g>`).join(''), 'transparent')
+
 const displays = Lo.CAB ? [
   ['display-left', led(ledText(DW / 2, 'CHURCHGATE', 66, 'middle', font))],
   ['display-right', led(ledText(18, '12', 70, 'start', font) + ledText(150, 'S', 70, 'middle', font) + ledText(DW - 14, 'चर्चगेट', 64, 'end', deva))],
@@ -284,7 +365,7 @@ const displays = Lo.CAB ? [
 ;(async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 })
-  for (const [name, s, transparent] of [['mask', mask, false], ['detail', detail, false], ['doors', doors, false], ['areas', areas, false], ...Object.keys(STYLES).map((k) => [`art-${k}`, art[k], true])]) {
+  for (const [name, s, transparent] of [['mask', mask, false], ['detail', detail, false], ['doors', doors, false], ['areas', areas, false], ...Object.keys(STYLES).map((k) => [`art-${k}`, art[k], true]), ['ads', ads, true]]) {
     fs.writeFileSync(path.join(dir, `${name}.svg`), s)
     await page.setContent(`<html><body style="margin:0;background:transparent">${s}</body></html>`)
     await page.evaluate(() => document.fonts.ready)
@@ -296,6 +377,7 @@ const displays = Lo.CAB ? [
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: path.join(dir, `${name}.png`), clip: { x: 0, y: 0, width: DW, height: DH } })
   }
+  fs.writeFileSync(path.join(dir, 'ads.json'), JSON.stringify(AD_PANELS.map((a) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Math.round(v * 1000) / 1000]))), null, 1) + '\n')
   await browser.close()
   console.log('textures', W, 'x', H)
 })()

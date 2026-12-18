@@ -1,5 +1,5 @@
-# Under the floor: solebars, equipment boxes, two bogies, and at each coupled end the
-# jumper cables and a step ladder (clip 20). The underside is in deep shadow in every
+# Under the floor: solebars, equipment boxes, two bogies; at each coupled end the
+# jumper cables (clip 20), and a small ladder under every doorway. The underside is in deep shadow in every
 # reference, so the bogie follows the ICF-type EMU bogie these coaches run on: outside
 # axle boxes on pairs of coil springs (primary), a side frame and transoms, a bolster on
 # big coil springs (secondary) with dampers, tread brake blocks with their cylinders;
@@ -105,7 +105,7 @@ for by in BOGIES:
     box('bolster', (0, by, BOLSTER_Z), (2.0, 0.75, 0.16), 'bogie')
     disc(0.22, FLOOR - 0.05 - BOLSTER_Z - 0.08, (0, by, (BOLSTER_Z + 0.08 + FLOOR - 0.05) / 2), 'bogie', verts=20)   # centre pivot up to the body
 
-# --- At each coupled end: the coupler, jumper cables looping between coaches, a step ladder.
+# --- At each coupled end: the coupler and jumper cables looping between coaches.
 for sy in ((1,) if CAB else (1, -1)):
     ye = sy * (L / 2)
     box('coupler', (0, ye + sy * 0.12, FLOOR - 0.3), (0.3, 0.4, 0.22), 'dark')
@@ -114,9 +114,13 @@ for sy in ((1,) if CAB else (1, -1)):
         pts = [(x, ye - sy * 0.05, FLOOR - 0.15), (x, ye + sy * 0.08, FLOOR - 0.15 - drop), (x, ye + sy * 0.2, FLOOR - 0.2 - drop * 0.6), (x, ye + sy * 0.26, FLOOR - 0.12)]
         for a, b in zip(pts, pts[1:]):
             tube('jumper_cable', a, b, 0.022, 'dark', 8)
+
+# --- A small ladder under every doorway, both sides: the passenger doors, a single door
+# (motor coach's equipment room, cab door), for climbing up from track level.
+STEP_AT = list(DOORS) + ([SINGLE_DOOR[0]] if SINGLE_DOOR else [])
+for y0 in STEP_AT:
     for sx in (1, -1):
-        y0 = ye - sy * 0.45
-        for dy in (-0.17, 0.17):
-            tube('step_rail', (sx * (HW - 0.06), y0 + dy, FLOOR - 0.2), (sx * (HW - 0.06), y0 + dy, 0.42), 0.016, 'steel')
+        for dy in (-0.2, 0.2):
+            tube('step_rail', (sx * (HW - 0.06), y0 + dy, FLOOR - 0.08), (sx * (HW - 0.06), y0 + dy, 0.42), 0.016, 'steel')
         for z in (0.48, 0.74):
-            box('step_rung', (sx * (HW - 0.06), y0, z), (0.12, 0.36, 0.025), 'steel')
+            box('step_rung', (sx * (HW - 0.06), y0, z), (0.12, 0.42, 0.025), 'steel')
