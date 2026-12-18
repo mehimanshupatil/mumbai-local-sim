@@ -3,7 +3,7 @@ Blender frame: X across, Y along the coach, Z up, rail top at z 0."""
 import bpy, bmesh, math, sys, os
 from mathutils import Vector
 
-# Usage: blender -b --factory-startup -P coach.py -- <assets/coach>
+# Usage: blender -b --factory-startup -P coach.py -- <assets/coach/TYPE> <TYPE: A trailer | B motor>
 # Reads textures/ there, writes ao.png, coach.glb, coach.blend and preview.png there.
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(argv[0])
@@ -11,7 +11,10 @@ OUT_GLB, OUT_PNG = os.path.join(OUT, 'coach.glb'), os.path.join(OUT, 'preview.pn
 
 import json, os
 LAYOUT = json.load(open(os.path.join(os.path.dirname(__file__), 'layout.json')))
-globals().update({k: v for k, v in LAYOUT.items() if k != 'TEX'})
+TYPE = argv[1] if len(argv) > 1 else 'A'
+globals().update({k: v for k, v in LAYOUT.items() if k not in ('TEX', 'TYPES', 'TYPES_NOTE')})
+globals().update(LAYOUT['TYPES'][TYPE])
+EQUIP = globals().get('EQUIP'); PANTOGRAPH = globals().get('PANTOGRAPH')
 TEX = LAYOUT['TEX']
 WHEEL_R = 0.476
 BOGIES = LAYOUT['BOGIES']
@@ -113,6 +116,8 @@ def cut(target, c, s, r=0.0):
 
 # Hollow the shell: the saloon is the body's own section, scaled in by the wall.
 T_WALL = 0.06; IW = HW - T_WALL; END_WALL = 0.12
+# The saloon runs from the end wall, or on a motor coach from its equipment room's bulkhead.
+SALOON0 = EQUIP[1] if EQUIP else -L / 2 + END_WALL
 K_IN = (ROOF - T_WALL - FLOOR) / (ROOF - FLOOR)
 inner_right = [(0, FLOOR), (IW, FLOOR)] + [(x * IW / HW, FLOOR + (z - FLOOR) * K_IN) for x, z in prof[4:]]
 def ceiling_z(x):
@@ -132,7 +137,7 @@ def extrude(right, y0, y1, name, mats):
     bm.faces.new(list(reversed(a))); bm.faces.new(b)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return obj_from_bm(bm, name, mats)
-hollow = extrude(inner_right, -L / 2 + END_WALL, L / 2 - END_WALL, 'hollow', ['dark'])
+hollow = extrude(inner_right, SALOON0, L / 2 - END_WALL, 'hollow', ['dark'])
 mod = body.modifiers.new('hollow', 'BOOLEAN'); mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = hollow
 bpy.context.view_layer.objects.active = body; bpy.ops.object.modifier_apply(modifier=mod.name); bpy.data.objects.remove(hollow)
 # Doorways and windows go right through the wall now.
@@ -169,18 +174,42 @@ for y in WINDOWS:
         cut(ring, (sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), (0.1, WIN_W, WIN_HI - WIN_LO), WIN_R)
         box('bar', (sx * (HW - 0.03), y, (WIN_LO + WIN_HI) / 2), (0.02, WIN_W, 0.02), 'steel')
 
+# Motor coach: the equipment room's single closed door, set 35 mm into the side as on
+# the real coach, in body colour (the cut's faces come in dark and are put back to
+# body); its outline gap is in the detail texture; a handle and three hinges.
+EQ_RECESS = 0.035
+if EQUIP:
+    ey, ew = EQUIP_DOOR
+    zc = (FLOOR - 0.04 + DOOR_TOP - 0.02) / 2; eh = DOOR_TOP - 0.02 - (FLOOR - 0.04)
+    for sx in (1, -1):
+        cut(body, (sx * HW, ey, zc), (2 * EQ_RECESS, ew, eh), 0.09)
+        box('equipdoorhandle', (sx * (HW - EQ_RECESS + 0.012), ey + 0.27, 2.1), (0.025, 0.03, 0.3), 'steel')
+        for hz in (FLOOR + 0.25, (FLOOR + DOOR_TOP) / 2, DOOR_TOP - 0.3):
+            box('equipdoorhinge', (sx * (HW - EQ_RECESS + 0.008), ey - ew / 2 + 0.03, hz), (0.018, 0.05, 0.12), 'steel')
+    bm = bmesh.new(); bm.from_mesh(body.data)
+    for f in bm.faces:
+        q = f.calc_center_median()
+        if (f.material_index == 3 and abs(q.x) > HW - EQ_RECESS - 0.01 and abs(q.y - ey) < ew / 2 + 0.01
+                and abs(q.z - zc) < eh / 2 + 0.01):
+            f.material_index = 0
+    bm.to_mesh(body.data); bm.free()
+
 # Roof: gutters along each side, and a row of round ventilators.
 for sx in (1, -1):
     box('gutter', (sx * (HW - 0.02), 0, CANT + 0.08), (0.06, L - 0.3, 0.05), 'roof')
 for i in range(6):
     y = -8.75 + i * 3.5
+    if EQUIP and EQUIP[0] - 0.5 < y < EQUIP[1] + 1.0: continue   # the pantograph's end
     bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=6, radius=0.24, location=(0, y, ROOF - 0.12), scale=(1, 1, 0.55))
     v = bpy.context.active_object; v.name = 'vent'; v.data.materials.append(M['roof'])
 
 # Underframe: solebar, equipment boxes, bogies, wheels.
 for sx in (1, -1):
     box('solebar', (sx * (HW - 0.12), 0, FLOOR - 0.12), (0.18, L - 0.2, 0.2), 'under')
-for y, w, h in [(-4.6, 2.2, 0.55), (-1.6, 2.6, 0.62), (1.7, 2.4, 0.5), (4.7, 2.0, 0.6)]:
+# A motor coach carries the heavy traction gear (transformer, converter) between its bogies.
+UNDER = ([(-4.4, 2.6, 0.78), (-1.2, 2.2, 0.7), (1.6, 2.6, 0.74), (4.6, 2.2, 0.62)] if TYPE == 'B'
+         else [(-4.6, 2.2, 0.55), (-1.6, 2.6, 0.62), (1.7, 2.4, 0.5), (4.7, 2.0, 0.6)])
+for y, w, h in UNDER:
     box('equipment', (0, y, FLOOR - 0.15 - h / 2), (2.3, w, h), 'under')
 for by in BOGIES:
     box('bogieframe', (0, by, WHEEL_R + 0.02), (2.2, 3.4, 0.32), 'under')
@@ -200,18 +229,20 @@ for by in BOGIES:
 for sy in (1, -1):
     box('gangway', (0, sy * (L / 2 + 0.06), (FLOOR + DOOR_TOP) / 2 + 0.1), (1.3, 0.14, DOOR_TOP - FLOOR + 0.2), 'dark')
 
-# Seats per bay, end to end (shown mixed here, to see both).
-BAY_KINDS = ['second', 'second', 'second', 'first', 'first']
 exec(open(os.path.join(os.path.dirname(__file__), 'interior.py')).read())
+if PANTOGRAPH is not None:
+    exec(open(os.path.join(os.path.dirname(__file__), 'pantograph.py')).read())
 
 # --- Textures: UVs onto the atlas, baked shadowing, the livery material -----
-H_TEX = TEX['SIDE_H'] + TEX['ROOF_H']
+H_TEX = 2 * TEX['SIDE_H'] + TEX['ROOF_H']   # right side, left side, roof
 ZS = TEX['Z1'] - TEX['Z0']
 def side_uv(co, right):
     # The side is chosen once per face (by its centre), never per corner, so no
     # face straddling the centreline is stretched across the whole atlas.
+    # Each side has its own strip, laid out as seen from that side.
     u = (co.y + L / 2) / L if right else (L / 2 - co.y) / L
-    return (u, 1 - (TEX['Z1'] - co.z) / ZS * TEX['SIDE_H'] / H_TEX)
+    top = 1 if right else 1 - TEX['SIDE_H'] / H_TEX
+    return (u, top - (TEX['Z1'] - co.z) / ZS * TEX['SIDE_H'] / H_TEX)
 def roof_uv(co):
     return ((co.y + L / 2) / L, (co.x + HW) / (2 * HW) * TEX['ROOF_H'] / H_TEX)
 bm = bmesh.new(); bm.from_mesh(body.data)
@@ -344,8 +375,7 @@ def livery_material(name, colours):
 
 NON_AC = {'Body': 'ece6d2', 'Band': '5d3b7a', 'Light lettering': 'f4f1ea', 'Dark lettering': '2a2730',
           'First class red': 'c9262e', 'Stripe white': 'f2efe8', 'Disabled yellow': 'e9ad2a', 'Ladies green': '1d4a3b', 'Ladies blue': '1f2f72'}
-# Shown here: one door of each style, to see them all on one coach.
-DOOR_STYLES = [0, 2, 1, 7]
+# DOOR_STYLES and BAY_KINDS come from the coach type in layout.json.
 liv = livery_material('livery', NON_AC)
 def textured(name, base_hex, rough, metal=0.0):
     m = bpy.data.materials.new(name); m.use_nodes = True

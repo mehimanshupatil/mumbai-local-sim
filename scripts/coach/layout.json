@@ -45,5 +45,66 @@
  "BOGIES": [
   -7.3,
   7.3
- ]
+ ],
+ "TYPES": {
+  "A": {
+   "NUMBER": "6064A",
+   "DOOR_STYLES": [
+    0,
+    2,
+    1,
+    7
+   ],
+   "BAY_KINDS": [
+    "second",
+    "second",
+    "second",
+    "first",
+    "first"
+   ]
+  },
+  "B": {
+   "NUMBER": "6064B",
+   "DOORS": [
+    -2.6,
+    2.6,
+    7.8
+   ],
+   "WINDOWS": [
+    -4.58,
+    -0.62,
+    0.62,
+    4.58,
+    5.82,
+    9.72
+   ],
+   "EQUIP": [
+    -10.35,
+    -5.2
+   ],
+   "EQUIP_DOOR": [
+    -9.7,
+    0.75
+   ],
+   "EQUIP_PANEL": [
+    -9.23,
+    -6.75,
+    -5.95
+   ],
+   "PANTOGRAPH": -7.6,
+   "WR_AT": -0.45,
+   "DOOR_STYLES": [
+    0,
+    0,
+    0
+   ],
+   "BAY_KINDS": [
+    "second",
+    "second",
+    "second",
+    "second"
+   ]
+  }
+ },
+ "TYPES_NOTE": "Each coach type overrides the trailer (A) above. B, motor coach: the trailer with its first door and the two windows beside it replaced by the equipment room (EQUIP, y from-to), a single closed door (centre, width) and a slanted violet panel (left edge, top-right, bottom-right), pantograph centred at PANTOGRAPH. Measured on a square-on frame against the 1.4 m doorway."
 }

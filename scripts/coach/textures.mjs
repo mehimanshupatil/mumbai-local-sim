@@ -1,5 +1,8 @@
 // Paints the coach's texture layers as SVG, in metres, and renders them with Chromium.
-// Atlas: side (top SIDE_H rows: along-coach u, height v) and roof (bottom ROOF_H rows).
+// Atlas: right side (top SIDE_H rows: along-coach u, height v), left side (the next SIDE_H rows,
+// u from the coach's +y end, so it reads as seen from that side), roof (bottom ROOF_H rows).
+// Each side is drawn by the same code from its own point of view: `mirror` flips the layout's
+// positions, never the lettering.
 // Run by `pnpm bake:coach`. Writes each layer as .svg and .png into assets/coach/textures/.
 // Devanagari is shaped by Chromium with the system's Kohinoor Devanagari (macOS).
 import { chromium } from 'playwright-core'
@@ -7,37 +10,53 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
-const dir = path.resolve(here, '../../assets/coach/textures')
+const TYPE = process.argv[2] ?? 'A'
+const dir = path.resolve(here, `../../assets/coach/${TYPE}/textures`)
 fs.mkdirSync(dir, { recursive: true })
 const Lo = JSON.parse(fs.readFileSync(path.join(here, 'layout.json'), 'utf8'))
-const T = Lo.TEX, W = T.W, H = T.SIDE_H + T.ROOF_H
+Object.assign(Lo, Lo.TYPES[TYPE])
+const T = Lo.TEX, W = T.W, H = 2 * T.SIDE_H + T.ROOF_H
 const ZS = T.Z1 - T.Z0
 // Side coordinates: x = metres from the coach's left end, y = metres down from Z1.
 const X = (y) => y + Lo.L / 2, Y = (z) => T.Z1 - z
-const sideOpen = `<g transform="scale(${W / Lo.L} ${T.SIDE_H / ZS})">`
-const roofOpen = `<g transform="translate(0 ${T.SIDE_H}) scale(${W / Lo.L} ${T.ROOF_H / (2 * Lo.HW)})">`
+const sideAt = (k) => `<g transform="translate(0 ${k * T.SIDE_H}) scale(${W / Lo.L} ${T.SIDE_H / ZS})">`
+const roofOpen = `<g transform="translate(0 ${2 * T.SIDE_H}) scale(${W / Lo.L} ${T.ROOF_H / (2 * Lo.HW)})">`
 const rect = (y0, y1, z0, z1, attrs) => `<rect x="${X(y0)}" y="${Y(z1)}" width="${y1 - y0}" height="${z1 - z0}" ${attrs}/>`
 // Text in metres: the side group is stretched (more px/m vertically), so undo it per glyph run.
 const ASPECT = (T.SIDE_H / ZS) / (W / Lo.L)
 const text = (y, z, size, str, attrs = '') =>
   `<text transform="translate(${X(y)} ${Y(z)}) scale(1 1)" font-size="${size}" ${attrs}>${str}</text>`
+const textc = (y, z, size, str, attrs = '') => text(y, z, size, str, `text-anchor="middle" ${attrs}`)
 const win = (y, grow = 0) => `<rect x="${X(y - Lo.WIN_W / 2 - grow)}" y="${Y(Lo.WIN_HI + grow)}" width="${Lo.WIN_W + 2 * grow}" height="${Lo.WIN_HI - Lo.WIN_LO + 2 * grow}" rx="${Lo.WIN_R + grow}" ry="${Lo.WIN_R + grow}"`
 const svg = (body, bg, crisp = false) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"${crisp ? ' shape-rendering="crispEdges"' : ''}>
 <rect width="${W}" height="${H}" fill="${bg}"/>${body}</svg>`
 const font = `font-family="Arial, Helvetica, sans-serif" font-weight="bold"`
 const deva = `font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif" font-weight="600"`
-const doorEnds = Lo.DOORS.flatMap((d) => [d - Lo.DOOR_W / 2, d + Lo.DOOR_W / 2])
 
 // --- mask: R band, G light lettering, B dark lettering ----------------------
-const mask = svg(`${sideOpen}
+// One side's layout seen from that side: S.m is 1 for the right side, -1 for the left.
+const view = (m) => {
+  const f = (y) => m * y
+  const S = { m, DOORS: Lo.DOORS.map(f), WINDOWS: Lo.WINDOWS.map(f) }
+  if (Lo.EQUIP) {
+    S.EQUIP_PANEL = Lo.EQUIP_PANEL.map(f)
+    S.EQUIP_DOOR = [f(Lo.EQUIP_DOOR[0]), Lo.EQUIP_DOOR[1]]
+  }
+  S.at = f
+  return S
+}
+const SIDES = [view(1), view(-1)]
+const maskSide = (S) => `
   ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.BAND[1], 'fill="#f00"')}
   ${rect(-Lo.L / 2, Lo.L / 2, Lo.LINE[0], Lo.LINE[1], 'fill="#f00"')}
+  ${S.EQUIP_PANEL ? `<polygon fill="#f00" points="${X(S.EQUIP_PANEL[0])},${Y(Lo.LINE[1])} ${X(S.EQUIP_PANEL[1])},${Y(Lo.LINE[1])} ${X(S.EQUIP_PANEL[2])},${Y(T.Z0)} ${X(S.EQUIP_PANEL[0])},${Y(T.Z0)}"/>` : ''}
   ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.FLOOR + 0.05, 'fill="#0f0"')}
-  ${text(-5.75, Lo.BAND[0] + 0.07, 0.4, 'WR', `${font} fill="#0f0" letter-spacing="0.02"`)}
-  ${text(4.05, Lo.BAND[0] + 0.12, 0.24, 'पश्चिम रेलवे', `${deva} fill="#0f0"`)}
-  ${text(-1.0, 3.07, 0.105, 'WESTERN RAILWAY', `${font} fill="#00f"`)}
-  ${text(-10.15, 3.07, 0.12, '6064B', `${font} fill="#00f"`)}
-</g>`, '#000')
+  ${S.EQUIP_PANEL ? textc(S.at(Lo.EQUIP_PANEL[0] + 1.25), 2.33, 0.78, 'परे', `${deva} fill="#0f0"`) + textc(S.at(Lo.EQUIP_PANEL[0] + 1.25), 1.39, 0.86, 'WR', `${font} fill="#0f0"`) : ''}
+  ${textc(S.at(Lo.WR_AT ?? -5.45), Lo.BAND[0] + 0.07, 0.4, 'WR', `${font} fill="#0f0" letter-spacing="0.02"`)}
+  ${textc(S.at(4.75), Lo.BAND[0] + 0.12, 0.24, 'पश्चिम रेलवे', `${deva} fill="#0f0"`)}
+  ${textc(S.at(-0.5), 3.07, 0.105, 'WESTERN RAILWAY', `${font} fill="#00f"`)}
+  ${textc(S.at(-9.95), 3.07, 0.12, Lo.NUMBER, `${font} fill="#00f"`)}`
+const mask = svg(SIDES.map((S, k) => `${sideAt(k)}${maskSide(S)}</g>`).join(''), '#000')
 
 // --- paint: fixed-colour art (flag, class boards), alpha where it applies ----
 const flag = (y, z) => `<g transform="translate(${X(y)} ${Y(z)})">
@@ -180,21 +199,35 @@ const STYLES = {
   senior,
 }
 // Art common to every style: the flag by the middle door.
-const common = flag(Lo.DOORS[2] + Lo.DOOR_W / 2 + PW + 0.1, 3.12)
+const common = (S) => flag(S.m > 0 ? S.DOORS[Lo.DOORS.length - 2] + Lo.DOOR_W / 2 + PW + 0.1 : S.DOORS[Lo.DOORS.length - 2] - Lo.DOOR_W / 2 - PW - 0.3, 3.12)
 const art = Object.fromEntries(Object.entries(STYLES).map(([k, f]) =>
-  [k, svg(`${sideOpen}${common}${Lo.DOORS.map(f).join('')}</g>`, 'transparent')]))
+  [k, svg(SIDES.map((S, i) => `${sideAt(i)}${common(S)}${S.DOORS.map(f).join('')}</g>`).join(''), 'transparent')]))
 // Each door's neighbourhood, one channel per door: where its style's art applies.
-const areas = svg(`${sideOpen}
-  ${Lo.DOORS.map((d, i) => rect(d - Lo.DOOR_W / 2 - PW - 0.1, d + Lo.DOOR_W / 2 + PW + 0.1, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${Math.round(((i + 1) * 255) / 4)},0)"`)).join('')}
-</g>`, '#000', true)
+const areas = svg(SIDES.map((S, k) => `${sideAt(k)}
+  ${S.DOORS.map((d, i) => rect(d - Lo.DOOR_W / 2 - PW - 0.1, d + Lo.DOOR_W / 2 + PW + 0.1, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${Math.round(((i + 1) * 255) / 4)},0)"`)).join('')}
+</g>`).join(''), '#000', true)
 
 // --- detail: brightness multiplier (seams, rivets, grilles, dirt) -----------
-const streaks = Lo.WINDOWS.flatMap((y) => [y - Lo.WIN_W / 2 + 0.06, y + Lo.WIN_W / 2 - 0.06]).map((y, i) =>
+const detailSide = (S) => {
+const doorEnds = S.DOORS.flatMap((d) => [d - Lo.DOOR_W / 2, d + Lo.DOOR_W / 2])
+const streaks = S.WINDOWS.flatMap((y) => [y - Lo.WIN_W / 2 + 0.06, y + Lo.WIN_W / 2 - 0.06]).map((y, i) =>
   `<rect x="${X(y - 0.05)}" y="${Y(Lo.WIN_LO)}" width="0.1" height="${0.6 + (i % 3) * 0.25}" fill="url(#streak)"/>`).join('')
 const seams = [...doorEnds.map((y, i) => y + (i % 2 ? 0.14 : -0.14)), -Lo.L / 2 + 0.25, Lo.L / 2 - 0.25]
   .map((y) => rect(y - 0.006, y + 0.006, Lo.FLOOR, Lo.CANT, 'fill="#000" opacity="0.35"')).join('')
 const rivets = [1.12, 3.18].map((z) => Array.from({ length: Math.floor(Lo.L / 0.16) }, (_, i) =>
   `<circle cx="${0.08 + i * 0.16}" cy="${Y(z)}" r="0.009" fill="#000" opacity="0.3"/>`).join('')).join('')
+// The equipment room's single door sits flush: its outline is a dark gap with a rounded top.
+const equipDoor = S.EQUIP_DOOR ? (() => {
+  const [c, w] = S.EQUIP_DOOR, z0 = Lo.FLOOR - 0.04, z1 = Lo.DOOR_TOP - 0.02
+  return `<rect x="${X(c - w / 2)}" y="${Y(z1)}" width="${w}" height="${z1 - z0}" rx="0.09" fill="none" stroke="#1a1712" stroke-width="0.018" opacity="0.85"/>
+  <rect x="${X(c - w / 2) + 0.06}" y="${Y(z1) + 0.06}" width="${w - 0.12}" height="${z1 - z0 - 0.12}" rx="0.06" fill="none" stroke="#000" stroke-width="0.006" opacity="0.25"/>`
+})() : ''
+return `<rect x="0" y="0" width="${Lo.L}" height="${ZS}" filter="url(#dirt)" opacity="0.6"/>
+  <rect x="0" y="0" width="${Lo.L}" height="${ZS}" filter="url(#fine)" opacity="0.5"/>
+  <rect x="0" y="${Y(1.9)}" width="${Lo.L}" height="${1.9 - T.Z0}" fill="url(#low)"/>
+  ${streaks}${seams}${rivets}${equipDoor}
+  ${S.WINDOWS.map((y) => `${win(y)} fill="url(#mesh)"/>`).join('')}`
+}
 const detail = svg(`<defs>
   <filter id="dirt" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.012" numOctaves="4" seed="7"/>
     <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.9 0.55"/></filter>
@@ -206,17 +239,12 @@ const detail = svg(`<defs>
     <rect width="0.045" height="0.03" fill="#2a2a2a"/><path d="M0 0.015 L0.0225 0 L0.045 0.015 L0.0225 0.03 Z" fill="none" stroke="#8a8a85" stroke-width="0.006"/></pattern>
 </defs>
 <rect width="${W}" height="${H}" fill="#f2f2f2"/>
-${sideOpen}
-  <rect x="0" y="0" width="${Lo.L}" height="${ZS}" filter="url(#dirt)" opacity="0.6"/>
-  <rect x="0" y="0" width="${Lo.L}" height="${ZS}" filter="url(#fine)" opacity="0.5"/>
-  <rect x="0" y="${Y(1.9)}" width="${Lo.L}" height="${1.9 - T.Z0}" fill="url(#low)"/>
-  ${streaks}${seams}${rivets}
-  ${Lo.WINDOWS.map((y) => `${win(y)} fill="url(#mesh)"/>`).join('')}
-</g>
+${SIDES.map((S, k) => `${sideAt(k)}${detailSide(S)}</g>`).join('')}
 ${roofOpen}
   <rect x="0" y="0" width="${Lo.L}" height="${2 * Lo.HW}" fill="#b5b0a6"/>
   <rect x="0" y="0" width="${Lo.L}" height="${2 * Lo.HW}" filter="url(#dirt)"/>
   ${Array.from({ length: 30 }, (_, i) => `<rect x="${i * 0.8}" y="0" width="0.008" height="${2 * Lo.HW}" fill="#000" opacity="0.25"/>`).join('')}
+  ${Lo.EQUIP ? `<rect x="${X(Lo.EQUIP[0] + 0.3)}" y="0.55" width="${Lo.EQUIP[1] - Lo.EQUIP[0] - 0.3}" height="${2 * Lo.HW - 1.1}" fill="#3e3d3b"/>` : ''}
 </g>`, '#ebebeb')
 
 const PANEL_W = Lo.PANEL_W
@@ -229,13 +257,13 @@ const swoosh = (d) => {
   return `${at(z0, -1)},${Y(z0)} ${at(z0, 1)},${Y(z0)} ${at(z1, 1)},${Y(z1)} ${at(z1, -1)},${Y(z1)}`
 }
 const doorId = (i) => Math.round(((i + 1) * 255) / 4)
-const doors = svg(`${sideOpen}
-  ${Lo.DOORS.map((d, i) => `<polygon points="${swoosh(d)}" fill="rgb(0,${doorId(i)},255)"/>`).join('')}
-  ${Lo.DOORS.map((d, i) => [d - Lo.DOOR_W / 2 - PANEL_W, d + Lo.DOOR_W / 2].map((y0) =>
+const doors = svg(SIDES.map((S, k) => `${sideAt(k)}
+  ${S.DOORS.map((d, i) => `<polygon points="${swoosh(d)}" fill="rgb(0,${doorId(i)},255)"/>`).join('')}
+  ${S.DOORS.map((d, i) => [d - Lo.DOOR_W / 2 - PANEL_W, d + Lo.DOOR_W / 2].map((y0) =>
     rect(y0, y0 + PANEL_W, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${doorId(i)},255)"`)).join('')).join('')}
-  ${Lo.DOORS.map((d, i) => [d - Lo.DOOR_W / 2 - PANEL_W, d + Lo.DOOR_W / 2].map((y0) =>
+  ${S.DOORS.map((d, i) => [d - Lo.DOOR_W / 2 - PANEL_W, d + Lo.DOOR_W / 2].map((y0) =>
     rect(y0, y0 + PANEL_W, Lo.BAND[0], Lo.BAND[1], `fill="rgb(128,${doorId(i)},0)"`)).join('')).join('')}
-</g>`, '#000', true)
+</g>`).join(''), '#000', true)
 
 ;(async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})

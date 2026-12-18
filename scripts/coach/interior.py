@@ -105,7 +105,7 @@ def instance(src, loc, name=None):
     o.rotation_euler = src.rotation_euler; scene.collection.objects.link(o); return o
 
 # Floor plate over the whole saloon.
-fl = box('floor', (0, 0, FLOOR + 0.004), (2 * IW, L - 2 * END_WALL, 0.008), 'tread')
+fl = box('floor', (0, (SALOON0 + L / 2 - END_WALL) / 2, FLOOR + 0.004), (2 * IW, L / 2 - END_WALL - SALOON0, 0.008), 'tread')
 
 # Windows from inside: diamond mesh at the outer face, louvres in the upper part.
 for y in WINDOWS:
@@ -121,7 +121,7 @@ for y in WINDOWS:
 
 # Bays between the vestibules. Each vestibule spans its door and a little more.
 VEST = DOOR_W / 2 + 0.05
-edges = [-L / 2 + END_WALL] + [e for d in DOORS for e in (d - VEST, d + VEST)] + [L / 2 - END_WALL]
+edges = [SALOON0] + [e for d in DOORS for e in (d - VEST, d + VEST)] + [L / 2 - END_WALL]
 BAYS = [(edges[i], edges[i + 1]) for i in range(0, len(edges), 2)]
 AISLE = 0.36                    # half-width of the aisle between benches
 SEAT_H, SEAT_D, BACK_H = FLOOR + 0.45, 0.45, FLOOR + 0.98
@@ -153,7 +153,7 @@ def partition(y, sx):
 
 KINDS = BAY_KINDS if 'BAY_KINDS' in globals() else ['second'] * len(BAYS)
 for (y0, y1), kind in zip(BAYS, KINDS):
-    first_bay, last_bay = y0 <= -L / 2 + END_WALL + 1e-6, y1 >= L / 2 - END_WALL - 1e-6
+    first_bay, last_bay = y0 <= SALOON0 + 1e-6, y1 >= L / 2 - END_WALL - 1e-6
     for sx in (1, -1):
         if first_bay:          # end bay: one bench against the end wall
             bench(y0, 1, sx, kind); partition(y1, sx); bench(y1, -1, sx, kind) if y1 - y0 > 2.2 else None
@@ -170,8 +170,8 @@ for (y0, y1), kind in zip(BAYS, KINDS):
 # Overhead: grab rails over each edge of the aisle with ring handles, luggage racks.
 RAIL_Z = FLOOR + 2.02
 for sx in (1, -1):
-    tube('grabrail', (sx * 0.42, -L / 2 + END_WALL + 0.1, RAIL_Z), (sx * 0.42, L / 2 - END_WALL - 0.1, RAIL_Z), 0.016)
-    y = -L / 2 + END_WALL + 0.6
+    tube('grabrail', (sx * 0.42, SALOON0 + 0.1, RAIL_Z), (sx * 0.42, L / 2 - END_WALL - 0.1, RAIL_Z), 0.016)
+    y = SALOON0 + 0.6
     while y < L / 2 - END_WALL - 0.5:
         tube('drop', (sx * 0.42, y, RAIL_Z), (sx * 0.42, y, ceiling_z(0.42)), 0.012)
         y += 1.6
@@ -182,7 +182,7 @@ bpy.ops.mesh.primitive_torus_add(major_radius=0.06, minor_radius=0.009, major_se
 ring_src = bpy.context.active_object; ring_src.name = 'handle'; ring_src.data.materials.append(M['stainless'])
 strap_src = tube('handle_strap', (0, 0, 0), (0, 0, 0.12), 0.008)
 for sx in (1, -1):
-    y = -L / 2 + END_WALL + 0.35
+    y = SALOON0 + 0.35
     first = True
     while y < L / 2 - END_WALL - 0.3:
         if first: ring_src.location = (sx * 0.42, y, RAIL_Z - 0.19); strap_src.location = (sx * 0.42, y, RAIL_Z - 0.13); first = False
