@@ -241,7 +241,7 @@ def partition(y, sx):
     # aisle post and over a big rounded corner into the top rail (photo of a saloon).
     top, f = FLOOR + 1.95, 0.45
     bent('partition_frame', [(sx * X_IN, y, FLOOR), (sx * X_IN, y, top), (sx * X_OUT, y, top)], 0.02, f)
-    z = BACK_H + 0.04
+    z = BACK_H + 0.011              # the first bar caps the panel's top edge
     while z < top - 0.05:
         t = 1 - math.sqrt(max(0.0, (top - z) / f)) if z > top - f else 0.0
         tube('bar', (sx * (X_IN + f * t * t), y, z), (sx * X_OUT, y, z), 0.011)
@@ -284,7 +284,7 @@ def divider(y, wall):
     box('divider_panel', (0, y, (FLOOR + BACK_H) / 2), (2 * IW, 0.03, BACK_H - FLOOR), 'bench')
     for x in (-0.4, 0.4):
         tube('divider_post', (x, y, FLOOR), (x, y, ceiling_z(abs(x))), 0.02)
-    z = BACK_H + 0.04
+    z = BACK_H + 0.011              # the first bar caps the panel's top edge
     while z < ceiling_z(IW) - 0.05:
         tube('divider_bar', (-IW, y, z), (IW, y, z), 0.011)
         z += 0.11
