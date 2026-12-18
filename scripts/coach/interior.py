@@ -250,11 +250,13 @@ def partition(y, sx):
 # Compartments. Each door serves one, its kind read from the door's style (8 is the
 # luggage compartment). Where the bay
 # between two doors joins two different kinds, a grille closes it at mid-bay, in place
-# of the back-to-back benches' gap; the luggage compartment is walled off at its own
-# doorway's edge instead; two compartments of the same kind stay open.
+# of the back-to-back benches' gap; two compartments of the same kind stay open. Luggage
+# and divyangjan are short: each is closed off at its own doorway's edge instead, luggage
+# by a steel wall, divyangjan by a grille.
 STYLE_KIND = {0: 'second', 5: 'second', 1: 'first', 4: 'first', 6: 'ladies-first', 2: 'disabled', 3: 'ladies', 7: 'senior', 8: 'luggage'}
 DOOR_KIND = [STYLE_KIND.get(st, 'second') for st in DOOR_STYLES]
 CUSHIONED = ('first', 'ladies-first')
+SHORT = ('luggage', 'disabled')
 
 def seats(ya, yb, kind, sx, back_a=True, back_b=True):
     """Fit out the stretch ya..yb on one side: benches facing each other across it, or,
@@ -302,13 +304,14 @@ for i, (y0, y1) in enumerate(BAYS):
             seats(ya, yb, kA, sx, back_a=(i == 0 or not short), back_b=(i == last or not short))
         continue
     yc = (y0 + y1) / 2
-    if 'luggage' in (kA, kB) and kA != kB:
-        # The luggage compartment is only its doorway (and the end bay): its wall stands at
-        # the doorway's edge, and this whole bay belongs to the compartment beyond.
-        k = kB if kA == 'luggage' else kA
-        divider(y0 if kA == 'luggage' else y1, True)
+    if (kA in SHORT or kB in SHORT) and kA != kB:
+        # A short compartment is only its doorway (and the end bay): its wall or grille stands
+        # at the doorway's edge, and this whole bay belongs to the compartment beyond.
+        short_a = kA in SHORT
+        k = kB if short_a else kA
+        divider(y0 if short_a else y1, (kA if short_a else kB) == 'luggage')
         for sx in (1, -1):
-            partition(y1 if kA == 'luggage' else y0, sx)
+            partition(y1 if short_a else y0, sx)
             seats(y0, yc, k, sx); seats(yc, y1, k, sx)
             tube('pole', (sx * X_IN, yc, FLOOR), (sx * X_IN, yc, FLOOR + 1.95), 0.02)
         continue

@@ -3,7 +3,8 @@ Blender frame: X across, Y along the coach, Z up, rail top at z 0."""
 import bpy, bmesh, math, sys, os
 from mathutils import Vector, Matrix
 
-# Usage: blender -b --factory-startup -P coach.py -- <assets/coach/TYPE> <TYPE: A trailer | B motor | C cab>
+# Usage: blender -b --factory-startup -P coach.py -- <assets/coach/TYPE> <TYPE: A trailer | B motor | C cab | C-plain>
+# C-plain is a cab coach inside the Rake: C's layout, but no cab and no crew door, just a coach.
 # Reads textures/ there, writes ao.png, coach.glb, coach.blend and preview.png there.
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(argv[0])
@@ -13,9 +14,10 @@ import json, os
 LAYOUT = json.load(open(os.path.join(os.path.dirname(__file__), 'layout.json')))
 TYPE = argv[1] if len(argv) > 1 else 'A'
 globals().update({k: v for k, v in LAYOUT.items() if k not in ('TEX', 'TYPES', 'TYPES_NOTE')})
-globals().update(LAYOUT['TYPES'][TYPE])
+globals().update(LAYOUT['TYPES'][TYPE.split('-')[0]])
 EQUIP = globals().get('EQUIP'); PANTOGRAPH = globals().get('PANTOGRAPH')
 CAB = globals().get('CAB'); SINGLE_DOOR = globals().get('SINGLE_DOOR')
+if TYPE.endswith('-plain'): CAB = SINGLE_DOOR = None
 TEX = LAYOUT['TEX']
 WHEEL_R = 0.476
 BOGIES = LAYOUT['BOGIES']
@@ -215,13 +217,21 @@ for sx in (1, -1):
 for sy in ((1,) if CAB else (1, -1)):
     box('gangway', (0, sy * (L / 2 + 0.06), (FLOOR + DOOR_TOP) / 2 + 0.1), (1.3, 0.14, DOOR_TOP - FLOOR + 0.2), 'dark')
 
-exec(open(os.path.join(os.path.dirname(__file__), 'interior.py')).read())
-exec(open(os.path.join(os.path.dirname(__file__), 'roof.py')).read())
-exec(open(os.path.join(os.path.dirname(__file__), 'underframe.py')).read())
-if PANTOGRAPH is not None:
-    exec(open(os.path.join(os.path.dirname(__file__), 'pantograph.py')).read())
-if CAB:
-    exec(open(os.path.join(os.path.dirname(__file__), 'cab.py')).read())
+# Each object remembers which part of the coach it is (sim_export.py groups them by it):
+# whatever is built before a script runs is the shell's, whatever it adds is its part's.
+def tag(part):
+    for o in scene.objects:
+        if 'part' not in o: o['part'] = part
+tag('shell')
+for script, part in (('interior.py', 'interior'), ('roof.py', 'roof'), ('underframe.py', 'underframe'),
+                     ('pantograph.py' if PANTOGRAPH is not None else None, 'pantograph'), ('cab.py' if CAB else None, 'cab')):
+    if script:
+        exec(open(os.path.join(os.path.dirname(__file__), script)).read())
+        tag(part)
+# Parts the sim shows, hides or changes per coach, by name.
+for o in scene.objects:
+    if o.name.startswith('cab_door'): o['part'] = 'cab_door'
+    elif o.name in ('display_left', 'display_right'): o['part'] = o.name
 
 # --- Textures: UVs onto the atlas, baked shadowing, the livery material -----
 H_TEX = 2 * TEX['SIDE_H'] + TEX['ROOF_H']   # right side, left side, roof
@@ -395,6 +405,7 @@ if AD_PANELS:
         for l in f.loops: l[auv].uv = side_uv(l.vert.co, right)
     ads = bpy.data.objects.new('ads', bpy.data.meshes.new('ads')); bm.to_mesh(ads.data); bm.free()
     ads.data.materials.append(am); scene.collection.objects.link(ads)
+    ads['part'] = 'ads'
 def textured(name, base_hex, rough, metal=0.0):
     m = bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree; N = nt.nodes; b = N['Principled BSDF']
@@ -437,3 +448,4 @@ scene.view_settings.view_transform = 'AgX'
 scene.render.filepath = OUT_PNG
 bpy.ops.render.render(write_still=True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'coach.blend'), relative_remap=True)
+exec(open(os.path.join(os.path.dirname(__file__), 'sim_export.py')).read())   # the sim's copy, last
