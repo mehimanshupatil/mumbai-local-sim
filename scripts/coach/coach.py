@@ -60,7 +60,9 @@ def box(name, c, s, material):
     return obj_from_bm(bm, name, [material])
 
 # --- Body: extrude the cross-section along Y ---------------------------------
-prof = [(0, FLOOR - 0.05), (HW - 0.13, FLOOR - 0.05), (HW - 0.06, FLOOR + 0.08), (HW - 0.02, FLOOR + 0.25),
+# The side tucks under below the floor; it stays outside the saloon's wall (IW) from the
+# floor up, or hollowing the saloon would cut a slot through the skin along the floor.
+prof = [(0, FLOOR - 0.12), (HW - 0.13, FLOOR - 0.12), (HW - 0.05, FLOOR - 0.02), (HW - 0.02, FLOOR + 0.2),
         (HW, BAND[1]), (HW, WIN_LO), (HW, WIN_HI), (HW, LINE[0]), (HW, LINE[1]), (HW, CANT)]
 SH = 0.34   # shoulder radius
 for i in range(1, 7):   # rounded shoulder
