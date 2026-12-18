@@ -162,7 +162,11 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             heightfield={heightfield}
             timetables={timetables}
             night={daylight.night}
-            onSelectTrain={(trainId) => onFocus({ mode: 'follow', trainId })}
+            // The train already followed stays as it is; another one is ridden the same way.
+            onSelectTrain={(trainId) => {
+              if (focus.mode === 'follow' && focus.trainId === trainId) return
+              onFocus({ mode: 'follow', trainId, view: focus.mode === 'follow' ? focus.view : undefined })
+            }}
           />
           {/* After the components that register labels: one pass decides
               which Station names are visible this frame. */}

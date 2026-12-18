@@ -56,6 +56,9 @@ let warnedCapacity = false
  * What a coach looks like lives in its model (`pnpm bake:coach`), how coaches
  * are instanced in coach-fleet.ts; this file is posing and the sim wiring.
  */
+/** Further than this between press and release (px), a press on a train was a drag. */
+const CLICK_SLOP_PX = 8
+
 /** Half the distance between a coach's bogie centres (an EMU's are ~14.6 m apart). */
 const BOGIE_HALF_M = 7.3
 const bogieA = { x: 0, z: 0 }
@@ -284,8 +287,9 @@ export function Fleet({
     <group>
       <primitive
         object={markers}
-        onClick={(e: { stopPropagation: () => void; index?: number }) => {
+        onClick={(e: { stopPropagation: () => void; index?: number; delta: number }) => {
           e.stopPropagation()
+          if (e.delta > CLICK_SLOP_PX) return // a drag that ends on a train is not a click on it
           const id = e.index === undefined ? undefined : markerIds.current[e.index]
           if (id) onSelectTrain(id)
         }}
@@ -294,8 +298,10 @@ export function Fleet({
         <primitive
           object={fleet.group}
           // Clicking any coach selects the Service that Rake is working.
-          onClick={(e: { stopPropagation: () => void; object: { userData: object }; instanceId?: number }) => {
+          onClick={(e: { stopPropagation: () => void; object: { userData: object }; instanceId?: number; delta: number }) => {
             e.stopPropagation()
+            // Looking around from inside a coach is a drag across that coach.
+            if (e.delta > CLICK_SLOP_PX) return
             const id = CoachFleet.rakeAt(e.object as never, e.instanceId)
             if (id) onSelectTrain(id)
           }}
