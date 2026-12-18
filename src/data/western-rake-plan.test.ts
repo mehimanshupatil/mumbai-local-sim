@@ -35,6 +35,13 @@ describe.each(Object.entries(plans))('the %s-coach Western Rake', (length, coach
     for (const c of coaches.filter((c) => holds(c, 'first'))) expect(c.north).toEqual(['first'])
   })
 
+  it('gives ladies first class the Churchgate half of the ladies Coach (clip 19: 5026A)', () => {
+    for (const c of coaches.filter((c) => holds(c, 'ladies-first'))) {
+      expect(c.south).toEqual(['ladies-first'])
+      expect(c.north).toEqual(['ladies-second'])
+    }
+  })
+
   it('seats senior citizens at the Churchgate-side door of their half', () => {
     for (const c of coaches) for (const half of [c.south, c.north]) if (half.includes('senior')) expect(half[0]).toBe('senior')
   })
