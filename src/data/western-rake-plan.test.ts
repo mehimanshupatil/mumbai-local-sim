@@ -31,6 +31,16 @@ describe.each(Object.entries(plans))('the %s-coach Western Rake', (length, coach
     }
   })
 
+  it('gives first class the Virar half of a Coach it shares with general', () => {
+    for (const c of coaches.filter((c) => holds(c, 'first') && holds(c, 'general'))) {
+      expect(c.north).toEqual(['first'])
+    }
+  })
+
+  it('seats senior citizens at the Churchgate-side door of their half', () => {
+    for (const c of coaches) for (const half of [c.south, c.north]) if (half.includes('senior')) expect(half[0]).toBe('senior')
+  })
+
   it('names only known Compartment kinds', () => {
     for (const c of coaches) for (const k of [...c.south, ...c.north]) expect(Object.keys(plan.kinds)).toContain(k)
   })

@@ -1,5 +1,5 @@
 {
-  "about": "Which Coach stands where in a Western Rake, and the Compartments each holds. Coaches run from the Churchgate (south) end; each Coach is split into its south and north halves. Observed on WR rakes by the maintainer, December 2026. The order of two Compartments sharing one half is as noted, not yet checked.",
+  "about": "Which Coach stands where in a Western Rake, and the Compartments each holds, as observed on WR rakes by the maintainer, December 2026. Coaches run from the Churchgate (south) end. Each Coach is split into its south and north halves, two doorways each on a trailer; within a half, Compartments run south to north too, so senior citizens (seven seats at the half's Churchgate-side door) come first. The order of luggage and divyangjan where they share a half is not yet checked.",
   "kinds": {
     "general": "second class",
     "first": "first class",
@@ -118,8 +118,8 @@
           "luggage"
         ],
         "north": [
-          "general",
-          "senior"
+          "senior",
+          "general"
         ]
       }
     ],
@@ -148,8 +148,8 @@
           "first"
         ],
         "north": [
-          "general",
-          "senior"
+          "senior",
+          "general"
         ]
       },
       {
@@ -260,8 +260,8 @@
           "luggage"
         ],
         "north": [
-          "general",
-          "senior"
+          "senior",
+          "general"
         ]
       }
     ]
