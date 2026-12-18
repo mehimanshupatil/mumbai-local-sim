@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { TrackLayout } from '../data/track-layout'
 import { useFrame } from '@react-three/fiber'
 import {
   AdditiveBlending,
@@ -24,7 +25,7 @@ import {
   buildYardRoadTracks,
   COACHES,
   trackLateralAtChainage,
-  PARKED_RAKE_CHAINAGE_M,
+  parkedNoseM,
   platformNoseOffsetM,
   RAKE_LEN,
   roadForSlot,
@@ -117,6 +118,7 @@ function seedOf(id: string): number {
  */
 export function Fleet({
   network,
+  layout,
   projection,
   heightfield,
   timetables,
@@ -124,6 +126,8 @@ export function Fleet({
   onSelectTrain,
 }: {
   network: NetworkData
+  /** Where each Track really is (`pnpm bake:tracks`). */
+  layout: TrackLayout
   projection: Projection
   heightfield: Heightfield
   timetables: Timetable[]
@@ -193,8 +197,8 @@ export function Fleet({
 
   const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [network, projection])
   const yardRoads = useMemo(
-    () => buildYardRoadTracks(network, projection, centerTrack),
-    [network, projection, centerTrack],
+    () => buildYardRoadTracks(network, projection, centerTrack, layout),
+    [network, projection, centerTrack, layout],
   )
   const sections = network.sections
   const stationChainageById = useMemo(
@@ -286,7 +290,7 @@ export function Fleet({
       const yardTrack = roads ? roadForSlot(roads, state.parkedSlot) : undefined
       const track: TrainTrack = yardTrack ?? centerTrack
       const dirSign = yardTrack ? 1 : baseDirSign // nose points from the junction into the yard
-      const trackChainageM = yardTrack ? PARKED_RAKE_CHAINAGE_M : state.chainageM
+      const trackChainageM = yardTrack ? parkedNoseM(yardTrack) : state.chainageM
       const refOffset = yardTrack ? 0 : baseRefOffset
       const seed = seedOf(state.id)
       for (let v = 0; v < COACHES; v++) {
@@ -303,7 +307,7 @@ export function Fleet({
         // straight through one another.
         const lateral = yardTrack
           ? 0 // the road itself is already offset; see rake-geometry
-          : trackLateralAtChainage(sections, state.lineId, trackChainageM + alongOffset / track.scale)
+          : trackLateralAtChainage(layout, state.lineId, trackChainageM + alongOffset / track.scale)
         const px = pose.x + nx * lateral
         const pz = pose.z + nz * lateral
         dummy.position.set(px, heightfield.railY(px, pz), pz)
@@ -333,7 +337,7 @@ export function Fleet({
       }
       // The far view: a dot at the middle of the rake.
       const mid = poseAt(track, trackChainageM, refOffset - (dirSign * RAKE_LEN) / 2)
-      const midLateral = yardTrack ? 0 : trackLateralAtChainage(sections, state.lineId, state.chainageM)
+      const midLateral = yardTrack ? 0 : trackLateralAtChainage(layout, state.lineId, state.chainageM)
       const mx = mid.x + -Math.cos(mid.angleRad) * midLateral
       const mz = mid.z + Math.sin(mid.angleRad) * midLateral
       const my = heightfield.railY(mx, mz) + MARKER_Y

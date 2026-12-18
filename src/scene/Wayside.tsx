@@ -1,11 +1,12 @@
 import { useMemo, useRef } from 'react'
+import type { TrackLayout } from '../data/track-layout'
 import { BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three'
 import type { NetworkData } from '../data/network-types'
-import { CONTACT_WIRE_Y, PLATFORM_LENGTH_M, TRACK_SPACING_M } from './config'
+import { CONTACT_WIRE_Y, PLATFORM_LENGTH_M } from './config'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
-import { sectionAtChainage } from '../sim/lines'
-import { buildTrackPolylines, buildTrainTrack, poseAt, terminusStub } from './track-geometry'
+import { buildTrackPolylines, buildTrainTrack, poseAt, terminusStub, trackOffsetsAt } from './track-geometry'
+import { spanAt } from '../data/track-layout'
 
 /**
  * Decorative OHE masts + signal posts along the whole corridor (ticket #20).
@@ -74,10 +75,13 @@ const applyMatrices = (matrices: Matrix4[], colors?: Color[]) => (mesh: Instance
 
 export function Wayside({
   network,
+  layout,
   projection,
   heightfield,
 }: {
   network: NetworkData
+  /** Where each Track really is (`pnpm bake:tracks`). */
+  layout: TrackLayout
   projection: Projection
   heightfield: Heightfield
 }) {
@@ -89,9 +93,9 @@ export function Wayside({
   // drawn on (Corridor), including Churchgate's terminal stubs, so a rake at
   // any platform has wire over it.
   const wires = useMemo(() => {
-    const polylines = buildTrackPolylines(network, projection, TRACK_SPACING_M)
-    const churchgateTracks = network.sections[0].tracks
-    const stubs = terminusStub(network, projection, TRACK_SPACING_M, churchgateTracks)
+    const polylines = buildTrackPolylines(network, projection, layout)
+    const churchgateTracks = layout.sections[0].tracks
+    const stubs = terminusStub(network, projection, layout)
     const positions: number[] = []
     polylines.forEach((t, i) => {
       const pts = i < churchgateTracks ? [...stubs[i].points, ...t.points] : t.points
@@ -106,7 +110,7 @@ export function Wayside({
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
     return geometry
-  }, [network, projection, heightfield])
+  }, [network, projection, heightfield, layout])
 
   const ohe = useMemo(() => {
     const mastMatrices: Matrix4[] = []
@@ -114,15 +118,18 @@ export function Wayside({
     const hangerMatrices: Matrix4[] = []
     for (let m = 0; m <= network.lengthM; m += OHE_SPACING_M) {
       const pose = poseAt(track, m)
-      const section = sectionAtChainage(network.sections, m)
-      const half = (section.tracks * TRACK_SPACING_M) / 2 + OHE_MARGIN_M
+      // A portal over the Tracks where they really are: a mast either side of
+      // the outermost two, the boom across between them.
+      const offsets = trackOffsetsAt(layout, m)
+      const right = offsets[0] - OHE_MARGIN_M
+      const left = offsets[offsets.length - 1] + OHE_MARGIN_M
       const nx = -Math.cos(pose.angleRad)
       const nz = Math.sin(pose.angleRad)
       const groundY = heightfield.railY(pose.x, pose.z)
       q.setFromAxisAngle(up, pose.angleRad)
-      for (const side of [-1, 1] as const) {
-        const x = pose.x + nx * half * side
-        const z = pose.z + nz * half * side
+      for (const lateral of [right, left]) {
+        const x = pose.x + nx * lateral
+        const z = pose.z + nz * lateral
         mastMatrices.push(
           new Matrix4().compose(
             new Vector3(x, groundY + OHE_MAST_HEIGHT / 2, z),
@@ -133,8 +140,7 @@ export function Wayside({
       }
       // A hanger down from the boom to the messenger over each Track.
       const hangerLen = OHE_BOOM_Y - (CONTACT_WIRE_Y + MESSENGER_ABOVE)
-      for (let t = 0; t < section.tracks; t++) {
-        const lateral = (t - (section.tracks - 1) / 2) * TRACK_SPACING_M
+      for (const lateral of offsets) {
         hangerMatrices.push(
           new Matrix4().compose(
             new Vector3(
@@ -152,14 +158,14 @@ export function Wayside({
       // needs to run across the tracks, i.e. along the masts' own local x).
       boomMatrices.push(
         new Matrix4().compose(
-          new Vector3(pose.x, groundY + OHE_BOOM_Y, pose.z),
+          new Vector3(pose.x + nx * ((left + right) / 2), groundY + OHE_BOOM_Y, pose.z + nz * ((left + right) / 2)),
           q.clone(),
-          new Vector3(half * 2, OHE_BOOM_THICKNESS, OHE_BOOM_THICKNESS),
+          new Vector3(left - right, OHE_BOOM_THICKNESS, OHE_BOOM_THICKNESS),
         ),
       )
     }
     return { mastMatrices, boomMatrices, hangerMatrices }
-  }, [network, track, heightfield, q, up])
+  }, [network, track, heightfield, q, up, layout])
 
   const signals = useMemo(() => {
     const matrices: Matrix4[] = []
@@ -167,12 +173,12 @@ export function Wayside({
     const rand = mulberry32(20260801)
     const placeSignal = (chainageM: number, side: 1 | -1) => {
       const pose = poseAt(track, chainageM)
-      const section = sectionAtChainage(network.sections, chainageM)
-      const lateral = (section.tracks * TRACK_SPACING_M) / 2 + SIGNAL_LATERAL_MARGIN_M
+      const [right, left] = spanAt(layout, chainageM)
+      const lateral = side > 0 ? left + SIGNAL_LATERAL_MARGIN_M : right - SIGNAL_LATERAL_MARGIN_M
       const nx = -Math.cos(pose.angleRad)
       const nz = Math.sin(pose.angleRad)
-      const x = pose.x + nx * lateral * side
-      const z = pose.z + nz * lateral * side
+      const x = pose.x + nx * lateral
+      const z = pose.z + nz * lateral
       const groundY = heightfield.railY(x, z)
       q.setFromAxisAngle(up, pose.angleRad)
       matrices.push(

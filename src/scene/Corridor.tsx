@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import type { TrackLayout } from '../data/track-layout'
 import { Billboard } from '@react-three/drei'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, Vector3, type Group } from 'three'
-import { BufferStop } from './BufferStop'
 import type { NetworkData } from '../data/network-types'
-import { TRACK_SPACING_M } from './config'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
-import { buildTrackPolylines, terminusStub } from './track-geometry'
+import { buildTrainTrack } from './track-geometry'
+import { stationCentre } from './rake-geometry'
 import { registerLabel, unregisterLabel } from './station-labels'
-import { createTrackTexture } from './track-texture'
 import { WRBoard } from './WRBoard'
 
 /** Track ribbons float just above the rail formation to avoid z-fighting. */
-const TRACK_LIFT = 0.12
+export const TRACK_LIFT = 0.12
 /** A single track's visible width: a broad-gauge sleeper (~2.75 m) and a
  * little ballast, sized so the texture's rails (23% and 77% across) sit at
  * broad gauge, 1,676 mm apart. */
@@ -75,50 +74,30 @@ export function trackRibbonGeometry(
 
 export function Corridor({
   network,
+  layout,
   projection,
   heightfield,
   night,
   onSelectStation,
 }: {
   network: NetworkData
+  /** Where each Track really is (`pnpm bake:tracks`). */
+  layout: TrackLayout
   projection: Projection
   heightfield: Heightfield
   night: number
   onSelectStation: (stationId: string) => void
 }) {
-  const { tracks, buffers } = useMemo(() => {
-    const polylines = buildTrackPolylines(network, projection, TRACK_SPACING_M)
-    // Churchgate's tracks are always the first `tracks`-many polylines here,
-    // since buildTrackPolylines walks sections in order starting at chainage 0.
-    const churchgateTracks = network.sections[0].tracks
-    const stubs = terminusStub(network, projection, TRACK_SPACING_M, churchgateTracks)
-    return {
-      tracks: polylines.map((t, i) => {
-        const stub = i < churchgateTracks ? stubs[i].points : []
-        return [...stub, ...t.points].map(
-          ([x, z]) => [x, heightfield.railY(x, z) + TRACK_LIFT, z] as [number, number, number],
-        )
-      }),
-      buffers: stubs.map(({ buffer: [x, z], angleRad }) => ({
-        position: [x, heightfield.railY(x, z), z] as [number, number, number],
-        angleRad,
-      })),
-    }
-  }, [network, projection, heightfield])
-  const trackGeometries = useMemo(() => tracks.map((t) => trackRibbonGeometry(t)), [tracks])
-  const gl = useThree((s) => s.gl)
-  const trackTexture = useMemo(
-    () => createTrackTexture(gl.capabilities.getMaxAnisotropy()),
-    [gl],
-  )
-
+  // The rails themselves are OSM's, drawn by RailwayContext (#51): this
+  // component no longer draws a Track of its own.
+  const centre = useMemo(() => buildTrainTrack(network, projection, 0), [network, projection])
   const stationPoints = useMemo(
     () =>
       network.stations.map((s) => {
-        const [x, z] = projection.toScene([s.lon, s.lat])
+        const { x, z } = stationCentre(centre, layout, s.chainageM)
         return { x, y: heightfield.railY(x, z), z, fastHalt: s.fastHalt }
       }),
-    [network, projection, heightfield],
+    [network, centre, layout, heightfield],
   )
   /** World position of each label, for the declutter pass (see LABEL_Y). */
   const labelPoints = useMemo(
@@ -151,16 +130,6 @@ export function Corridor({
 
   return (
     <group>
-      {trackGeometries.map((geo, i) => (
-        <mesh key={i} geometry={geo}>
-          <meshStandardMaterial map={trackTexture} roughness={0.95} />
-        </mesh>
-      ))}
-      {/* One buffer stop per platform road, square across the rails — what a
-          terminus ends in, and what tells the eye the line stops here. */}
-      {buffers.map(({ position, angleRad }, i) => (
-        <BufferStop key={`buffer-${i}`} position={position} angleRad={angleRad} />
-      ))}
       {network.stations.map((s, i) => (
         <StationMarker
           key={s.id}

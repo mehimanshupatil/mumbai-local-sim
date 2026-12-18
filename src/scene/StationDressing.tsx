@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import type { TrackLayout } from '../data/track-layout'
 import { Billboard } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import {
@@ -13,14 +14,15 @@ import {
   Vector3,
 } from 'three'
 import type { NetworkData } from '../data/network-types'
-import { IS_COARSE_POINTER, PLATFORM_LENGTH_M, TRACK_SPACING_M } from './config'
+import { IS_COARSE_POINTER, PLATFORM_LENGTH_M } from './config'
+import { spanAt } from '../data/track-layout'
+import { stationCentre, trackOffsetAt } from './rake-geometry'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { buildYardRoadTracks } from './rake-geometry'
 import { sectionAtChainage } from '../sim/lines'
 import {
   buildTrainTrack,
-  corridorSampleStations,
   poseAt,
   projectOnTrack,
   type TrainTrack,
@@ -30,7 +32,9 @@ import { platformSlabs } from '../sim/platforms'
 import { BOARD_WIDTH, WRBoard } from './WRBoard'
 
 const BALLAST_MARGIN_M = 3
-const BALLAST_COLOR = '#57504a'
+/** How far the bed's top sits below rail level. */
+export const BALLAST_DEPTH_M = 0.8
+export const BALLAST_COLOR = '#57504a'
 const PLATFORM_L = PLATFORM_LENGTH_M
 const PLATFORM_W = 10
 /**
@@ -38,18 +42,11 @@ const PLATFORM_W = 10
  * (3.66 m wide) clears the edge by a hand's width.
  */
 const PLATFORM_EDGE_M = 1.68
-/**
- * An island sits between two Tracks, so it can only be as wide as their gap
- * leaves. With every Track drawn TRACK_SPACING_M apart that is a sliver: real
- * Tracks spread apart around an island, and they will once the Tracks are
- * drawn from OSM (#51). Until then the island is the gap a coach leaves.
- */
-const ISLAND_PLATFORM_W = TRACK_SPACING_M - 2 * PLATFORM_EDGE_M
 /** Platform top above rail: WR's suburban platforms stand ~0.9 m. */
-const PLATFORM_H = 0.9
+export const PLATFORM_H = 0.9
 /** How far the platform's walls run down below rail level, into the embankment. */
-const PLATFORM_FOOT_M = 0.5
-const PLATFORM_COLOR = '#8f8a84'
+export const PLATFORM_FOOT_M = 0.5
+export const PLATFORM_COLOR = '#8f8a84'
 const BOARD_Y = 40
 /**
  * These boards are the close-up representation of a Station's name; Corridor's
@@ -140,58 +137,11 @@ function mulberry32(seed: number) {
 }
 
 /**
- * Ballast bed: a corridor-long ribbon under the tracks, width per section.
- *
- * Sampled as a grid, not a two-edge strip. Both dimensions of that grid are
- * forced by the same rule — the bed only stays under the rails where it
- * chords no longer a span of terrain than the tracks do:
- *
- * - Across: a 6-track section's cross-section is ~31 m wide, and one
- *   straight chord between its two edges rides above every dip in between,
- *   swallowing the tracks that follow the ground down (worst case ~1.9
- *   m, near Mumbai Central).
- * - Along: the tracks densify to 20 m inside each turnout window (see
- *   track-geometry), so the bed samples the same stations rather than the
- *   sparser ~77 m native centreline vertices.
+ * Ballast bed: a strip under every rail, drawn with the rails by
+ * RailwayContext. Strips this wide merge where tracks run at their usual
+ * ~5 m, and leave the ground showing where track groups part.
  */
-const BALLAST_COLUMNS = 8
-
-function ballastGeometry(network: NetworkData, track: TrainTrack, heightfield: Heightfield) {
-  const { scale } = track
-  const stations = corridorSampleStations(network, track)
-  const positions: number[] = []
-  const indices: number[] = []
-  const perRow = BALLAST_COLUMNS + 1
-  for (let i = 0; i < stations.length; i++) {
-    const chainageM = stations[i] / scale
-    const pose = poseAt(track, chainageM)
-    // Same normal convention as platformGeometry below: +lateral is the
-    // side a +offset platform sits on.
-    const nx = -Math.cos(pose.angleRad)
-    const nz = Math.sin(pose.angleRad)
-    const section = sectionAtChainage(network.sections, chainageM)
-    const half = (section.tracks * TRACK_SPACING_M) / 2 + BALLAST_MARGIN_M
-    for (let c = 0; c <= BALLAST_COLUMNS; c++) {
-      const lateral = -half + (2 * half * c) / BALLAST_COLUMNS
-      const px = pose.x + nx * lateral
-      const pz = pose.z + nz * lateral
-      positions.push(px, heightfield.railY(px, pz) - 0.8, pz)
-    }
-    if (i > 0) {
-      // Wound counter-clockwise seen from above (+y) so the bed isn't culled.
-      const a = (i - 1) * perRow
-      const b = i * perRow
-      for (let c = 0; c < BALLAST_COLUMNS; c++) {
-        indices.push(a + c + 1, b + c + 1, a + c, a + c, b + c + 1, b + c)
-      }
-    }
-  }
-  const geo = new BufferGeometry()
-  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  return geo
-}
+export const BALLAST_STRIP_W = 2 * BALLAST_MARGIN_M + 3
 
 /**
  * One platform, as a curved box following the local track curve — sampled
@@ -203,16 +153,17 @@ function platformGeometry(
   track: TrainTrack,
   heightfield: Heightfield,
   station: StationPose,
-  centerOffset: number,
-  width: number,
+  /** The platform's two long edges, as offsets at a chainage. */
+  edgesAt: (chainageM: number) => [number, number],
 ): BufferGeometry {
-  const innerOffset = centerOffset - width / 2
-  const outerOffset = centerOffset + width / 2
   const positions: number[] = []
   const indices: number[] = []
   for (let k = 0; k <= PLATFORM_STEPS; k++) {
     const along = -PLATFORM_L / 2 + (k * PLATFORM_L) / PLATFORM_STEPS
     const pose = poseAt(track, station.chainageM, along)
+    const [a, b] = edgesAt(station.chainageM + along / track.scale)
+    const innerOffset = Math.min(a, b)
+    const outerOffset = Math.max(a, b)
     const nx = -Math.cos(pose.angleRad)
     const nz = Math.sin(pose.angleRad)
     const ix = pose.x + nx * innerOffset
@@ -250,6 +201,8 @@ interface StationPose {
   z: number
   y: number
   angleRad: number
+  /** Half the width of the Station's Tracks, outermost to outermost. */
+  halfSpanM: number
   tracks: number
   name: string
   nameMr: string
@@ -268,32 +221,38 @@ const applyMatrices = (matrices: Matrix4[], colors?: Color[]) => (mesh: Instance
 
 export function StationDressing({
   network,
+  layout,
   projection,
   heightfield,
   night,
   faceTracks,
+  osmPlatformStations,
   onSelectStation,
 }: {
   network: NetworkData
+  /** Where each Track really is (`pnpm bake:tracks`). */
+  layout: TrackLayout
   projection: Projection
   heightfield: Heightfield
   /** 0 = full day, 1 = full night; dims the unlit station boards. */
   night: number
   /** Tracks each Station has a Platform Face beside — see src/sim/platforms.ts. */
   faceTracks: Map<string, number[]>
+  /**
+   * Stations whose platforms are drawn from their OSM outlines (RailwayContext);
+   * the rest get platforms derived from their Platform Faces. Null until the
+   * outlines have loaded.
+   */
+  osmPlatformStations: Set<string> | null
   onSelectStation: (stationId: string) => void
 }) {
   const track = useMemo(() => buildTrainTrack(network, projection, 0), [network, projection])
 
-  const ballast = useMemo(
-    () => ballastGeometry(network, track, heightfield),
-    [network, track, heightfield],
-  )
 
   const stations = useMemo<StationPose[]>(
     () =>
       network.stations.map((s) => {
-        const pose = poseAt(track, s.chainageM)
+        const pose = stationCentre(track, layout, s.chainageM)
         return {
           id: s.id,
           chainageM: s.chainageM,
@@ -301,12 +260,13 @@ export function StationDressing({
           z: pose.z,
           y: heightfield.railY(pose.x, pose.z),
           angleRad: pose.angleRad,
+          halfSpanM: pose.halfSpanM,
           tracks: sectionAtChainage(network.sections, s.chainageM).tracks,
           name: s.name,
           nameMr: s.nameMr,
         }
       }),
-    [network, track, heightfield],
+    [network, track, heightfield, layout],
   )
 
   // Two platforms per station, flanking the outermost tracks, each a small
@@ -320,23 +280,30 @@ export function StationDressing({
   const platforms = useMemo(
     () =>
       stations.flatMap((station) => {
-        const centre = (t: number) => (t - (station.tracks - 1) / 2) * TRACK_SPACING_M
+        if (osmPlatformStations?.has(station.id)) return []
+        const at = (t: number, c: number) => trackOffsetAt(layout, t, c)
         return platformSlabs(faceTracks.get(station.id) ?? [], station.tracks).map((slab, i) => {
-          // An island has to fit the gap the Track ribbons leave between them;
-          // a side platform has the whole outside of the fan to spread into.
+          // An island fills the real gap between its two Tracks, a platform
+          // edge's clearance in from each; a side platform stands out from
+          // its Track into the open.
           const isIsland = slab.tracks.length === 2
-          const width = isIsland ? ISLAND_PLATFORM_W : PLATFORM_W
-          const centerOffset = isIsland
-            ? (centre(slab.tracks[0]!) + centre(slab.tracks[1]!)) / 2
-            : centre(slab.tracks[0]!) + slab.side * (PLATFORM_EDGE_M + width / 2)
+          const [t0, t1] = [slab.tracks[0]!, slab.tracks[isIsland ? 1 : 0]!]
+          const edgesAt = (c: number): [number, number] => {
+            if (isIsland) {
+              const [a, b] = [at(t0, c), at(t1, c)].sort((x, y) => x - y)
+              return [a + PLATFORM_EDGE_M, Math.max(a + PLATFORM_EDGE_M, b - PLATFORM_EDGE_M)]
+            }
+            const edge = at(t0, c) + slab.side * PLATFORM_EDGE_M
+            return [edge, edge + slab.side * PLATFORM_W]
+          }
           return {
             key: `${station.id}-${i}`,
             station,
-            geometry: platformGeometry(track, heightfield, station, centerOffset, width),
+            geometry: platformGeometry(track, heightfield, station, edgesAt),
           }
         })
       }),
-    [stations, track, heightfield, faceTracks],
+    [stations, track, heightfield, faceTracks, layout, osmPlatformStations],
   )
 
   /**
@@ -353,11 +320,10 @@ export function StationDressing({
           position: [number, number, number]
           yaw: number
         }[] = []
+        const [right, left] = spanAt(layout, station.chainageM)
         for (const side of [1, -1] as const) {
-          const centerOffset =
-            (((station.tracks - 1) * TRACK_SPACING_M) / 2 + PLATFORM_EDGE_M + PLATFORM_W / 2) * side
-          // Set in from the platform's track-side edge, clear of the coaches.
-          const offset = centerOffset - side * (PLATFORM_W / 2 - 1.5)
+          // Set in from the outermost Track's platform edge, clear of the coaches.
+          const offset = (side > 0 ? left : right) + side * (PLATFORM_EDGE_M + 1.5)
           for (let k = 0; k < PLATFORM_BOARDS; k++) {
             // One toward each end of the platform, each turned to face the
             // end it is nearest, so a train arriving from either direction
@@ -381,7 +347,7 @@ export function StationDressing({
         }
         return out
       }),
-    [stations, track, heightfield],
+    [stations, track, heightfield, layout],
   )
 
   const platformBoardsRef = useRef<Group>(null)
@@ -422,11 +388,11 @@ export function StationDressing({
   // YARD_CLEAR_M). Flat array so the per-candidate test is a plain scan.
   const yardRoadPoints = useMemo(() => {
     const out: [number, number][] = []
-    for (const roads of buildYardRoadTracks(network, projection, track).values()) {
+    for (const roads of buildYardRoadTracks(network, projection, track, layout).values()) {
       for (const road of roads) out.push(...road.points)
     }
     return out
-  }, [network, projection, track])
+  }, [network, projection, track, layout])
 
   // Sparse procedural blocks around each station, off the rail corridor.
   const buildingInstances = useMemo(() => {
@@ -442,7 +408,8 @@ export function StationDressing({
       const nz = Math.sin(s.angleRad)
       const fx = Math.sin(s.angleRad)
       const fz = Math.cos(s.angleRad)
-      const corridorHalf = (s.tracks * TRACK_SPACING_M) / 2 + PLATFORM_W + 40
+      // s is the middle of the Station's Tracks, so this clears them all.
+      const corridorHalf = s.halfSpanM + PLATFORM_W + 40
       for (let i = 0; i < LAMPS_PER_STATION; i++) {
         const side = rand() > 0.5 ? 1 : -1
         const lateral = corridorHalf + rand() * 900
@@ -475,11 +442,9 @@ export function StationDressing({
           continue
         }
         const onCorridor = projectOnTrack(track, x, z)
-        const railHalf =
-          (sectionAtChainage(network.sections, onCorridor.alongM / track.scale).tracks *
-            TRACK_SPACING_M) /
-          2
-        if (Math.abs(onCorridor.lateralM) < railHalf + halfDiag + CORRIDOR_CLEAR_M) continue
+        const [railRight, railLeft] = spanAt(layout, onCorridor.alongM / track.scale)
+        const clear = halfDiag + CORRIDOR_CLEAR_M
+        if (onCorridor.lateralM > railRight - clear && onCorridor.lateralM < railLeft + clear) continue
         q.setFromAxisAngle(up, s.angleRad + (rand() - 0.5) * 0.4)
         matrices.push(
           new Matrix4().compose(new Vector3(x, ground + h / 2, z), q.clone(), new Vector3(w, h, d)),
@@ -519,13 +484,10 @@ export function StationDressing({
       }
     })
     return { matrices, colors, windows, lamps }
-  }, [stations, heightfield, yardRoadPoints])
+  }, [stations, heightfield, yardRoadPoints, layout, track])
 
   return (
     <group>
-      <mesh geometry={ballast}>
-        <meshStandardMaterial color={BALLAST_COLOR} roughness={1} />
-      </mesh>
       {platforms.map(({ key, station, geometry }) => (
         <mesh
           key={key}

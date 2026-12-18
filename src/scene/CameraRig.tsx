@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react'
+import type { TrackLayout } from '../data/track-layout'
 import { useFrame } from '@react-three/fiber'
 import { Vector3 } from 'three'
 import type { Focus } from '../app-data'
@@ -7,10 +8,11 @@ import { trainStates, type Timetable } from '../sim/simulate'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import {
+  stationCentre,
   buildYardRoadTracks,
   trackLateralAtChainage,
   NOSE_L,
-  PARKED_RAKE_CHAINAGE_M,
+  parkedNoseM,
   platformNoseOffsetM,
   RAKE_LEN,
   roadForSlot,
@@ -74,6 +76,7 @@ export function CameraRig({
   onFocus,
   controls,
   network,
+  layout,
   projection,
   heightfield,
   timetables,
@@ -83,6 +86,8 @@ export function CameraRig({
   onFocus: (f: Focus) => void
   controls: React.RefObject<ControlsLike | null>
   network: NetworkData
+  /** Where each Track really is (`pnpm bake:tracks`). */
+  layout: TrackLayout
   projection: Projection
   heightfield: Heightfield
   timetables: Timetable[]
@@ -93,8 +98,8 @@ export function CameraRig({
   const linesideAnchor = useRef({ trainId: '', chainageM: 0 })
   const lastFocusRef = useRef<Focus>(focus)
   const yardRoads = useMemo(
-    () => buildYardRoadTracks(network, projection, track),
-    [network, projection, track],
+    () => buildYardRoadTracks(network, projection, track, layout),
+    [network, projection, track, layout],
   )
 
   // Only the followed service's timetable is simulated per frame.
@@ -127,7 +132,7 @@ export function CameraRig({
       const roads = state.parkedYardId ? yardRoads.get(state.parkedYardId) : undefined
       const yardTrack = roads ? roadForSlot(roads, state.parkedSlot) : undefined
       const chaseTrack = yardTrack ?? track
-      const chaseChainageM = yardTrack ? PARKED_RAKE_CHAINAGE_M : state.chainageM
+      const chaseChainageM = yardTrack ? parkedNoseM(yardTrack) : state.chainageM
       const pose = poseAt(chaseTrack, chaseChainageM)
       const y = heightfield.railY(pose.x, pose.z)
       // Chase from behind the direction of travel.
@@ -137,7 +142,7 @@ export function CameraRig({
       // sits between tracks (see Fleet's lateral).
       const lateral = yardTrack
         ? 0
-        : trackLateralAtChainage(network.sections, state.lineId, state.chainageM)
+        : trackLateralAtChainage(layout, state.lineId, state.chainageM)
       const offsetOf = (p: { x: number; z: number; angleRad: number }, m: number) => ({
         x: p.x + -Math.cos(p.angleRad) * m,
         z: p.z + Math.sin(p.angleRad) * m,
@@ -197,7 +202,7 @@ export function CameraRig({
     if (focus.mode === 'station') {
       const station = network.stations.find((s) => s.id === focus.stationId)
       if (!station) return
-      const [x, z] = projection.toScene([station.lon, station.lat])
+      const { x, z } = stationCentre(track, layout, station.chainageM)
       const y = heightfield.railY(x, z)
       desired.set(x, y + STATION_UP_M, z + STATION_SOUTH_M)
       lookTarget.set(x, y, z)

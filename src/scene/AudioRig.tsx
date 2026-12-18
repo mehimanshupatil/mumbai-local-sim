@@ -13,18 +13,17 @@
  * you are standing outside the train watching it go by.
  */
 import { useEffect, useRef } from 'react'
+import type { TrackLayout } from '../data/track-layout'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { Focus } from '../app-data'
 import type { NetworkData } from '../data/network-types'
 import type { Cue } from '../sim/cues'
-import { sectionAtChainage } from '../sim/lines'
 import { trainStates, type Timetable } from '../sim/simulate'
 import type { TrainState } from '../sim/types'
-import { trackForLineAt } from '../sim/lines'
 import { audioGraph, ensureListener, loadedClips, sound } from './audio'
 import { Bed } from './bed'
 import { IS_COARSE_POINTER } from './config'
-import { trackLateralM } from './rake-geometry'
+import { trackLateralAtChainage, trackOffsetAt } from './rake-geometry'
 import { noteSpeech, onCue, simAudio } from './sim-audio'
 import { simClock } from './sim-clock'
 import { isSpoken, loadPhraseBank, phraseBankReady, renderUtterance } from './speech'
@@ -76,11 +75,14 @@ const RUNNING_RANGE_M = 3000
 
 export function AudioRig({
   network,
+  layout,
   timetables,
   track,
   focus,
 }: {
   network: NetworkData
+  /** Where each Track really is (`pnpm bake:tracks`). */
+  layout: TrackLayout
   timetables: Timetable[]
   track: TrainTrack
   focus: Focus
@@ -140,7 +142,7 @@ export function AudioRig({
         // The horn and the brakes happen at the Rake, which at both of these
         // moments is at the Halt the Cue names.
         if (cue.kind === 'horn' || cue.kind === 'brake') {
-          const at = railPosition(network, track, cue.chainageM, cue.lineId)
+          const at = railPosition(layout, track, cue.chainageM, cue.lineId)
           const distance = Math.hypot(camera.position.x - at[0], camera.position.z - at[2])
           if (distance > RUNNING_RANGE_M) return
           const buffer = cue.kind === 'horn' ? hornBuffer(graph.ctx) : brakeBuffer(graph.ctx)
@@ -149,7 +151,7 @@ export function AudioRig({
         }
 
         if (!isSpoken(cue.kind) || !phraseBankReady()) return
-        const spot = cue.faceTrack === null ? null : facePosition(network, track, cue)
+        const spot = cue.faceTrack === null ? null : facePosition(layout, track, cue)
         const riding = ridingThis
 
         if (spot) {
@@ -223,7 +225,7 @@ export function AudioRig({
 
     const followed = focusRef.current
     const states = trainStates(timetables, simClock.t)
-    const wanted = pickRunning(states, followed, camera.position.x, camera.position.z, network, track)
+    const wanted = pickRunning(states, followed, camera.position.x, camera.position.z, layout, track)
 
     for (const [id, voice] of voices) {
       if (!wanted.has(id)) {
@@ -263,7 +265,7 @@ function pickRunning(
   focus: Focus,
   camX: number,
   camZ: number,
-  network: NetworkData,
+  layout: TrackLayout,
   track: TrainTrack,
 ): Map<string, { position: [number, number, number]; speedMps: number; curvature: number }> {
   const here = projectOnTrack(track, camX, camZ).alongM / track.scale
@@ -283,7 +285,7 @@ function pickRunning(
   const out = new Map<string, { position: [number, number, number]; speedMps: number; curvature: number }>()
   for (const { state } of candidates) {
     out.set(state.id, {
-      position: railPosition(network, track, state.chainageM, state.lineId),
+      position: railPosition(layout, track, state.chainageM, state.lineId),
       speedMps: state.speedMps,
       curvature: curvatureAt(track, state.chainageM),
     })
@@ -293,14 +295,13 @@ function pickRunning(
 
 /** Where a Rake is: on its own Track, not on the corridor centreline. */
 function railPosition(
-  network: NetworkData,
+  layout: TrackLayout,
   track: TrainTrack,
   chainageM: number,
   lineId: number,
 ): [number, number, number] {
   const pose = poseAt(track, chainageM)
-  const tracks = sectionAtChainage(network.sections, chainageM).tracks
-  const lateral = trackLateralM(trackForLineAt(network.sections, lineId, chainageM), tracks)
+  const lateral = trackLateralAtChainage(layout, lineId, chainageM)
   return [pose.x - Math.cos(pose.angleRad) * lateral, 0, pose.z + Math.sin(pose.angleRad) * lateral]
 }
 
@@ -326,13 +327,12 @@ function curvatureAt(track: TrainTrack, chainageM: number): number {
  * audible as a pan when the camera stands between them.
  */
 function facePosition(
-  network: NetworkData,
+  layout: TrackLayout,
   track: TrainTrack,
   cue: Cue,
 ): [number, number, number] {
   const pose = poseAt(track, cue.chainageM)
-  const tracks = sectionAtChainage(network.sections, cue.chainageM).tracks
-  const lateral = trackLateralM(cue.faceTrack ?? 0, tracks)
+  const lateral = trackOffsetAt(layout, cue.faceTrack ?? 0, cue.chainageM)
   // Same normal convention as the track geometry: left of travel.
   return [pose.x - Math.cos(pose.angleRad) * lateral, 0, pose.z + Math.sin(pose.angleRad) * lateral]
 }
