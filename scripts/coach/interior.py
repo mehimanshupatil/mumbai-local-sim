@@ -72,12 +72,15 @@ def lining_material():
         n = N.new('ShaderNodeRGB'); n.outputs[0].default_value = (*srgb(h), 1); return n.outputs[0]
     def mixc(a, b_, f):
         n = N.new('ShaderNodeMix'); n.data_type = 'RGBA'; Lk(f, n.inputs['Factor']); Lk(a, n.inputs[6]); Lk(b_, n.inputs[7]); return n.outputs[2]
-    col = mixc(rgb('b9b6aa'), rgb('e2ded2'), mnode(N, Lk, 'GREATER_THAN', z, WIN_LO - 0.05))
-    col = mixc(col, rgb('efede6'), mnode(N, Lk, 'GREATER_THAN', z, CANT - 0.15))
-    noise = N.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value = 6.0; noise.inputs['Detail'].default_value = 6.0
+    # Beige paint, grubby: darker below the windows, patchy grime, and rub marks
+    # at shoulder height where people lean.
+    col = mixc(rgb('a8a291'), rgb('d3cbb6'), mnode(N, Lk, 'GREATER_THAN', z, WIN_LO - 0.05))
+    col = mixc(col, rgb('dcd6c6'), mnode(N, Lk, 'GREATER_THAN', z, CANT - 0.15))
+    noise = N.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value = 4.0; noise.inputs['Detail'].default_value = 8.0
     grime = N.new('ShaderNodeMix'); grime.data_type = 'RGBA'; grime.blend_type = 'MULTIPLY'
-    Lk(mnode(N, Lk, 'MULTIPLY', noise.outputs['Fac'], 0.35), grime.inputs['Factor'])
-    Lk(col, grime.inputs[6]); grime.inputs[7].default_value = (*srgb('8a8476'), 1)
+    patch = mnode(N, Lk, 'MULTIPLY', mnode(N, Lk, 'MAXIMUM', mnode(N, Lk, 'SUBTRACT', noise.outputs['Fac'], 0.5), 0.0), 1.2)
+    Lk(patch, grime.inputs['Factor'])
+    Lk(col, grime.inputs[6]); grime.inputs[7].default_value = (*srgb('8a8270'), 1)
     Lk(grime.outputs[2], b.inputs['Base Color'])
 
 lining_material()
@@ -85,6 +88,29 @@ M['tread'] = tread_material()
 M['mesh'] = mesh_material()
 M['stainless'] = mat('stainless', srgb('c3c5c4'), 0.3, 0.95)
 M['bench'] = mat('bench_steel', srgb('a9abaa'), 0.35, 0.9)
+
+def perforated_material():
+    """Second-class bench backs: stainless sheet punched with rows of small holes."""
+    m, nt, N, Lk, b = pmat('bench_perforated')
+    b.inputs['Metallic'].default_value = 0.9; b.inputs['Roughness'].default_value = 0.38
+    x, y, z = position(N, Lk)
+    p = 0.016
+    u = mnode(N, Lk, 'SUBTRACT', mnode(N, Lk, 'FRACT', mnode(N, Lk, 'DIVIDE', mnode(N, Lk, 'ADD', x, y), p)), 0.5)
+    v = mnode(N, Lk, 'SUBTRACT', mnode(N, Lk, 'FRACT', mnode(N, Lk, 'DIVIDE', z, p)), 0.5)
+    hole = mnode(N, Lk, 'LESS_THAN', mnode(N, Lk, 'ADD', mnode(N, Lk, 'MULTIPLY', u, u), mnode(N, Lk, 'MULTIPLY', v, v)), 0.035)
+    c = N.new('ShaderNodeMix'); c.data_type = 'RGBA'; Lk(hole, c.inputs['Factor'])
+    c.inputs[6].default_value = (*srgb('a9abaa'), 1); c.inputs[7].default_value = (*srgb('1e1f1f'), 1)
+    Lk(c.outputs[2], b.inputs['Base Color'])
+    return m
+M['perforated'] = perforated_material()
+M['fan_black'] = mat('fan_black', srgb('1c1c1d'), 0.5, 0.3)
+M['led_box'] = mat('led_box', srgb('141414'), 0.4)
+M['led'] = mat('led', (0, 0, 0), 0.4)
+lb = M['led'].node_tree.nodes['Principled BSDF']
+lb.inputs['Emission Color'].default_value = (1.0, 0.08, 0.02, 1); lb.inputs['Emission Strength'].default_value = 2.5
+M['diffuser'] = mat('diffuser', srgb('eeeae0'), 0.5)
+M['teal'] = mat('teal_trim', srgb('1d8790'), 0.45)
+M['sheet'] = mat('luggage_sheet', srgb('9ea2a3'), 0.42, 0.85)
 M['cushion'] = mat('cushion', srgb('1f5a8c'), 0.55)
 M['wood'] = mat('louvre', srgb('8a5a32'), 0.6)
 M['fan'] = mat('fan', srgb('4a4b4d'), 0.5, 0.6)
@@ -128,44 +154,161 @@ SEAT_H, SEAT_D, BACK_H = FLOOR + 0.45, 0.45, FLOOR + 0.98
 X_IN, X_OUT = AISLE, IW - 0.03  # bench from the aisle to the wall
 BX = (X_IN + X_OUT) / 2; BW = X_OUT - X_IN
 
+def bent(name, pts, r=0.016, fillet=0.1, material='stainless'):
+    """A tube bent through pts, each corner rounded to the fillet radius (as the
+    stainless railings are bent, not welded at corners)."""
+    pts = [Vector(p) for p in pts]
+    path = [pts[0]]
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        u, v = (a - b), (c - b)
+        f = min(fillet, u.length / 2, v.length / 2)
+        p0, p1 = b + u.normalized() * f, b + v.normalized() * f
+        for k in range(7):                       # quadratic arc from p0 to p1 about the corner
+            t = k / 6
+            path.append((1 - t) ** 2 * p0 + 2 * (1 - t) * t * b + t * t * p1)
+    path.append(pts[-1])
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'
+    cu.bevel_depth = r; cu.bevel_resolution = 1; cu.use_fill_caps = True
+    sp = cu.splines.new('POLY'); sp.points.add(len(path) - 1)
+    for q, p in zip(sp.points, path): q.co = (*p, 1)
+    o = bpy.data.objects.new(name, cu); scene.collection.objects.link(o)
+    cu.materials.append(M[material])
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+    bpy.ops.object.convert(target='MESH')
+    return bpy.context.active_object
+
+def catmull(pts, n=4):
+    """Points through pts, smoothed (Catmull-Rom, n samples per span)."""
+    P = [pts[0]] + list(pts) + [pts[-1]]
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = (Vector(P[j]) for j in (i - 1, i, i + 1, i + 2))
+        for k in range(n):
+            t = k / n
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(Vector(pts[-1])); return out
+
+# A second-class bench in side section (d: out from its back's plane, z): one steel
+# sheet, from the rolled front lip over the dished seat, curving up into the reclined
+# back and rolled over at the top.
+BENCH_SECTION = [(SEAT_D + 0.02, SEAT_H - 0.07), (SEAT_D + 0.04, SEAT_H - 0.01), (SEAT_D - 0.04, SEAT_H + 0.005),
+                 (0.22, SEAT_H - 0.015), (0.12, SEAT_H + 0.0), (0.085, SEAT_H + 0.08), (0.07, SEAT_H + 0.25),
+                 (0.045, BACK_H - 0.08), (0.04, BACK_H), (0.07, BACK_H + 0.035)]
+
+def sheet_bench(y_back, facing, sx):
+    sec = catmull([Vector((0, d, z)) for d, z in BENCH_SECTION], 4)
+    bm = bmesh.new()
+    rows = []
+    for x in (X_IN, X_OUT):
+        rows.append([bm.verts.new((sx * x, y_back + facing * p.y, p.z)) for p in sec])
+    for i in range(len(sec) - 1):
+        f = bm.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
+        f.material_index = 1 if sec[i].z > SEAT_H + 0.1 else 0     # perforated back, plain seat
+        f.smooth = True
+    o = obj_from_bm(bm, 'bench', ['bench', 'perforated'])
+    so = o.modifiers.new('sheet', 'SOLIDIFY'); so.thickness = 0.012; so.offset = 0
+    return o
+
 def bench(y_back, facing, sx, kind):
     """One bench: seat and back, its back at y_back, the sitter facing +y or -y."""
     yc = y_back + facing * (0.04 + SEAT_D / 2)
+    # At the aisle end a bent rail: along the top of the back, over the corner and down
+    # to the seat's front edge, then to the floor (the bench's leg and the grab people use).
+    xa = sx * (X_IN - 0.02)
+    bent('bench_rail', [(sx * X_OUT, y_back + facing * 0.05, BACK_H + 0.05), (xa, y_back + facing * 0.05, BACK_H + 0.05),
+                        (xa, y_back + facing * 0.1, SEAT_H + 0.22), (xa, y_back + facing * (SEAT_D + 0.02), SEAT_H + 0.08),
+                        (xa, y_back + facing * (SEAT_D - 0.02), FLOOR)], 0.017, 0.12)
+    if kind != 'first':
+        sheet_bench(y_back, facing, sx)
+        box('pedestal', (sx * BX, yc, (FLOOR + SEAT_H - 0.03) / 2), (BW - 0.3, 0.05, SEAT_H - 0.03 - FLOOR), 'bench')
+        return
     mat_ = 'cushion' if kind == 'first' else 'bench'
     th = 0.09 if kind == 'first' else 0.03
     s = box('seat', (sx * BX, yc, SEAT_H - th / 2), (BW, SEAT_D, th), mat_)
-    bk = box('back', (sx * BX, y_back + facing * (0.03 + th / 2), (SEAT_H + BACK_H) / 2), (BW, th, BACK_H - SEAT_H), mat_)
+    bk = box('back', (sx * BX, y_back + facing * (0.03 + th / 2), (SEAT_H + BACK_H) / 2), (BW, th, BACK_H - SEAT_H), mat_ if kind == 'first' else 'perforated')
     if kind == 'first':
         for o in (s, bk):
             bv = o.modifiers.new('bevel', 'BEVEL'); bv.width = 0.025; bv.segments = 3
         box('seatpan', (sx * BX, yc, SEAT_H - th - 0.015), (BW, SEAT_D, 0.03), 'bench')
     box('pedestal', (sx * BX, yc, (FLOOR + SEAT_H - th) / 2), (BW - 0.3, 0.05, SEAT_H - th - FLOOR), 'bench')
-    # Steel frame: a rail along the top of the back.
-    tube('backrail', (sx * X_IN, y_back, BACK_H + 0.04), (sx * X_OUT, y_back, BACK_H + 0.04), 0.017)
 
 def partition(y, sx):
     """At a vestibule: a steel panel up to the bench back, bars above to rack height."""
     box('panel', (sx * BX, y, (FLOOR + BACK_H) / 2), (BW, 0.03, BACK_H - FLOOR), 'bench')
-    tube('post', (sx * X_IN, y, FLOOR), (sx * X_IN, y, FLOOR + 1.95), 0.02)
-    for k in range(7):
-        z = BACK_H + 0.08 + k * 0.125
-        tube('bar', (sx * X_IN, y, z), (sx * X_OUT, y, z), 0.012)
+    # Above the panel, a grid of vertical bars up to the rack; its frame is one bent
+    # tube, up the aisle post and over a rounded corner into the top rail.
+    top = FLOOR + 1.9
+    bent('partition_frame', [(sx * X_IN, y, FLOOR), (sx * X_IN, y, top), (sx * X_OUT, y, top)], 0.02, 0.15)
+    for z in (BACK_H + 0.04, (BACK_H + top) / 2):
+        tube('bar', (sx * X_IN, y, z), (sx * X_OUT, y, z), 0.013)
+    n = int((X_OUT - X_IN) / 0.1)
+    for k in range(1, n):
+        x = X_IN + k * (X_OUT - X_IN) / n
+        tube('bar', (sx * x, y, BACK_H + 0.04), (sx * x, y, top), 0.009, verts=6)
 
-KINDS = BAY_KINDS if 'BAY_KINDS' in globals() else ['second'] * len(BAYS)
-for (y0, y1), kind in zip(BAYS, KINDS):
-    first_bay, last_bay = y0 <= SALOON0 + 1e-6, y1 >= L / 2 - END_WALL - 1e-6
+# Compartments. Each door serves one, its kind read from the door's style (8 is the
+# luggage compartment). Where the bay
+# between two doors joins two different kinds, a divider closes it at mid-bay, in place
+# of the back-to-back benches' gap: a steel wall if either side is luggage, a grille
+# otherwise; two compartments of the same kind stay open.
+STYLE_KIND = {0: 'second', 5: 'second', 1: 'first', 4: 'first', 6: 'ladies-first', 2: 'disabled', 3: 'ladies', 7: 'senior', 8: 'luggage'}
+DOOR_KIND = [STYLE_KIND.get(st, 'second') for st in DOOR_STYLES]
+CUSHIONED = ('first', 'ladies-first')
+
+def seats(ya, yb, kind, sx, back_a=True, back_b=True):
+    """Fit out the stretch ya..yb on one side: benches facing each other across it, or,
+    for luggage, a steel side bench along the wall under steel sheet with teal trim."""
+    if kind == 'luggage':
+        x = sx * (IW - 0.2)
+        box('luggage_bench', (x, (ya + yb) / 2, SEAT_H - 0.02), (0.4, yb - ya - 0.2, 0.04), 'sheet')
+        for y in (ya + 0.2, yb - 0.2):
+            box('luggage_bench_leg', (x, y, (FLOOR + SEAT_H) / 2), (0.36, 0.04, SEAT_H - FLOOR - 0.04), 'sheet')
+        box('luggage_lining', (sx * (IW - 0.008), (ya + yb) / 2, (FLOOR + WIN_LO - 0.06) / 2), (0.012, yb - ya, WIN_LO - 0.06 - FLOOR), 'sheet')
+        box('teal_trim', (sx * (IW - 0.012), (ya + yb) / 2, WIN_LO - 0.06), (0.016, yb - ya, 0.04), 'teal')
+        box('teal_skirting', (sx * (IW - 0.014), (ya + yb) / 2, FLOOR + 0.05), (0.02, yb - ya, 0.1), 'teal')
+        return
+    seat = 'first' if kind in CUSHIONED else 'second'
+    if back_a: bench(ya, 1, sx, seat)
+    if back_b: bench(yb, -1, sx, seat)
+
+def divider(y, wall):
+    """Across the whole saloon at y: a steel wall, or a grille (a steel panel to bench-back
+    height, vertical bars above it up to the ceiling), its edges trimmed."""
+    if wall:
+        box('divider_wall', (0, y, (FLOOR + ceiling_z(0)) / 2), (2 * IW, 0.03, ceiling_z(0) - FLOOR), 'sheet')
+        for sx in (1, -1):
+            box('teal_trim', (sx * (IW - 0.03), y, (FLOOR + ceiling_z(IW)) / 2), (0.05, 0.05, ceiling_z(IW) - FLOOR), 'teal')
+        box('teal_trim', (0, y, FLOOR + 0.05), (2 * IW, 0.05, 0.1), 'teal')
+        return
+    box('divider_panel', (0, y, (FLOOR + BACK_H) / 2), (2 * IW, 0.03, BACK_H - FLOOR), 'bench')
+    for z in (BACK_H + 0.04, FLOOR + 1.6):
+        tube('divider_rail', (-IW, y, z), (IW, y, z), 0.014)
+    n = int(2 * IW / 0.1)
+    for k in range(1, n):
+        x = -IW + k * 2 * IW / n
+        tube('divider_bar', (x, y, BACK_H + 0.04), (x, y, ceiling_z(abs(x)) - 0.01), 0.009, verts=6)
+
+last = len(BAYS) - 1
+for i, (y0, y1) in enumerate(BAYS):
+    # The doors at either end of this bay (an end bay has only one).
+    kA = DOOR_KIND[i - 1] if i > 0 else DOOR_KIND[0]
+    kB = DOOR_KIND[i] if i < last else DOOR_KIND[-1]
+    if i == 0 or i == last:
+        for sx in (1, -1):
+            ya, yb = y0, y1
+            if kA != 'luggage': partition(y1 if i == 0 else y0, sx)
+            short = y1 - y0 <= 2.2   # a short end bay: one bench, its back to the end wall
+            seats(ya, yb, kA, sx, back_a=(i == 0 or not short), back_b=(i == last or not short))
+        continue
+    yc = (y0 + y1) / 2
     for sx in (1, -1):
-        if first_bay:          # end bay: one bench against the end wall
-            bench(y0, 1, sx, kind); partition(y1, sx); bench(y1, -1, sx, kind) if y1 - y0 > 2.2 else None
-            continue
-        if last_bay:
-            bench(y1, -1, sx, kind); partition(y0, sx); bench(y0, 1, sx, kind) if y1 - y0 > 2.2 else None
-            continue
-        partition(y0, sx); partition(y1, sx)
-        bench(y0, 1, sx, kind); bench(y1, -1, sx, kind)
-        yc = (y0 + y1) / 2     # a back-to-back pair in the middle of the bay
-        bench(yc, 1, sx, kind); bench(yc, -1, sx, kind)
-        tube('pole', (sx * X_IN, yc, FLOOR), (sx * X_IN, yc, FLOOR + 1.95), 0.02)
+        if kA != 'luggage': partition(y0, sx)
+        if kB != 'luggage': partition(y1, sx)
+        seats(y0, yc, kA, sx); seats(yc, y1, kB, sx)
+        if kA == kB and kA != 'luggage':
+            tube('pole', (sx * X_IN, yc, FLOOR), (sx * X_IN, yc, FLOOR + 1.95), 0.02)
+    if kA != kB:
+        divider(yc, 'luggage' in (kA, kB))
 
 # Overhead: grab rails over each edge of the aisle with ring handles, luggage racks.
 RAIL_Z = FLOOR + 2.02
@@ -178,8 +321,12 @@ for sx in (1, -1):
     for y0, y1 in BAYS:
         for k in range(4):
             tube('rack', (sx * (1.28 + k * 0.13), y0 + 0.1, FLOOR + 1.98 - k * 0.04), (sx * (1.28 + k * 0.13), y1 - 0.1, FLOOR + 1.98 - k * 0.04), 0.011)
-bpy.ops.mesh.primitive_torus_add(major_radius=0.06, minor_radius=0.009, major_segments=14, minor_segments=6, location=(0, 0, 0), rotation=(math.pi / 2, 0, 0))
+# Hand loops: stainless, a rounded triangle (wide at the grip), on a short stem.
+bpy.ops.mesh.primitive_torus_add(major_radius=0.065, minor_radius=0.01, major_segments=3, minor_segments=4, location=(0, 0, 0), rotation=(math.pi / 2, 0, 0))
 ring_src = bpy.context.active_object; ring_src.name = 'handle'; ring_src.data.materials.append(M['stainless'])
+ring_src.rotation_euler = (math.pi / 2, -math.pi / 2, 0)   # a corner up at the stem, the grip side down
+bv = ring_src.modifiers.new('round', 'SUBSURF'); bv.levels = 1
+bpy.context.view_layer.objects.active = ring_src; bpy.ops.object.modifier_apply(modifier='round')   # instances share the mesh, not modifiers
 strap_src = tube('handle_strap', (0, 0, 0), (0, 0, 0.12), 0.008)
 for sx in (1, -1):
     y = SALOON0 + 0.35
@@ -188,26 +335,71 @@ for sx in (1, -1):
         if first: ring_src.location = (sx * 0.42, y, RAIL_Z - 0.19); strap_src.location = (sx * 0.42, y, RAIL_Z - 0.13); first = False
         else:
             instance(ring_src, (sx * 0.42, y, RAIL_Z - 0.19)); instance(strap_src, (sx * 0.42, y, RAIL_Z - 0.13))
-        y += 0.24
+        y += 0.2
 
-# Caged fans along the ceiling's centre, tube lights along each side.
-bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6, radius=0.2, scale=(1, 1, 0.45))
-cage_src = bpy.context.active_object; cage_src.name = 'fan_cage'
-wf = cage_src.modifiers.new('wire', 'WIREFRAME'); wf.thickness = 0.006
-cage_src.data.materials.append(M['fan'])
+# Caged fans in a row over each side of the aisle, tilted toward it; tube lights
+# along the middle, over the grab rails.
+
+def fan_unit():
+    """A caged ceiling fan, black: a front grille of rings and spokes, a domed back cage,
+    three blades and the motor, on a short stalk. Built once, then instanced."""
+    parts = []
+    R = 0.21
+    for r in (0.07, 0.14, R):
+        bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=0.004, major_segments=16, minor_segments=3, location=(0, 0, -0.05))
+        parts.append(bpy.context.active_object)
+    for k in range(8):
+        a = k * math.pi / 4
+        parts.append(tube('spoke', (0, 0, -0.05), (R * math.cos(a), R * math.sin(a), -0.05), 0.003, 'fan_black', 4))
+        parts.append(tube('cage', (R * math.cos(a), R * math.sin(a), -0.05), (0.08 * math.cos(a), 0.08 * math.sin(a), 0.07), 0.003, 'fan_black', 4))
+    for k in range(3):
+        a = k * 2 * math.pi / 3
+        bl = box('blade', (0.08, 0, 0), (0.15, 0.07, 0.006), 'fan_black')   # built pointing +x from the hub
+        bl.rotation_euler = (math.radians(20), 0, a); parts.append(bl)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.07, depth=0.12, location=(0, 0, 0.1)); parts.append(bpy.context.active_object)
+    parts.append(tube('stalk', (0, 0, 0.16), (0, 0, 0.32), 0.02, 'fan_black', 8))
+    for o in parts:
+        o.data.materials.clear(); o.data.materials.append(M['fan_black'])
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts: o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join(); f = bpy.context.active_object; f.name = 'fan'
+    return f
+fan_src = fan_unit()
+FAN_X = 0.98
 fan_y = [(y0 + y1) / 2 + o for y0, y1 in BAYS for o in ((-0.95, 0.95) if y1 - y0 > 3 else (0,))]
+zc = ceiling_z(FAN_X) - 0.3
+fan_src.location = (FAN_X, fan_y[0], zc); fan_src.rotation_euler = (0, math.radians(25), 0)    # face tilted toward the aisle
 for i, y in enumerate(fan_y):
-    zc = ceiling_z(0) - 0.24
-    if i == 0: cage_src.location = (0, y, zc)
-    else: instance(cage_src, (0, y, zc), 'fan_cage')
-    box('fan_hub', (0, y, zc), (0.1, 0.1, 0.08), 'fan')
-    box('fan_mount', (0, y, (zc + ceiling_z(0)) / 2 + 0.03), (0.05, 0.05, 0.2), 'fan')
+    for sx in (1, -1):
+        if i == 0 and sx == 1: continue
+        f_ = instance(fan_src, (sx * FAN_X, y, zc), 'fan'); f_.rotation_euler = (0, math.radians(25 * sx), 0)
+
+# Next-station LED boards: a black box hung from the ceiling to one side of the aisle
+# at each vestibule (alternating sides), its red dot-matrix face toward each bay.
+for i, d in enumerate(DOORS):
+    xb = (1 if i % 2 == 0 else -1) * 0.78
+    zc = ceiling_z(abs(xb)) - 0.2
+    box('led_board', (xb, d, zc), (0.62, 0.12, 0.13), 'led_box')
+    for f_ in (1, -1):
+        box('led_face', (xb, d + f_ * 0.061, zc - 0.005), (0.54, 0.004, 0.06), 'led')
+    for dx in (-0.22, 0.22):
+        tube('led_hanger', (xb + dx, d, zc + 0.065), (xb + dx, d, ceiling_z(abs(xb + dx))), 0.008, 'stainless', 6)
+
+# In each doorway, the pole people hold to hang out of the door; and a rail across
+# the vestibule ceiling.
+for d in DOORS:
+    for sx in (1, -1):
+        tube('door_pole', (sx * (IW - 0.42), d, FLOOR), (sx * (IW - 0.42), d, ceiling_z(IW - 0.42)), 0.019)
+    tube('vestibule_rail', (-(IW - 0.42), d, RAIL_Z + 0.05), (IW - 0.42, d, RAIL_Z + 0.05), 0.016)
 for sx in (1, -1):
-    xl = 0.92
+    xl = 0.5
     for y0, y1 in BAYS:
-        box('tubelight', (sx * xl, (y0 + y1) / 2, ceiling_z(xl) - 0.04), (0.06, min(1.2, y1 - y0 - 0.4), 0.05), 'tube')
+        ln = min(1.25, y1 - y0 - 0.4)
+        box('tubelight_housing', (sx * xl, (y0 + y1) / 2, ceiling_z(xl) - 0.025), (0.14, ln + 0.08, 0.04), 'diffuser')
+        box('tubelight', (sx * xl, (y0 + y1) / 2, ceiling_z(xl) - 0.05), (0.05, ln, 0.025), 'tube')
 
 # Light the saloon for renders (not part of the model).
 for y in range(-8, 9, 4):
-    lt = bpy.data.lights.new('saloon', 'AREA'); lt.energy = 45; lt.size = 1.2; lt.color = (1, 0.97, 0.9)
+    lt = bpy.data.lights.new('saloon', 'AREA'); lt.energy = 28; lt.size = 1.2; lt.color = (1, 0.97, 0.9)
     lo = bpy.data.objects.new('saloon_light', lt); lo.location = (0, y, ceiling_z(0) - 0.05); scene.collection.objects.link(lo)

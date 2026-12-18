@@ -5,6 +5,8 @@
 #   close:<y>:<s>   a close-up of side s (r or l) at y, at window height
 #   front           three-quarter view of the -y end (a cab coach's cab), from low down
 #   bogie:<y>       low three-quarter view of the running gear at y (a bogie centre)
+#   in:<y>:<dir>    inside, standing at y in the aisle, looking along the coach (dir + or -)
+#                   or at the right-hand bench (dir r)
 #   cab             what the sim's cab view sees: through the cab coach's cab_camera
 # y runs from -L/2 to +L/2 (the motor coach's equipment room is at the -y end).
 import bpy, sys, math, os
@@ -21,7 +23,7 @@ def shoot(name, loc, target=None, rot=None, ortho=None, res=(1600, 600)):
     sc.render.resolution_x, sc.render.resolution_y = res
     cam.data.type = 'ORTHO' if ortho else 'PERSP'
     if ortho: cam.data.ortho_scale = ortho
-    else: cam.data.lens = 40
+    elif cam.data.lens != 16: cam.data.lens = 40
     cam.location = loc
     cam.rotation_euler = rot if rot else (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     sc.render.filepath = os.path.join(out, name + '.png')
@@ -40,6 +42,12 @@ for v in views:
     elif kind == 'bogie':
         y = float(p[0])
         shoot(f'bogie{y:+.1f}', (3.6, y - 3.4, 1.0), (0.9, y, 0.6), res=(1400, 800))
+    elif kind == 'in':
+        y, d = float(p[0]), p[1]
+        eye = (0.15, y, 1.05 + 1.6)
+        tgt = (1.6, y + 0.2, 1.6) if d == 'r' else (0.0, y + (8 if d == '+' else -8), 2.2)
+        cam.data.lens = 16
+        shoot(f'in{y:+.1f}{d}', eye, tgt, res=(1600, 900))
     elif kind == 'cab':
         sc.camera = bpy.data.objects['cab_camera']
         sc.render.resolution_x, sc.render.resolution_y = 1600, 900

@@ -248,7 +248,7 @@ bm.to_mesh(body.data); bm.free()
 def image(name):
     img = bpy.data.images.load(os.path.join(OUT, 'textures', name + '.png'))
     return img
-IMG = {n: image(n) for n in ('mask', 'detail', 'doors', 'areas', 'ads') + ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first', 'art-senior')}
+IMG = {n: image(n) for n in ('mask', 'detail', 'doors', 'areas', 'ads') + ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first', 'art-senior', 'art-luggage')}
 IMG['areas'].colorspace_settings.name = 'Non-Color'
 for n in ('doors', 'areas'): IMG[n].alpha_mode = 'NONE'
 IMG['mask'].colorspace_settings.name = 'Non-Color'
@@ -283,7 +283,7 @@ def livery_material(name, colours):
     m = bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree; N = nt.nodes; Lk = nt.links.new
     bsdf = N['Principled BSDF']; bsdf.inputs['Roughness'].default_value = 0.42
-    tex = {k: N.new('ShaderNodeTexImage') for k in ('mask', 'detail', 'areas') + ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first', 'art-senior')}
+    tex = {k: N.new('ShaderNodeTexImage') for k in ('mask', 'detail', 'areas') + ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first', 'art-senior', 'art-luggage')}
     for k, n in tex.items(): n.image = IMG[k]
     ao = N.new('ShaderNodeTexImage'); ao.image = ao_img
     sep = N.new('ShaderNodeSeparateColor'); Lk(tex['mask'].outputs['Color'], sep.inputs['Color'])
@@ -319,11 +319,11 @@ def livery_material(name, colours):
     # 5 second (violet shape). Plain second class has no panel colour at all.
     panels = [None, stripes('First class red', 'Stripe white', 0.12), rgb['Disabled yellow'].outputs[0],
               stripes('Ladies green', 'Stripe white', 0.12), stripes('First class red', 'Stripe white', 0.12),
-              rgb['Band'].outputs[0], stripes('Ladies blue', 'Stripe white', 0.12), rgb['Body'].outputs[0]]
-    STYLE_NAME = 'Door {} style: 0 2nd, 1 1st, 2 disabled, 3 ladies 2nd, 4 ladies 1st 24h, 5 2nd violet, 6 ladies 1st, 7 senior'
+              rgb['Band'].outputs[0], stripes('Ladies blue', 'Stripe white', 0.12), rgb['Body'].outputs[0], rgb['Body'].outputs[0]]
+    STYLE_NAME = 'Door {} style: 0 2nd, 1 1st, 2 disabled, 3 ladies 2nd, 4 ladies 1st 24h, 5 2nd violet, 6 ladies 1st, 7 senior, 8 luggage'
     dtex.interpolation = 'Closest'
     for k in range(len(DOORS)):
-        style = N.new('ShaderNodeValue'); style.name = f'Door {k + 1} style'; style.label = f'Door {k + 1} style (0-7)'
+        style = N.new('ShaderNodeValue'); style.name = f'Door {k + 1} style'; style.label = f'Door {k + 1} style (0-8)'
         style.outputs[0].default_value = DOOR_STYLES[k]
         is_id = math('LESS_THAN', math('ABSOLUTE', math('SUBTRACT', dsep.outputs['Green'], (k + 1) / 4)), 0.1)
         panel = panels[1]
@@ -336,12 +336,13 @@ def livery_material(name, colours):
         region = mix_f(math('MAXIMUM', upper, lower), dsep.outputs['Blue'], math('COMPARE', style.outputs[0], 5.0))
         region = math('MULTIPLY', region, math('GREATER_THAN', style.outputs[0], 0.5))
         region = math('MULTIPLY', region, math('SUBTRACT', 1.0, math('COMPARE', style.outputs[0], 7.0)))  # senior: plain panels
+        region = math('MULTIPLY', region, math('SUBTRACT', 1.0, math('COMPARE', style.outputs[0], 8.0)))  # luggage: plain panels
         c = mix(c, panel, math('MULTIPLY', region, is_id))
     c = mix(c, rgb['Light lettering'].outputs[0], sep.outputs['Green'])
     c = mix(c, rgb['Dark lettering'].outputs[0], sep.outputs['Blue'])
     # Each door's signs follow its style: the art of that style, in that door's area.
     asep = N.new('ShaderNodeSeparateColor'); Lk(tex['areas'].outputs['Color'], asep.inputs['Color'])
-    arts = ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first', 'art-senior')
+    arts = ('art-second', 'art-first', 'art-disabled', 'art-ladies-second', 'art-ladies-first24', 'art-second-violet', 'art-ladies-first', 'art-senior', 'art-luggage')
     tex['areas'].interpolation = 'Closest'
     for k in range(len(DOORS)):
         style = N[f'Door {k + 1} style'].outputs[0]
@@ -363,7 +364,7 @@ def livery_material(name, colours):
 
 NON_AC = {'Body': 'ece6d2', 'Band': '5d3b7a', 'Light lettering': 'f4f1ea', 'Dark lettering': '2a2730',
           'First class red': 'c9262e', 'Stripe white': 'f2efe8', 'Disabled yellow': 'e9ad2a', 'Ladies green': '1d4a3b', 'Ladies blue': '1f2f72'}
-# DOOR_STYLES and BAY_KINDS come from the coach type in layout.json.
+# DOOR_STYLES (and LUGGAGE) come from the coach type in layout.json.
 liv = livery_material('livery', NON_AC)
 
 # Ads: optional, so not painted into the livery. Each poster (textures/ads.json, drawn into

@@ -176,6 +176,7 @@ const ladiesBoard = (y, rows) => `<g transform="translate(${X(y)} ${Y(Lo.DOOR_TO
   ${rows.map(([big, small], i) => `<line x1="0" y1="${0.12 + i * 0.16}" x2="${LB_W}" y2="${0.12 + i * 0.16}" stroke="#333" stroke-width="0.004"/>
     <text x="${LB_W / 2}" y="${0.175 + i * 0.16}" font-size="${i === 2 ? 0.028 : 0.033}" text-anchor="middle" ${i === 2 ? font : deva} fill="#111">${big}</text>
     <text x="${LB_W / 2}" y="${0.23 + i * 0.16}" font-size="0.022" text-anchor="middle" ${i === 2 ? font : deva} font-weight="normal" fill="#222">${small}</text>`).join('')}</g>`
+const LUGGAGE_LINES = ['<tspan textLength="0.35" lengthAdjust="spacingAndGlyphs">सामानाचा डबा</tspan>', '<tspan textLength="0.35" lengthAdjust="spacingAndGlyphs">सामान का डिब्बा</tspan>', '<tspan textLength="0.35" lengthAdjust="spacingAndGlyphs">LUGGAGE COMPARTMENT</tspan>']
 const SECOND = ['द्वितीय श्रेणी', 'दूसरा दर्जा', 'SECOND CLASS'], FIRST = ['प्रथम श्रेणी', 'पहला दर्जा', 'FIRST CLASS']
 const signs = (d, n, lines) => [signLeft(d), signRight(d)].map((y) => mark(y, n) + classBoard(y, lines)).join('')
 // Ladies: plate and oval portrait on the left panel, plate and board on the right (from photos).
@@ -186,7 +187,8 @@ const LADIES = {
   first: [['प्रथम श्रेणी - फक्त स्त्रियांसाठी', 'सकाळी ५:३० ते रात्री ११ पर्यंत'], ['पहला दर्जा - केवल महिलाओं के लिए', 'सुबह ५:३० से रात्रि ११ तक'], ['FIRST CLASS FOR LADIES ONLY', '5:30 AM TO 11:00 PM']],
 }
 // Styles, in style-number order: 0 second, 1 first, 2 disabled, 3 ladies second (green),
-// 4 ladies first 24 h (red), 5 second violet, 6 ladies first (blue), 7 senior citizens.
+// 4 ladies first 24 h (red), 5 second violet, 6 ladies first (blue), 7 senior citizens,
+// 8 luggage compartment (plain panels; the board beside the door says so).
 const STYLES = {
   second: (d) => signs(d, 2, SECOND),
   first: (d) => signs(d, 1, FIRST),
@@ -196,6 +198,7 @@ const STYLES = {
   'second-violet': (d) => signs(d, 2, SECOND),
   'ladies-first': (d) => ladies(d, 1, LADIES.first),
   senior,
+  luggage: (d) => [signLeft(d), signRight(d)].map((y) => mark(y, 2) + classBoard(y, LUGGAGE_LINES)).join(''),
 }
 // Art common to every style: the flag by the middle door.
 const common = (S) => flag(S.m > 0 ? S.DOORS[Lo.DOORS.length - 2] + Lo.DOOR_W / 2 + PW + 0.1 : S.DOORS[Lo.DOORS.length - 2] - Lo.DOOR_W / 2 - PW - 0.3, 3.12)

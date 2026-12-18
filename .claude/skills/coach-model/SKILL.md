@@ -19,7 +19,7 @@ The coach is generated, never hand-edited: `pnpm bake:coach [A B C]` rebuilds ev
 
 ## Where things live
 
-- `layout.json`: the trailer's measurements at the top; `TYPES` overrides them per Coach type (B: doors, windows, equipment room, pantograph; C: its own length `L`, `CAB`, `NOSE`, and `SHIFT`, which moves the trailer's lettering with its doors; every type: `EXHAUST`, `NUMBER`, `DOOR_STYLES`, `BAY_KINDS`).
+- `layout.json`: the trailer's measurements at the top; `TYPES` overrides them per Coach type (B: doors, windows, equipment room, pantograph; C: its own length `L`, `CAB`, `NOSE`, and `SHIFT`, which moves the trailer's lettering with its doors; every type: `EXHAUST`, `NUMBER`, `DOOR_STYLES`, which also sets each door's compartment kind in `interior.py`, 8 being luggage).
 - `textures.mjs`: everything painted (livery, lettering, signs, dirt, door outlines, roof ribs and dark plate), as SVG in metres. The atlas is right side, left side, roof; `view(m)` lays a side out as seen from that side, mirroring positions but never lettering.
 - `coach.py`: body, cuts, doors, windows, underframe, UVs, the livery material. `interior.py`: the saloon. `roof.py`: every coach's roof fittings, plus `roof_z()` and `disc()`. `pantograph.py`: the motor coach only. `underframe.py`: solebars, equipment boxes, bogies, jumper cables, steps. `cab.py`: the cab coach's nose and front fittings (its own materials, coloured by face height, not the atlas).
 
