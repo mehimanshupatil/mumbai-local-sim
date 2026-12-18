@@ -56,6 +56,32 @@ let warnedCapacity = false
  * What a coach looks like lives in its model (`pnpm bake:coach`), how coaches
  * are instanced in coach-fleet.ts; this file is posing and the sim wiring.
  */
+/** Half the distance between a coach's bogie centres (an EMU's are ~14.6 m apart). */
+const BOGIE_HALF_M = 7.3
+const bogieA = { x: 0, z: 0 }
+const bogieB = { x: 0, z: 0 }
+
+/**
+ * Where a Line's rails are at a point along a Rake, the centreline moved out
+ * to the Track's lateral there; `lineId` null for a yard road, which is
+ * already offset.
+ */
+function railPoint(
+  layout: TrackLayout,
+  track: TrainTrack,
+  chainageM: number,
+  alongOffset: number,
+  lineId: number | null,
+  out: { x: number; z: number },
+) {
+  const pose = poseAt(track, chainageM, alongOffset)
+  const lateral = lineId === null ? 0 : trackLateralAtChainage(layout, lineId, chainageM + alongOffset / track.scale)
+  // Same normal convention as offsetPolyline: left of travel = (-dz, dx).
+  out.x = pose.x - Math.cos(pose.angleRad) * lateral
+  out.z = pose.z + Math.sin(pose.angleRad) * lateral
+  return out
+}
+
 export function Fleet({
   network,
   layout,
@@ -208,25 +234,22 @@ export function Fleet({
         // The nose is the Virar end going down, the Churchgate end coming up.
         const behindNoseM = dirSign === 1 ? lengthM - coach.originM : coach.originM
         const alongOffset = refOffset - dirSign * behindNoseM
-        const pose = poseAt(track, trackChainageM, alongOffset)
-        // Same normal convention as offsetPolyline: left of travel = (-dz, dx).
-        const nx = -Math.cos(pose.angleRad)
-        const nz = Math.sin(pose.angleRad)
-        // Each coach takes the lateral of the Track beneath *it*, not the one
-        // beneath the cab. A rake is ~270 m long and the Tracks shift sideways
-        // across a Section boundary, so a single lateral for the whole train
-        // leaves it cutting the corner of its own Track — and two trains
-        // passing there, each held rigidly off its own rails, can be drawn
-        // straight through one another.
-        const lateral = yardTrack
-          ? 0 // the road itself is already offset; see rake-geometry
-          : trackLateralAtChainage(layout, state.lineId, trackChainageM + alongOffset / track.scale)
-        const px = pose.x + nx * lateral
-        const pz = pose.z + nz * lateral
+        // A coach rides on two bogies, so it sits on its Track at both bogie
+        // centres and points along the line between them. Each takes the
+        // lateral of the Track beneath *it*: a rake is ~270 m long and the
+        // Tracks shift sideways across a Section boundary and fan out at a
+        // yard throat, so one lateral for the whole train (or one heading per
+        // coach taken from the centreline) leaves it cutting the corner of its
+        // own Track, a staircase of coaches each turned square to the Route.
+        const rear = railPoint(layout, track, trackChainageM, alongOffset - BOGIE_HALF_M, yardTrack ? null : state.lineId, bogieA)
+        const front = railPoint(layout, track, trackChainageM, alongOffset + BOGIE_HALF_M, yardTrack ? null : state.lineId, bogieB)
+        const px = (rear.x + front.x) / 2
+        const pz = (rear.z + front.z) / 2
         dummy.position.set(px, heightfield.railY(px, pz), pz)
         // A model's +Z (its cab end) faces Churchgate unless the coach is turned;
-        // at angleRad it would face up the chainage, toward Virar.
-        dummy.rotation.set(0, pose.angleRad + (coach.turned ? 0 : Math.PI), 0)
+        // facing up the chainage, toward Virar, is atan2 of rear-to-front.
+        const angle = Math.atan2(front.x - rear.x, front.z - rear.z)
+        dummy.rotation.set(0, angle + (coach.turned ? 0 : Math.PI), 0)
         dummy.updateMatrix()
         // The cab at the nose shows its headlights, the one at the tail its red lamps.
         const leads = !yardTrack && (i === 0 ? dirSign === -1 : i === coaches.length - 1 && dirSign === 1)

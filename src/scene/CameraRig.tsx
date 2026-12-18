@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { TrackLayout } from '../data/track-layout'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Matrix4, MOUSE, type PerspectiveCamera, TOUCH, Vector3 } from 'three'
 import type { Focus } from '../app-data'
 import type { NetworkData } from '../data/network-types'
@@ -22,9 +22,6 @@ import { poseAt, type TrainTrack } from './track-geometry'
 /** Chase-cam geometry: behind and above the rake, whole train in frame. */
 const CHASE_BACK_M = 380
 const CHASE_UP_M = 130
-/** Aerial view: high over the middle of the Rake, a little behind so "ahead" is up the screen. */
-const AERIAL_UP_M = 230
-const AERIAL_BACK_M = 140
 /** Orbit view: where it starts, off the Rake's left side and above. */
 const ORBIT_OUT_M = 90
 const ORBIT_UP_M = 40
@@ -38,6 +35,16 @@ const SIDE_EYE_M = 2.6
  */
 const WINDOW_EYE = { x: 1.05, y: 2.25, z: 0.55 }
 const WINDOW_LOOK = { x: 20, y: 2.0, z: 6 }
+/**
+ * Looking around: in the views that put the viewer somewhere (cab, windows,
+ * side, lineside) a drag turns the head from where the view looks, like
+ * grabbing the scene: drag right and the view turns left. As far as a head
+ * turns with the shoulders, and up and down short of the vertical.
+ */
+const LOOK_YAW_MAX = (150 * Math.PI) / 180
+const LOOK_PITCH_MAX = (70 * Math.PI) / 180
+const LOOK_VIEWS = new Set(['cab', 'window-left', 'window-right', 'side', 'lineside'])
+const UP = new Vector3(0, 1, 0)
 /** Inside a coach the walls are within a metre: the near plane comes in to suit. */
 const NEAR_INSIDE_M = 0.05
 /**
@@ -142,6 +149,8 @@ export function CameraRig({
   const orbiting = useRef('')
   /** MapControls' own buttons, put back when the orbit ends. */
   const savedControls = useRef<Pick<ControlsLike, 'mouseButtons' | 'touches' | 'zoomToCursor'> | null>(null)
+  /** The head turn a drag has added to the view, and the view it was added in. */
+  const look = useRef({ yaw: 0, pitch: 0, key: '' })
   /** Where the lineside camera is planted, and for which service. */
   const linesideAnchor = useRef({ trainId: '', chainageM: 0 })
   const lastFocusRef = useRef<Focus>(focus)
@@ -164,6 +173,48 @@ export function CameraRig({
     }
   }, [controls])
 
+  // Drag to look around, in the views the controls are not driving.
+  const gl = useThree((s) => s.gl)
+  const camForDrag = useThree((s) => s.camera)
+  const viewNow = focus.mode === 'follow' ? (focus.view ?? 'chase') : null
+  useEffect(() => {
+    if (!viewNow || !LOOK_VIEWS.has(viewNow)) return
+    const el = gl.domElement
+    let from: { x: number; y: number; id: number } | null = null
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return
+      from = { x: e.clientX, y: e.clientY, id: e.pointerId }
+      el.setPointerCapture(e.pointerId)
+    }
+    const move = (e: PointerEvent) => {
+      if (!from || e.pointerId !== from.id) return
+      // One pixel turns the view by one pixel's worth of the field of view, so the scene stays under the finger.
+      const perPx = (((camForDrag as PerspectiveCamera).fov ?? 60) * Math.PI) / 180 / el.clientHeight
+      const l = look.current
+      l.yaw = Math.max(-LOOK_YAW_MAX, Math.min(LOOK_YAW_MAX, l.yaw + (e.clientX - from.x) * perPx))
+      l.pitch = Math.max(-LOOK_PITCH_MAX, Math.min(LOOK_PITCH_MAX, l.pitch + (e.clientY - from.y) * perPx))
+      from.x = e.clientX
+      from.y = e.clientY
+    }
+    const up = (e: PointerEvent) => {
+      if (from?.id === e.pointerId) from = null
+    }
+    // A double-click looks where the view looks again.
+    const reset = () => Object.assign(look.current, { yaw: 0, pitch: 0 })
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+    el.addEventListener('dblclick', reset)
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      el.removeEventListener('dblclick', reset)
+    }
+  }, [gl, camForDrag, viewNow])
+
   // Only the followed service's timetable is simulated per frame.
   const followed = useMemo(
     () =>
@@ -185,6 +236,14 @@ export function CameraRig({
     baseLens.current ??= { near: cam.near, fov: cam.fov }
     followedRake.id = focus.mode === 'follow' ? focus.trainId : null
     const view = focus.mode === 'follow' ? (focus.view ?? 'chase') : null
+    // A new view, or a new train, starts looking where the view looks.
+    const lookKey = focus.mode === 'follow' ? `${focus.trainId}:${view}` : ''
+    if (look.current.key !== lookKey) Object.assign(look.current, { yaw: 0, pitch: 0, key: lookKey })
+    /** Turn the head by the drag, after the view has set where it looks. */
+    const turnHead = () => {
+      camera.rotateOnWorldAxis(UP, look.current.yaw)
+      camera.rotateX(-look.current.pitch)
+    }
     // Views from inside the train bring the near plane in; every other view puts it back.
     if (view !== 'cab' && view !== 'window-left' && view !== 'window-right')
       lens(cam, baseLens.current.near, baseLens.current.fov)
@@ -245,6 +304,7 @@ export function CameraRig({
           camera.lookAt(inCoach(lead, 0, 2.4, 60, lookTarget))
         }
         lens(cam, NEAR_INSIDE_M, followedRake.cabCamera ? followedRake.cabFovDeg : baseLens.current.fov)
+        turnHead()
         // Snapped, not damped: a cab camera that lags its own train reads as
         // the train sliding sideways out from under the viewer.
         ctl.target.copy(ahead.set(0, 0, -50).applyQuaternion(camera.quaternion).add(camera.position))
@@ -261,6 +321,7 @@ export function CameraRig({
         lens(cam, NEAR_INSIDE_M, baseLens.current.fov)
         ctl.target.copy(lookTarget)
         camera.lookAt(lookTarget)
+        turnHead()
         return
       }
 
@@ -270,17 +331,7 @@ export function CameraRig({
         inCoach(middle, 0, SIDE_EYE_M - 0.4, 0, lookTarget)
         ctl.target.copy(lookTarget)
         camera.lookAt(lookTarget)
-        return
-      }
-
-      if (view === 'aerial') {
-        inCoach(middle, 0, 0, 0, mid)
-        inCoach(middle, 0, 0, forwardZ(middle), ahead).sub(mid)
-        desired.copy(mid).addScaledVector(ahead, -AERIAL_BACK_M)
-        desired.y += AERIAL_UP_M
-        camera.position.lerp(desired, damp)
-        ctl.target.lerp(mid, damp)
-        camera.lookAt(ctl.target)
+        turnHead()
         return
       }
 
@@ -328,6 +379,7 @@ export function CameraRig({
         lookTarget.set(p.x, heightfield.railY(p.x, p.z) + 20, p.z)
         ctl.target.lerp(lookTarget, damp)
         camera.lookAt(ctl.target)
+        turnHead()
         return
       }
 

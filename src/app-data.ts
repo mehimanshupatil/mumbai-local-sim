@@ -56,18 +56,16 @@ export const faceTracks = faceTracksByStation(
 
 /**
  * How the camera rides a followed service. Chase keeps the whole rake in
- * frame from behind; aerial looks down on it from high above; orbit circles
- * it under the viewer's hand; side keeps pace alongside at coach height; the
+ * frame from behind; orbit circles it under the viewer's hand; side keeps pace alongside at coach height; the
  * windows look out from a seat on the left or right of the direction of
  * travel; cab is the driver's eye in the leading cab; lineside plants the
  * camera by the track ahead and lets the train come past it.
  */
-export type FollowView = 'chase' | 'aerial' | 'orbit' | 'side' | 'window-left' | 'window-right' | 'cab' | 'lineside'
+export type FollowView = 'chase' | 'orbit' | 'side' | 'window-left' | 'window-right' | 'cab' | 'lineside'
 
 /** The views in the order the menu shows them and the C key cycles them. */
 export const FOLLOW_VIEWS: { id: FollowView; label: string }[] = [
   { id: 'chase', label: 'Chase' },
-  { id: 'aerial', label: 'Aerial' },
   { id: 'orbit', label: 'Orbit' },
   { id: 'side', label: 'Side' },
   { id: 'window-left', label: 'Window L' },
