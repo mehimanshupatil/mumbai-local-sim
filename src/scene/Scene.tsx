@@ -199,6 +199,13 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
         minDistance={15}
         maxDistance={landingDistance * MAX_ZOOM_OUT}
         enableDamping
+        // Snappier than the defaults (0.05, 1, 1, 1): damping at 0.05 moves the
+        // camera 5% of the way each frame, so a rotate trails the fingers; and a
+        // trackpad pinch arrives as many small wheel events, each only a 1–2% zoom.
+        dampingFactor={0.15}
+        zoomSpeed={2.5}
+        rotateSpeed={1.6}
+        panSpeed={1.4}
         zoomToCursor
         screenSpacePanning={false}
       />
