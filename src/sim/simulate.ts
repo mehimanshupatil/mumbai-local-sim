@@ -10,7 +10,7 @@ import { haversineM } from '../data/geo'
 import type { NetworkData } from '../data/network-types'
 import type { SimTime } from './clock'
 import { easedLegProfile, legProfile, type LegProfile } from './kinematics'
-import type { Direction, ServiceDef, ServiceType, TrainState } from './types'
+import type { Direction, RakeLength, ServiceDef, ServiceType, TrainState } from './types'
 
 /**
  * EMU performance — one profile for all v1 service types. Calibrated against
@@ -69,6 +69,8 @@ interface TimetableStop {
 interface TrainIdentity {
   id: string
   serviceType: ServiceType
+  /** Coaches in the Rake (see src/sim/types.ts RakeLength). */
+  cars: RakeLength
   direction: Direction
   /** The Line this Service is booked on — see src/sim/types.ts LINE_*. */
   lineId: number
@@ -118,6 +120,7 @@ export function buildTimetable(network: NetworkData, def: ServiceDef): Timetable
   const identity: TrainIdentity = {
     id: def.id,
     serviceType: def.serviceType,
+    cars: def.cars ?? 12,
     direction: def.direction,
     lineId: def.lineId,
     homeYardId: nearestYardId(network, def.stopIds[def.stopIds.length - 1]),
@@ -142,7 +145,7 @@ export interface RealStop {
  */
 export function buildRealTimetable(
   network: NetworkData,
-  identity: Omit<TrainIdentity, 'homeYardId' | 'originYardId'>,
+  identity: Omit<TrainIdentity, 'homeYardId' | 'originYardId' | 'cars'> & { cars?: number | null },
   realStops: RealStop[],
   dwellS = DWELL_S,
 ): Timetable {
@@ -165,6 +168,8 @@ export function buildRealTimetable(
   })
   const def: TrainIdentity = {
     ...identity,
+    // The PTT books 12 or 15; a Service it is silent on runs 12.
+    cars: identity.cars === 15 ? 15 : 12,
     homeYardId: nearestYardId(network, realStops[realStops.length - 1].stationId),
     originYardId: nearestYardId(network, realStops[0].stationId),
   }
@@ -223,6 +228,7 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
   const base = {
     id: def.id,
     serviceType: def.serviceType,
+    cars: def.cars,
     direction: def.direction,
     lineId: def.lineId,
   }

@@ -30,6 +30,31 @@ import {
 
 /** Per-instance attribute: a coach's door styles, door 1 to 4 from its own south (cab) end. */
 export const DOOR_STYLES_ATTRIBUTE = 'aDoorStyles'
+/** Per instance: 1 on the cab coach leading its Rake, 0 on every other coach. */
+export const LEAD_ATTRIBUTE = 'aLead'
+
+/** Shared by every coach lamp: 0 by day, 1 by night. */
+export const LAMP_UNIFORMS = { uNight: { value: 0 } }
+
+/**
+ * A lamp lit by where its coach stands: the headlight lenses on the leading cab, the
+ * red tail lamps on the trailing one; dark glass and paint everywhere else.
+ */
+function lampMaterial(name: string, color: string, glow: string, litWhen: 'lead' | 'rear'): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color, emissive: glow, roughness: 0.2 })
+  m.name = name
+  m.customProgramCacheKey = () => `coach-lamp:${litWhen}`
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = LAMP_UNIFORMS.uNight
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float ${LEAD_ATTRIBUTE};\nvarying float vLit;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLit = ${litWhen === 'lead' ? LEAD_ATTRIBUTE : `1.0 - ${LEAD_ATTRIBUTE}`};`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLit;\nuniform float uNight;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vLit * (0.8 + uNight * 2.2);')
+  }
+  return m
+}
 
 /** Where things are in a coach type's atlas (textures.mjs writes it as livery.json). */
 export interface LiveryInfo {
@@ -295,6 +320,8 @@ export function simMaterials(t: CoachTextures, livery: Material): (m: Material) 
   const ads = new MeshStandardMaterial({ map: t.ads, alphaTest: 0.5, roughness: 0.6 })
   ads.name = 'ads'
   const inside = interiorMaterials(t.info)
+  inside.lens = lampMaterial('lens', '#f4f2ea', '#fff3c4', 'lead')
+  inside.tail_lamp = lampMaterial('tail_lamp', '#5a1014', '#ff2a1a', 'rear')
   const tamed = new Map<Material, Material>()
   return (m: Material) => {
     const out =

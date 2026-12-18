@@ -3,13 +3,14 @@
  * baked by `pnpm bake:coach` (scripts/coach/sim_export.py, then meshopt-compressed).
  * Blender is not on CI, so this pins what was baked rather than re-baking it.
  */
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Node, NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { getBounds } from '@gltf-transform/functions'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { describe, expect, it } from 'vitest'
+import { COACH_EXTENT, DOOR_HALVES } from './rake-coaches'
 
 await MeshoptDecoder.ready
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
@@ -73,5 +74,26 @@ describe.each(Object.keys(PARTS))('the sim coach %s', (type) => {
     const cab = getBounds(nodes.get('cab')!)
     expect(cab.max[2]).toBeGreaterThan(11)
     expect(nodes.has('cab_camera')).toBe(true)
+  })
+})
+
+describe('what the Rake builder assumes of the coaches', () => {
+  it('knows each model\'s length over its couplers (or its nose)', () => {
+    for (const [type, { minZ, maxZ }] of Object.entries(COACH_EXTENT)) {
+      const far = docs[type].getRoot().listNodes().find((n) => n.getName() === 'far')!
+      const { min, max } = getBounds(far)
+      expect(min[2], type).toBeCloseTo(minZ, 2)
+      expect(max[2], type).toBeCloseTo(maxZ, 2)
+    }
+  })
+
+  it('knows how many doorways each type has in each half', () => {
+    const layout = JSON.parse(readFileSync(join(process.cwd(), 'scripts', 'coach', 'layout.json'), 'utf8'))
+    for (const [type, [south, north]] of Object.entries(DOOR_HALVES)) {
+      const ys: number[] = layout.TYPES[type].DOORS ?? layout.DOORS
+      // Blender's -y is the model's +Z, its south end.
+      expect(ys.filter((y) => y < 0).length, type).toBe(south)
+      expect(ys.filter((y) => y >= 0).length, type).toBe(north)
+    }
   })
 })
