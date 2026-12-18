@@ -5,7 +5,7 @@
 # corrugated roof are in the roof texture. Run by coach.py (exec), so it shares
 # its names; also defines roof_z() and disc() for pantograph.py.
 
-M['exhaust'] = mat('exhaust', srgb('cdc5b6'), 0.55)
+M['exhaust'] = mat('exhaust', srgb('c8b89d'), 0.55)   # beige, as on 5173C
 M['sticker'] = mat('sticker', srgb('e8b31c'), 0.5)
 
 def roof_z(x):
@@ -40,6 +40,11 @@ def exhaust_box(yc, face):
     # Body: long and low, its ends sloping in; then the hipped lid with a lip and seams.
     hull('exhaust_box', [(0.9, 1.0, z0, yc), (0.85, 0.68, z1, yc)], 'exhaust')
     hull('exhaust_lid', [(0.87, 0.72, z1, yc), (0.87, 0.72, z1 + 0.015, yc), (0.55, 0.42, z1 + 0.07, yc)], 'exhaust')
+    # The lid steps up: a raised centre panel on the hipped lid, edged with rivets.
+    hull('exhaust_lid_top', [(0.56, 0.43, z1 + 0.068, yc), (0.5, 0.37, z1 + 0.1, yc)], 'exhaust')
+    for sx in (1, -1):
+        for k in range(9):
+            disc(0.008, 0.008, (sx * 0.82, yc - 0.64 + k * 0.16, z1 + 0.018), 'dark', verts=8)
     for dy in (-0.25, 0.25):
         box('exhaust_seam', (0, yc + dy, z1 + 0.045), (1.0, 0.025, 0.05), 'exhaust')
     # On the end it faces: a hatch with a pipe running down to the roof, and stickers.

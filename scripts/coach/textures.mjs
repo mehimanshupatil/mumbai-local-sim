@@ -268,6 +268,19 @@ const doors = svg(SIDES.map((S, k) => `${sideAt(k)}
     rect(y0, y0 + PANEL_W, Lo.BAND[0], Lo.BAND[1], `fill="rgb(128,${doorId(i)},0)"`)).join('')).join('')}
 </g>`).join(''), '#000', true)
 
+// A cab coach's destination displays: amber LED dots on black, 512 x 96. The default
+// service; the sim draws its own per service onto the same materials.
+const DW = 512, DH = 96
+const led = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${DW}" height="${DH}" viewBox="0 0 ${DW} ${DH}">
+<defs><pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="2.2" fill="#ffa21f"/></pattern></defs>
+<rect width="${DW}" height="${DH}" fill="#060504"/>${body}</svg>`
+const ledText = (x, str, size, anchor, family) =>
+  `<text x="${x}" y="${DH / 2}" dominant-baseline="central" text-anchor="${anchor}" font-size="${size}" ${family} fill="url(#dots)">${str}</text>`
+const displays = Lo.CAB ? [
+  ['display-left', led(ledText(DW / 2, 'CHURCHGATE', 66, 'middle', font))],
+  ['display-right', led(ledText(18, '12', 70, 'start', font) + ledText(150, 'S', 70, 'middle', font) + ledText(DW - 14, 'चर्चगेट', 64, 'end', deva))],
+] : []
+
 ;(async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 })
@@ -276,6 +289,12 @@ const doors = svg(SIDES.map((S, k) => `${sideAt(k)}
     await page.setContent(`<html><body style="margin:0;background:transparent">${s}</body></html>`)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: path.join(dir, `${name}.png`), omitBackground: transparent, clip: { x: 0, y: 0, width: W, height: H } })
+  }
+  for (const [name, s] of displays) {
+    fs.writeFileSync(path.join(dir, `${name}.svg`), s)
+    await page.setContent(`<html><body style="margin:0">${s}</body></html>`)
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: path.join(dir, `${name}.png`), clip: { x: 0, y: 0, width: DW, height: DH } })
   }
   await browser.close()
   console.log('textures', W, 'x', H)

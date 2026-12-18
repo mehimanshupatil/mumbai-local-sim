@@ -1,6 +1,7 @@
 # The cab coach's driving end, after the photos of 5173C, 5117C, 6034C and 5528C:
 # the body section carried on NOSE metres past the body's end and rounded off at
-# the corners and roof edge, as a 4 cm shell around the cab; the front painted
+# the corners and roof edge, as a 4 cm shell around the cab, leaning back above the
+# black band; the front painted
 # yellow (wrapping round the corners and over the roof edge), a black band
 # panel carrying the lower headlights, cream below with a thin violet line
 # running round the nose; two see-through windscreens in grey gaskets, two
@@ -8,8 +9,11 @@
 # boards, wipers, horns on the roof corners; buffers, coupler and the silver
 # cowcatcher below. Inside, the driver's desk and seat; the cab door's leaf
 # hangs open. Paint is weathered: streaks, dust low down, uneven finish.
+# The driver's eye is the camera `cab_camera`, for the sim's cab view.
 # Run by coach.py (exec). The weathering is procedural, so it shows in Blender
 # renders but not in coach.glb.
+
+CAB_START = set(bpy.data.objects)     # everything made below belongs to the cab
 
 def weather(m, amount, scale=6.0):
     """Multiply a material's colour by fine grime streaks (noise stretched downward), broad
@@ -49,7 +53,7 @@ def weather(m, amount, scale=6.0):
     Lk(rough.outputs['Result'], b.inputs['Roughness'])
     return m
 
-M['cab_yellow'] = weather(mat('cab_yellow', srgb('dea224'), 0.42), 0.55)
+M['cab_yellow'] = weather(mat('cab_yellow', srgb('dea224'), 0.3), 0.55)   # a slight gloss
 M['cab_cream'] = weather(mat('cab_cream', srgb('e6e0cc'), 0.45), 0.6)
 M['cab_black'] = weather(mat('cab_black', srgb('1d1d1e'), 0.55), 0.3)
 M['cab_line'] = mat('cab_line', srgb('5d3b7a'), 0.45)
@@ -64,10 +68,18 @@ M['seat'] = mat('seat', srgb('2a3a52'), 0.8)
 glass = mat('cab_glass', srgb('1c2326'), 0.03)
 glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 0.22
 M['cab_glass'] = glass
-led = mat('led', srgb('ff9a2a'), 0.5)
-led.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (1.0, 0.35, 0.05, 1)
-led.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 3.0
-M['led'] = led
+# Destination displays: amber LEDs showing the train's length (12/15), slow or fast (S/F)
+# and its end station. Each screen is its own material with its own image (textures/
+# display-left.png, display-right.png, drawn by textures.mjs with a default service), so
+# the sim can swap the image per service by material name.
+for side in ('left', 'right'):
+    dm = mat(f'display_{side}', srgb('050505'), 0.3)
+    nt = dm.node_tree; b = nt.nodes['Principled BSDF']
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = bpy.data.images.load(os.path.join(OUT, 'textures', f'display-{side}.png'))
+    nt.links.new(tex.outputs['Color'], b.inputs['Emission Color'])
+    b.inputs['Emission Strength'].default_value = 4.0
+    M[f'display_{side}'] = dm
 
 Y0 = -L / 2                  # where the body ends and the nose begins
 R = 0.28                     # corner radius of the nose, in plan and at the roof edge
@@ -98,7 +110,7 @@ bm.faces.new(loops[-1])
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 # Cut the faces at the colour boundaries so each band is its own faces.
-for zc in (1.13, 1.19, 1.31):
+for zc in (1.13, 1.19, 1.31, RAKE[0]):   # the last is where the front starts leaning back
     geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
     bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, zc), plane_no=(0, 0, 1))
 NOSE_MATS = ['cab_cream', 'cab_yellow', 'cab_black', 'cab_line', 'roof']
@@ -106,8 +118,10 @@ nose = obj_from_bm(bm, 'cab_nose', NOSE_MATS + ['interior'] * len(NOSE_MATS))
 for p in nose.data.polygons:
     c = p.center
     front = c.y < STRAIGHT - 0.005
+    # The yellow face: the flat front and its rounded top edge; the side corners stay cream (5173C).
+    face = (c.y < YF + 0.02 or (front and c.z > CANT - 0.3)) and abs(c.x) < HW - R + 0.02
     if 1.13 < c.z < 1.19: p.material_index = 3                       # violet line all round
-    elif front and c.z > 1.31: p.material_index = 1                   # yellow front
+    elif face and c.z > 1.31: p.material_index = 1                    # yellow face
     elif not front and c.z > CANT + 0.01: p.material_index = 4        # roof
     else: p.material_index = 0
 # Give it a skin: thickened inward, the inner faces in the cab's lining colour.
@@ -154,13 +168,13 @@ def cut_y(target, x, z, w, h, r, y0, y1, material):
 
 for sx in (1, -1):
     # Windscreens: an opening through the nose, a grey rubber gasket round it, clear glass in it.
-    cut_y(nose, sx * 0.74, 2.38, 0.84, 0.68, 0.11, YF - 0.1, YF + SHELL + 0.1, 'surround')
-    gasket = prism_y('windscreen_gasket', sx * 0.74, 2.38, 0.98, 0.82, 0.16, YF + 0.01, YF - 0.025, 'surround')
-    cut_y(gasket, sx * 0.74, 2.38, 0.84, 0.68, 0.11, YF - 0.1, YF + 0.1, 'surround')
-    bevel(gasket, 0.008)
-    prism_y('windscreen', sx * 0.74, 2.38, 0.86, 0.7, 0.12, YF + 0.012, YF + 0.02, 'cab_glass')
-    # A wiper: arm from its pivot below the glass, rubber blade along the arm's end.
-    piv = Vector((sx * 0.55, YF - 0.03, 2.0)); tip = Vector((sx * 0.86, YF - 0.03, 2.66))
+    cut_y(nose, sx * 0.74, 2.37, 0.94, 0.78, 0.07, YF - 0.1, YF + SHELL + 0.1, 'surround')
+    gasket = prism_y('windscreen_gasket', sx * 0.74, 2.37, 1.12, 0.96, 0.13, YF + 0.01, YF - 0.03, 'surround')
+    cut_y(gasket, sx * 0.74, 2.37, 0.94, 0.78, 0.07, YF - 0.1, YF + 0.1, 'surround')
+    bevel(gasket, 0.01)
+    prism_y('windscreen', sx * 0.74, 2.37, 0.96, 0.8, 0.08, YF + 0.012, YF + 0.02, 'cab_glass')
+    # A wiper, parked: hanging from its pivot at the top of the glass, angled outward.
+    piv = Vector((sx * 0.7, YF - 0.035, 2.73)); tip = Vector((sx * 0.93, YF - 0.035, 2.2))
     tube('wiper_arm', piv, tip, 0.009, 'dark')
     box_ = box('wiper_blade', (0, 0, 0), (0.012, 0.014, 0.52), 'dark')
     box_.location = piv.lerp(tip, 0.62) + Vector((0, -0.012, 0))
@@ -169,7 +183,13 @@ for sx in (1, -1):
     # Destination displays, amber LEDs on black, in gaskets.
     plate('display_surround', sx * 0.74, 3.07, 0.9, 0.26, 0.1, 0.02, 'surround')
     plate('display', sx * 0.74, 3.07, 0.8, 0.17, 0.07, 0.02, 'cab_black', 0.008)
-    plate('display_led', sx * 0.74, 3.07, 0.56, 0.05, 0.02, 0.004, 'led', 0.026)
+    # The LED screen: one quad mapped 0..1, showing its own image (see DISPLAYS below).
+    side = 'left' if sx < 0 else 'right'     # as seen from in front: -x is on the viewer's left
+    q = bmesh.new(); uvl = q.loops.layers.uv.new('UVMap')
+    vs = [q.verts.new((sx * 0.74 + dx * 0.36, YF - 0.02, 3.07 + dz * 0.065)) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    f = q.faces.new(vs)
+    for l, uv in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))): l[uvl].uv = uv   # from in front, -x is the viewer's left
+    obj_from_bm(q, f'display_{side}', [f'display_{side}'])
 # The black band: a panel of its own, rounded at the ends, wrapping toward the corners.
 plate('black_band', 0, 1.6, 3.0, 0.42, 0.19, 0.012, 'cab_black')
 for sx in (1, -1):
@@ -218,19 +238,19 @@ for sx in (1, -1):
 for sx in (1, -1):
     tube('cab_handle', (sx * (HW + 0.05), Y0 - 0.1, FLOOR + 0.3), (sx * (HW + 0.05), Y0 - 0.1, FLOOR + 1.5), 0.015, 'steel')
 
-# --- The cab door's leaf: hinged at its front edge, swung open into the cab.
-# Rotate it about its hinge (Z) back to 0 to close it.
+# --- The cab door's leaf: hinged at its back edge (toward the saloon), swung open into
+# the cab. Rotate it about its hinge (Z) back to 0 to close it.
 ey, ew = SINGLE_DOOR
 zc = (FLOOR - 0.04 + DOOR_TOP - 0.02) / 2; eh = DOOR_TOP - 0.02 - (FLOOR - 0.04)
 for sx in (1, -1):
-    leaf = bevel(box('cab_door_leaf', (0, ew / 2, 0), (0.04, ew - 0.01, eh - 0.01), 'cab_cream'), 0.008)
+    leaf = bevel(box('cab_door_leaf', (0, -ew / 2, 0), (0.04, ew - 0.01, eh - 0.01), 'cab_cream'), 0.008)
     parts = [leaf,
-             box('cab_door_band', (sx * 0.021, ew / 2, (BAND[0] + BAND[1]) / 2 - zc), (0.003, ew - 0.01, BAND[1] - BAND[0]), 'cab_line'),
-             box('cab_door_window', (0, ew / 2, 2.45 - zc), (0.05, ew - 0.2, 0.55), 'cab_glass'),
-             box('cab_door_handle', (sx * 0.035, ew - 0.1, 2.0 - zc), (0.02, 0.03, 0.25), 'steel')]
+             box('cab_door_band', (sx * 0.021, -ew / 2, (BAND[0] + BAND[1]) / 2 - zc), (0.003, ew - 0.01, BAND[1] - BAND[0]), 'cab_line'),
+             box('cab_door_window', (0, -ew / 2, 2.45 - zc), (0.05, ew - 0.2, 0.55), 'cab_glass'),
+             box('cab_door_handle', (sx * 0.035, -ew + 0.1, 2.0 - zc), (0.02, 0.03, 0.25), 'steel')]
     for o in parts:
-        o.location = (sx * (HW - T_WALL / 2), ey - ew / 2, zc)
-        o.rotation_euler = (0, 0, sx * math.radians(78))
+        o.location = (sx * (HW - T_WALL / 2), ey + ew / 2, zc)
+        o.rotation_euler = (0, 0, -sx * math.radians(78))
 
 # --- Inside the cab: the driver's desk under the windscreens, the seat on the left
 # (looking ahead), the floor.
@@ -239,23 +259,60 @@ box('cab_floor', (0, (YF + CAB[1]) / 2, FLOOR + 0.005), (2 * IW, CAB[1] - YF - 0
 bevel(box('cab_desk', (0, DESK_Y, FLOOR + 0.45), (2.7, 0.56, 0.9), 'cab_desk'), 0.02)
 console = bevel(box('cab_console', (0, 0, 0), (2.6, 0.42, 0.05), 'cab_desk'), 0.01)
 console.location = (0, DESK_Y + 0.1, FLOOR + 0.98); console.rotation_euler = (math.radians(-22), 0, 0)
-for x, z, s in ((0.55, 1.02, 0.06), (0.8, 1.02, 0.05), (1.0, 1.0, 0.04)):   # controllers
+for x, z, s in ((1.15, 1.02, 0.06), (1.32, 1.02, 0.05), (0.2, 1.0, 0.04)):   # controllers, by the driver's left hand
     tube('cab_lever', (x, DESK_Y + 0.15, FLOOR + z), (x, DESK_Y + 0.2, FLOOR + z + 0.16), 0.012, 'dark')
     disc(s / 2, 0.03, (x, DESK_Y + 0.2, FLOOR + z + 0.17), 'dark')
-for x in (0.35, 0.7, 1.0):                                                   # gauges
+for x in (0.5, 0.75, 1.0):                                                   # gauges, ahead of the driver
     disc(0.05, 0.01, (x, DESK_Y + 0.06, FLOOR + 1.0), 'white', (math.radians(68), 0, 0), 16)
 bevel(box('cab_seat', (0.75, DESK_Y + 0.75, FLOOR + 0.5), (0.48, 0.45, 0.1), 'seat'), 0.02)
 bevel(box('cab_seat_back', (0.75, DESK_Y + 0.97, FLOOR + 0.82), (0.48, 0.08, 0.55), 'seat'), 0.02)
 tube('cab_seat_post', (0.75, DESK_Y + 0.75, FLOOR), (0.75, DESK_Y + 0.75, FLOOR + 0.45), 0.03, 'steel')
 
-# --- Below the front: buffer beam, buffers, coupler, cowcatcher.
+# --- Below the front: buffer beam; buffers on cast brackets; the coupler in a dark recess
+# with its hoses; a heavy cowcatcher.
 bevel(box('buffer_beam', (0, YF + 0.15, 0.86), (2.7, 0.3, 0.28), 'cab_cream'), 0.015)
 for sx in (1, -1):
-    tube('buffer_stem', (sx * 0.95, YF + 0.05, 0.86), (sx * 0.95, YF - 0.32, 0.86), 0.06, 'steel', 12)
-    disc(0.21, 0.04, (sx * 0.95, YF - 0.34, 0.86), 'steel', (math.pi / 2, 0, 0), 24)
-bevel(box('coupler', (0, YF - 0.25, 0.84), (0.25, 0.55, 0.2), 'dark'), 0.015)
-box('cowcatcher_frame', (0, YF - 0.12, 0.7), (2.6, 0.08, 0.05), 'steel')
-box('cowcatcher_frame', (0, YF - 0.2, 0.22), (2.4, 0.08, 0.05), 'steel')
-for k in range(15):
-    x = -1.2 + k * 2.4 / 14
-    tube('cowcatcher_bar', (x, YF - 0.12, 0.7), (x, YF - 0.2, 0.22), 0.02, 'steel')
+    bevel(box('buffer_bracket', (sx * 0.95, YF - 0.1, 0.86), (0.38, 0.2, 0.36), 'surround'), 0.03)
+    tube('buffer_stem', (sx * 0.95, YF - 0.2, 0.86), (sx * 0.95, YF - 0.36, 0.86), 0.085, 'steel', 16)
+    bevel(disc(0.21, 0.05, (sx * 0.95, YF - 0.385, 0.86), 'steel', (math.pi / 2, 0, 0), 32), 0.012)
+box('coupler_recess', (0, YF - 0.002, 0.88), (0.62, 0.01, 0.26), 'dark')
+tube('coupler_shank', (0, YF + 0.05, 0.84), (0, YF - 0.42, 0.84), 0.07, 'dark', 12)
+bevel(box('coupler_head', (0, YF - 0.48, 0.84), (0.28, 0.14, 0.24), 'dark'), 0.02)
+for sx in (1, -1):                       # brake and air hoses, hanging in a loop
+    pts = [(sx * 0.2, YF - 0.05, 0.8), (sx * 0.26, YF - 0.18, 0.58), (sx * 0.22, YF - 0.3, 0.52), (sx * 0.12, YF - 0.38, 0.66)]
+    for a_, b_ in zip(pts, pts[1:]):
+        tube('hose', a_, b_, 0.025, 'dark', 10)
+for z, d in ((0.7, 0.1), (0.46, 0.16), (0.22, 0.22)):      # cowcatcher rails, raking forward
+    bevel(box('cowcatcher_rail', (0, YF - d, z), (2.6 - (0.7 - z) * 0.4, 0.07, 0.07), 'steel'), 0.01)
+for k in range(13):
+    x = -1.15 + k * 2.3 / 12
+    tube('cowcatcher_bar', (x, YF - 0.1, 0.72), (x, YF - 0.22, 0.2), 0.022, 'steel', 8)
+for sx in (1, -1):
+    bevel(box('cowcatcher_side', (sx * 1.3, YF - 0.12, 0.46), (0.06, 0.22, 0.55), 'steel'), 0.01)
+# The moulded crease across the face below the windscreens.
+plate('crease', 0, 1.93, 2.9, 0.025, 0.012, 0.006, 'cab_yellow')
+
+# --- Lean the front back: everything made above, ahead of the body's end, is pulled back
+# toward it in proportion to height above RAKE[0], like a lattice. Parts are built upright
+# against a flat front first, so they follow the slope exactly.
+Z_RAKE, K_RAKE = RAKE
+def lean(y, z):
+    t = min(1.0, max(0.0, (z - Z_RAKE) / (ROOF - Z_RAKE)))
+    return Y0 + (y - Y0) * (1 - K_RAKE * t) if y < Y0 else y
+for o in [o for o in bpy.data.objects if o not in CAB_START]:
+    if o.type == 'FONT':
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
+        bpy.ops.object.convert(target='MESH')
+    if o.type != 'MESH' or o.name.startswith('cab_door'): continue
+    if o.data.users > 1: o.data = o.data.copy()
+    o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
+    for v in o.data.vertices:
+        v.co.y = lean(v.co.y, v.co.z)
+    o.data.update()
+
+# --- The driver's eye: seated, on the left looking ahead, eyes level with the windscreens.
+cam_data = bpy.data.cameras.new('cab_camera'); cam_data.lens = 18; cam_data.clip_start = 0.05
+cab_cam = bpy.data.objects.new('cab_camera', cam_data); scene.collection.objects.link(cab_cam)
+cab_cam.location = (0.75, DESK_Y + 0.66, FLOOR + 1.3)
+cab_cam.rotation_euler = (math.radians(88), 0, math.pi)       # looking ahead (-y), a touch down

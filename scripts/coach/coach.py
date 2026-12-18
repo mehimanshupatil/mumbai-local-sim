@@ -1,7 +1,7 @@
 """Our own Mumbai EMU coach, built from measurements and reference clips.
 Blender frame: X across, Y along the coach, Z up, rail top at z 0."""
 import bpy, bmesh, math, sys, os
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 # Usage: blender -b --factory-startup -P coach.py -- <assets/coach/TYPE> <TYPE: A trailer | B motor | C cab>
 # Reads textures/ there, writes ao.png, coach.glb, coach.blend and preview.png there.
@@ -408,7 +408,7 @@ for i, m in enumerate(list(mats)):
 # --- Export and render -------------------------------------------------------
 tris = sum(len(o.data.loop_triangles) for o in scene.objects if o.type == 'MESH' and (o.data.calc_loop_triangles() or True))
 print('TRIS', tris)
-bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format='GLB', export_apply=True)
+bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format='GLB', export_apply=True, export_cameras=True)   # a cab coach's cab_camera
 
 scene.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE'
 scene.render.resolution_x, scene.render.resolution_y = 1600, 900

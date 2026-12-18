@@ -4,6 +4,7 @@
 #   at:<y>          a three-quarter view from above, aimed at y metres along the coach
 #   close:<y>:<s>   a close-up of side s (r or l) at y, at window height
 #   front           three-quarter view of the -y end (a cab coach's cab), from low down
+#   cab             what the sim's cab view sees: through the cab coach's cab_camera
 # y runs from -L/2 to +L/2 (the motor coach's equipment room is at the -y end).
 import bpy, sys, math, os
 from mathutils import Vector
@@ -35,6 +36,11 @@ for v in views:
         shoot(f'at{y:+.1f}', (3.2, y + 4.6, 6.4), (0, y - 0.6, 4.0), res=(1200, 700))
     elif kind == 'front':
         shoot('front', (3.4, Y_MIN - 6.0, 2.5), (0, Y_MIN + 0.3, 2.0), res=(1200, 900))
+    elif kind == 'cab':
+        sc.camera = bpy.data.objects['cab_camera']
+        sc.render.resolution_x, sc.render.resolution_y = 1600, 900
+        sc.render.filepath = os.path.join(out, 'cab.png'); bpy.ops.render.render(write_still=True)
+        sc.camera = cam
     elif kind == 'close':
         y, sx = float(p[0]), (1 if p[1] == 'r' else -1)
         shoot(f'close{y:+.1f}{p[1]}', (sx * 4.5, y - 2.3, 2.4), (sx * 1.8, y, 2.1), res=(1000, 800))
