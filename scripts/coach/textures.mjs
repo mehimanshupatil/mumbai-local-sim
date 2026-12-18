@@ -235,6 +235,9 @@ const detail = svg(`<defs>
     <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.5 0.3"/></filter>
   <linearGradient id="low" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2e261c" stop-opacity="0.3"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
   <linearGradient id="streak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2f22" stop-opacity="0.18"/><stop offset="1" stop-color="#3a2f22" stop-opacity="0"/></linearGradient>
+  <!-- The corrugated roof: fine ribs along the coach, 0.1 m apart, lit on one flank. -->
+  <linearGradient id="ribshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.5"/><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.45"/></linearGradient>
+  <pattern id="rib" width="1" height="0.1" patternUnits="userSpaceOnUse"><rect width="1" height="0.1" fill="url(#ribshade)"/></pattern>
   <pattern id="mesh" width="0.045" height="0.03" patternUnits="userSpaceOnUse">
     <rect width="0.045" height="0.03" fill="#2a2a2a"/><path d="M0 0.015 L0.0225 0 L0.045 0.015 L0.0225 0.03 Z" fill="none" stroke="#8a8a85" stroke-width="0.006"/></pattern>
 </defs>
@@ -243,6 +246,7 @@ ${SIDES.map((S, k) => `${sideAt(k)}${detailSide(S)}</g>`).join('')}
 ${roofOpen}
   <rect x="0" y="0" width="${Lo.L}" height="${2 * Lo.HW}" fill="#b5b0a6"/>
   <rect x="0" y="0" width="${Lo.L}" height="${2 * Lo.HW}" filter="url(#dirt)"/>
+  <rect x="0" y="0" width="${Lo.L}" height="${2 * Lo.HW}" fill="url(#rib)" opacity="0.55"/>
   ${Array.from({ length: 30 }, (_, i) => `<rect x="${i * 0.8}" y="0" width="0.008" height="${2 * Lo.HW}" fill="#000" opacity="0.25"/>`).join('')}
   ${Lo.EQUIP ? `<rect x="${X(Lo.EQUIP[0] + 0.3)}" y="0.55" width="${Lo.EQUIP[1] - Lo.EQUIP[0] - 0.3}" height="${2 * Lo.HW - 1.1}" fill="#3e3d3b"/>` : ''}
 </g>`, '#ebebeb')

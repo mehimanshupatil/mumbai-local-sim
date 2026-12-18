@@ -61,6 +61,10 @@
     "second",
     "first",
     "first"
+   ],
+   "EXHAUST": [
+    8.3,
+    1
    ]
   },
   "B": {
@@ -103,8 +107,12 @@
     "second",
     "second",
     "second"
+   ],
+   "EXHAUST": [
+    -4.1,
+    -1
    ]
   }
  },
- "TYPES_NOTE": "Each coach type overrides the trailer (A) above. B, motor coach: the trailer with its first door and the two windows beside it replaced by the equipment room (EQUIP, y from-to), a single closed door (centre, width) and a slanted violet panel (left edge, top-right, bottom-right), pantograph centred at PANTOGRAPH. Measured on a square-on frame against the 1.4 m doorway."
+ "TYPES_NOTE": "Each coach type overrides the trailer (A) above. B, motor coach: the trailer with its first door and the two windows beside it replaced by the equipment room (EQUIP, y from-to), a single closed door (centre, width) and a slanted violet panel (left edge, top-right, bottom-right), pantograph centred at PANTOGRAPH. Measured on a square-on frame against the 1.4 m doorway. EXHAUST: the roof exhaust box's centre (y) and which way its hatch faces (+1/-1); every coach has one near an end (photos of 5527A, 5528C, 5173: the trailer's sits ~2 m from its outer end)."
 }

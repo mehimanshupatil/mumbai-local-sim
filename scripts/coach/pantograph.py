@@ -1,26 +1,14 @@
 # The motor coach's roof, after the square-on reference frames: a single-arm
 # pantograph on dark shedded insulators above the equipment room, raised to the
 # contact wire; beside it, toward the coach end, the circuit breaker (a black
-# barrel on insulators) and a lightning arrester; toward the middle, a long
-# louvred roof equipment box with handrails. The roof under it all is a dark
-# plate (painted in the roof texture). Run by coach.py (exec), so it shares its
-# names; uses tube() from interior.py and box() from coach.py.
+# barrel on insulators) and a lightning arrester; toward the middle, the roof
+# exhaust box (roof.py). The roof under it all is a dark plate (painted in the
+# roof texture). Run by coach.py (exec), so it shares its
+# names; uses tube() from interior.py, box() from coach.py, roof_z() and disc() from roof.py.
 
 M['insulator'] = mat('insulator', srgb('3a3b3d'), 0.55)
 M['carbon'] = mat('carbon', srgb('1b1b1b'), 0.6)
 M['panto'] = mat('panto', srgb('8d9196'), 0.35, 0.6)
-
-def roof_z(x):
-    """Outer roof height at a distance x from the centreline."""
-    pts = [p for p in prof if p[1] > CANT - 0.01]
-    for (x1, z1), (x2, z2) in zip(pts, pts[1:]):
-        if min(x1, x2) <= abs(x) <= max(x1, x2) and x1 != x2:
-            return z1 + (z2 - z1) * (abs(x) - x1) / (x2 - x1)
-    return ROOF
-
-def disc(r, depth, loc, material, rot=(0, 0, 0), verts=16):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=depth, location=loc, rotation=rot)
-    o = bpy.context.active_object; o.data.materials.append(M[material]); return o
 
 def insulator(x, y, z0, z1, sheds=7):
     """A post insulator: a core with alternating large and small sheds, metal caps at both ends."""
@@ -90,16 +78,3 @@ insulator(0.45, cb_y + 0.1, roof_z(0.45) - 0.02, ROOF + 0.58, 9)       # lightni
 tube('busbar', (-0.25, PY - 0.7, BASE_Z + 0.04), (-0.25, cb_y + 0.55, ROOF + 0.5), 0.016, 'panto')
 tube('busbar', (-0.25, cb_y - 0.55, ROOF + 0.44), (-0.25, cb_y - 0.8, roof_z(0.25)), 0.016, 'panto')
 tube('busbar', (0.45, cb_y + 0.1, ROOF + 0.58), (-0.25, cb_y + 0.3, ROOF + 0.5), 0.01, 'panto')
-
-# Toward the middle: the long louvred roof equipment box, with handrails.
-eq_y0, eq_y1 = EQUIP[1] - 0.35, EQUIP[1] + 2.6
-eq_c, eq_l, eq_h = (eq_y0 + eq_y1) / 2, eq_y1 - eq_y0, 0.32
-box('roof_equipment', (0, eq_c, ROOF + eq_h / 2 - 0.02), (1.3, eq_l, eq_h), 'roof')
-box('roof_equipment_lid', (0, eq_c, ROOF + eq_h - 0.01), (1.36, eq_l + 0.06, 0.03), 'roof')
-for sx in (1, -1):
-    n = int(eq_l / 0.09)
-    for k in range(n):        # louvres along both sides
-        box('roof_louvre', (sx * 0.655, eq_y0 + 0.12 + k * (eq_l - 0.24) / (n - 1), ROOF + 0.15), (0.012, 0.035, 0.18), 'dark')
-    for y in (eq_y0 + 0.2, eq_y1 - 0.2):
-        tube('roof_handrail', (sx * 0.72, y, ROOF + 0.02), (sx * 0.72, y, ROOF + eq_h + 0.06), 0.012, 'steel')
-    tube('roof_handrail', (sx * 0.72, eq_y0 + 0.2, ROOF + eq_h + 0.06), (sx * 0.72, eq_y1 - 0.2, ROOF + eq_h + 0.06), 0.012, 'steel')

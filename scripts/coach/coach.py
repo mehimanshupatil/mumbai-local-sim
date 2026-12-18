@@ -194,14 +194,9 @@ if EQUIP:
             f.material_index = 0
     bm.to_mesh(body.data); bm.free()
 
-# Roof: gutters along each side, and a row of round ventilators.
+# Roof: gutters along each side (the exhaust box, handles and the rest are in roof.py).
 for sx in (1, -1):
     box('gutter', (sx * (HW - 0.02), 0, CANT + 0.08), (0.06, L - 0.3, 0.05), 'roof')
-for i in range(6):
-    y = -8.75 + i * 3.5
-    if EQUIP and EQUIP[0] - 0.5 < y < EQUIP[1] + 1.0: continue   # the pantograph's end
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=6, radius=0.24, location=(0, y, ROOF - 0.12), scale=(1, 1, 0.55))
-    v = bpy.context.active_object; v.name = 'vent'; v.data.materials.append(M['roof'])
 
 # Underframe: solebar, equipment boxes, bogies, wheels.
 for sx in (1, -1):
@@ -230,6 +225,7 @@ for sy in (1, -1):
     box('gangway', (0, sy * (L / 2 + 0.06), (FLOOR + DOOR_TOP) / 2 + 0.1), (1.3, 0.14, DOOR_TOP - FLOOR + 0.2), 'dark')
 
 exec(open(os.path.join(os.path.dirname(__file__), 'interior.py')).read())
+exec(open(os.path.join(os.path.dirname(__file__), 'roof.py')).read())
 if PANTOGRAPH is not None:
     exec(open(os.path.join(os.path.dirname(__file__), 'pantograph.py')).read())
 
