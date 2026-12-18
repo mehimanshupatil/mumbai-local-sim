@@ -13,6 +13,8 @@
  * 24 h, 5 second (violet panel), 6 ladies first, 7 senior citizens, 8 luggage.
  */
 import {
+  DoubleSide,
+  type Side,
   Color,
   type BufferGeometry,
   InstancedBufferAttribute,
@@ -254,8 +256,12 @@ export function addDoorStylesAttribute(geometry: BufferGeometry, capacity: numbe
  * (interior.py): `p` is the point in Blender's frame (x across, y along, z up), so the
  * formulas read as they do there. Needs geometry in coach coordinates (coach-model.ts).
  */
-function procedural(name: string, params: { color: string; roughness: number; metalness: number }, body: string): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ color: params.color, roughness: params.roughness, metalness: params.metalness })
+function procedural(
+  name: string,
+  params: { color: string; roughness: number; metalness: number; side?: Side },
+  body: string,
+): MeshStandardMaterial {
+  const m = new MeshStandardMaterial(params)
   m.name = name
   // three caches programs by onBeforeCompile's source, the same function for every one of these.
   m.customProgramCacheKey = () => `coach-procedural:${name}`
@@ -281,7 +287,8 @@ function interiorMaterials(info: LiveryInfo): Record<string, MeshStandardMateria
     interior: procedural('interior', { color: '#ffffff', roughness: 0.6, metalness: 0 },
       `diffuseColor.rgb = p.z > ${glsl(info.CANT - 0.15)} ? ${rgb('#dcd6c6')} : p.z > ${glsl(info.WIN_LO - 0.05)} ? ${rgb('#d3cbb6')} : ${rgb('#a8a291')};`),
     // Welded mesh of rounded diamond cells on two offset lattices; see-through between.
-    window_mesh: procedural('window_mesh', { color: '#3b3632', roughness: 0.55, metalness: 0.6 },
+    // Seen from the platform and from the seat beside it: the right side's copy faces out.
+    window_mesh: procedural('window_mesh', { color: '#3b3632', roughness: 0.55, metalness: 0.6, side: DoubleSide },
       `vec2 q = vec2(p.y / 0.115, p.z / 0.09);
       vec2 a = abs(fract(q) - 0.5), b = abs(fract(q + 0.5) - 0.5);
       float d = min(pow(pow(a.x, 1.35) + pow(a.y, 1.35), 1.0 / 1.35), pow(pow(b.x, 1.35) + pow(b.y, 1.35), 1.0 / 1.35));

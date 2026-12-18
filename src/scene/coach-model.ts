@@ -12,6 +12,7 @@ import {
   type Matrix4,
   type Mesh,
   type Object3D,
+  type PerspectiveCamera,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -44,6 +45,8 @@ export interface CoachModel {
   parts: Map<CoachPartName, CoachPiece[]>
   /** The driver's eye in an end cab coach, in the coach's frame. */
   cabCamera: Matrix4 | null
+  /** The cab camera's vertical field of view, degrees. */
+  cabFovDeg: number | null
   textures: CoachTextures
   livery: Material
 }
@@ -73,10 +76,14 @@ export async function loadCoachModel(type: CoachModelType, colours: LiveryColour
   root.updateMatrixWorld(true)
   const parts = new Map<CoachPartName, CoachPiece[]>()
   let cabCamera: Matrix4 | null = null
+  let cabFovDeg: number | null = null
   // A part is a node directly under the scene; the loader splits it into a mesh per material.
   for (const node of root.children) {
     if (node.name === 'cab_camera') {
       cabCamera = node.matrixWorld.clone()
+      node.traverse((o) => {
+        if ((o as PerspectiveCamera).isPerspectiveCamera) cabFovDeg = (o as PerspectiveCamera).fov
+      })
       continue
     }
     const pieces: CoachPiece[] = []
@@ -89,5 +96,5 @@ export async function loadCoachModel(type: CoachModelType, colours: LiveryColour
     })
     if (pieces.length) parts.set(node.name as CoachPartName, pieces)
   }
-  return { type, parts, cabCamera, textures, livery }
+  return { type, parts, cabCamera, cabFovDeg, textures, livery }
 }

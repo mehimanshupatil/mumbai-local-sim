@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { network, timetables, type FollowView } from './app-data'
+import { FOLLOW_VIEWS, network, timetables, type FollowView } from './app-data'
 import { SERVICE_TYPE_LABEL } from './service-labels'
 import { etaMinutes } from './sim/clock'
 import type { ServiceType } from './sim/types'
@@ -15,11 +15,6 @@ interface FollowInfo {
   etaMin: number | null
 }
 
-const VIEWS: { id: FollowView; label: string }[] = [
-  { id: 'chase', label: 'Chase' },
-  { id: 'cab', label: 'Cab' },
-  { id: 'lineside', label: 'Lineside' },
-]
 
 /** Follow-cam hint: service type, destination, and next-stop ETA for the
  * train the camera is locked onto — same data shape as the arrivals board —
@@ -58,7 +53,7 @@ export function FollowHint({
   return (
     <div className="follow-hint">
       <span className="follow-views">
-        {VIEWS.map((v) => (
+        {FOLLOW_VIEWS.map((v) => (
           <button
             key={v.id}
             className={`follow-view${v.id === view ? ' follow-view-on' : ''}`}

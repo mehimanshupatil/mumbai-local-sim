@@ -43,9 +43,10 @@ close by.
 are no longer drawn by the sim. They stay until the maintainer decides to
 remove them.
 
-What the old Rake had and ours does not yet: lit saloons after dark, riders
-in the doorways, per-Service destination displays (the cab's displays show
-one baked image), AC liveries, and ads that change from Rake to Rake (every
-coach of a type carries the same posters; a switch hides them all).
+What the old Rake had and ours does not yet: lit saloons after dark and
+riders in the doorways. Not there yet either: AC liveries, and ads that
+change from Rake to Rake (every coach of a type carries the same posters; a
+switch hides them all). The cab's destination displays are set per Service
+(`coach-displays.ts`).
 
 Supersedes ADR 0004.

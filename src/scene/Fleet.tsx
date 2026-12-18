@@ -6,9 +6,11 @@ import type { NetworkData } from '../data/network-types'
 import type { ServiceType } from '../sim/types'
 import { trainStates, type Timetable } from '../sim/simulate'
 import { CoachFleet } from './coach-fleet'
+import { DisplayAtlas, type DisplayService } from './coach-displays'
 import { LAMP_UNIFORMS } from './coach-livery'
 import { type CoachModelType, loadCoachModel } from './coach-model'
 import { coachSettings } from './coach-settings'
+import { followedRake, publishFollowed } from './followed-rake'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { MOST_PER_RAKE, rakeCoaches, rakeLengthM } from './rake-coaches'
@@ -73,6 +75,17 @@ export function Fleet({
   onSelectTrain: (trainId: string) => void
 }) {
   const [fleet, setFleet] = useState<CoachFleet | null>(null)
+  /** What each Service's destination displays read: its end station, length and type. */
+  const displayOf = useMemo(() => {
+    const byId = new Map(network.stations.map((s) => [s.id, s]))
+    return new Map<string, DisplayService>(
+      timetables.map((tt) => {
+        const end = byId.get(tt.stops[tt.stops.length - 1].id)
+        return [tt.def.id, { name: end?.name ?? '', nameMr: end?.nameMr ?? '', cars: tt.def.cars, serviceType: tt.def.serviceType }]
+      }),
+    )
+  }, [network, timetables])
+  const displayCell = useRef(new Map<string, number>())
   useEffect(() => {
     let cancelled = false
     let made: CoachFleet | null = null
@@ -80,7 +93,14 @@ export function Fleet({
       .then((models) => {
         if (cancelled) return
         const capacity = Object.fromEntries(COACH_TYPES.map((t) => [t, MAX_RAKES * MOST_PER_RAKE[t]]))
-        made = new CoachFleet(models, capacity as Record<CoachModelType, number>)
+        const displays = new DisplayAtlas([...displayOf.values()])
+        displayCell.current = new Map([...displayOf].map(([id, d]) => [id, displays.cellOf(d)]))
+        made = new CoachFleet(models, capacity as Record<CoachModelType, number>, displays)
+        const cab = models.find((m) => m.cabCamera)
+        followedRake.cabCamera = cab?.cabCamera ?? null
+        followedRake.cabFovDeg = cab?.cabFovDeg ?? followedRake.cabFovDeg
+        // Dev affordance, like window.simClock: the instanced coaches, to inspect from the console.
+        if (import.meta.env.DEV) (window as unknown as { coachFleet?: CoachFleet }).coachFleet = made
         setFleet(made)
       })
       .catch((err) => console.error('coach models failed to load, trains show as markers only:', err))
@@ -88,7 +108,7 @@ export function Fleet({
       cancelled = true
       made?.dispose()
     }
-  }, [])
+  }, [displayOf])
   const markers = useMemo(() => new RakeMarkers(MAX_RAKES), [])
   const markerIds = useRef<string[]>([])
   const dummy = useMemo(() => new Object3D(), [])
@@ -111,6 +131,7 @@ export function Fleet({
       fleet.showAds = coachSettings.showAds
       fleet.begin(camera)
     }
+    followedRake.coaches.length = 0 // refilled below if the followed Rake is drawn
     const states = trainStates(timetables, simClock.t)
     if (states.length > MAX_RAKES && !warnedCapacity) {
       warnedCapacity = true
@@ -175,6 +196,13 @@ export function Fleet({
       const trackChainageM = yardTrack ? parkedNoseM(yardTrack, lengthM) : state.chainageM
       const refOffset = yardTrack ? 0 : baseRefOffset
       const coaches = rakeCoaches(state.cars)
+      const display = displayCell.current.get(state.id) ?? 0
+      const followed = state.id === followedRake.id
+      if (followed) {
+        followedRake.coaches.length = fleet ? coaches.length : 0
+        followedRake.dirSign = dirSign
+        followedRake.parked = !!yardTrack
+      }
       for (let i = 0; fleet && i < coaches.length; i++) {
         const coach = coaches[i]
         // The nose is the Virar end going down, the Churchgate end coming up.
@@ -207,8 +235,10 @@ export function Fleet({
           matrix: dummy.matrix,
           doorStyles: coach.doorStyles,
           lead: leads ? 1 : 0,
+          display,
           rakeId: state.id,
         })
+        if (followed) publishFollowed(i, coach.type, coach.turned, dummy.matrix)
       }
       // The far view: a dot at the middle of the rake.
       const mid = poseAt(track, trackChainageM, refOffset - (dirSign * lengthM) / 2)

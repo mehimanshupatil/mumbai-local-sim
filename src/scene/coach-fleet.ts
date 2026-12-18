@@ -18,6 +18,7 @@ import {
   type Material,
   Vector3,
 } from 'three'
+import { DISPLAY_ATTRIBUTE, type DisplayAtlas } from './coach-displays'
 import { DOOR_STYLES_ATTRIBUTE, LEAD_ATTRIBUTE } from './coach-livery'
 import type { CoachModel, CoachModelType, CoachPartName } from './coach-model'
 import { COACH_EXTENT } from './rake-coaches'
@@ -48,19 +49,25 @@ class TierDraw {
   readonly rakeIds: string[] = []
   private readonly styles: InstancedBufferAttribute
   private readonly lead: InstancedBufferAttribute
+  private readonly display: InstancedBufferAttribute
   count = 0
 
   constructor(
     model: CoachModel,
     parts: CoachPartName[],
     readonly capacity: number,
+    displays: DisplayAtlas | null,
   ) {
     this.styles = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
     this.lead = new InstancedBufferAttribute(new Float32Array(capacity), 1)
+    this.display = new InstancedBufferAttribute(new Float32Array(capacity), 1)
     for (const part of parts) {
-      for (const { geometry, material } of model.parts.get(part) ?? []) {
+      for (const { geometry, material: baked } of model.parts.get(part) ?? []) {
         geometry.setAttribute(DOOR_STYLES_ATTRIBUTE, this.styles)
         geometry.setAttribute(LEAD_ATTRIBUTE, this.lead)
+        geometry.setAttribute(DISPLAY_ATTRIBUTE, this.display)
+        const material =
+          part === 'display_left' ? (displays?.left ?? baked) : part === 'display_right' ? (displays?.right ?? baked) : baked
         const mesh = new InstancedMesh(geometry, material, capacity)
         mesh.count = 0
         mesh.frustumCulled = false // every instance moves every frame; culled per coach below
@@ -71,13 +78,15 @@ class TierDraw {
     }
   }
 
-  add(matrix: Matrix4, styles: readonly number[], lead: number, rakeId: string): boolean {
+  add(c: PlacedCoach): boolean {
     if (this.count >= this.capacity) return false
     const i = this.count++
-    for (const mesh of this.meshes) mesh.setMatrixAt(i, matrix)
-    this.styles.setXYZW(i, styles[0], styles[1], styles[2], styles[3])
-    this.lead.setX(i, lead)
-    this.rakeIds[i] = rakeId
+    for (const mesh of this.meshes) mesh.setMatrixAt(i, c.matrix)
+    const s = c.doorStyles
+    this.styles.setXYZW(i, s[0], s[1], s[2], s[3])
+    this.lead.setX(i, c.lead)
+    this.display.setX(i, c.display)
+    this.rakeIds[i] = c.rakeId
     return true
   }
 
@@ -90,6 +99,7 @@ class TierDraw {
     }
     this.styles.needsUpdate = true
     this.lead.needsUpdate = true
+    this.display.needsUpdate = true
     this.rakeIds.length = this.count
   }
 }
@@ -101,6 +111,8 @@ export interface PlacedCoach {
   doorStyles: readonly number[]
   /** 1 on the cab coach leading its Rake. */
   lead: number
+  /** The destination displays' cell in the DisplayAtlas. */
+  display: number
   rakeId: string
 }
 
@@ -116,12 +128,17 @@ export class CoachFleet {
   private readonly shadowLocal = new Map<CoachModelType, Matrix4>()
   private shadows = 0
 
-  constructor(models: CoachModel[], capacityPerType: Record<CoachModelType, number>) {
+  constructor(
+    models: CoachModel[],
+    capacityPerType: Record<CoachModelType, number>,
+    private readonly displays: DisplayAtlas | null = null,
+  ) {
     for (const model of models) {
+      const cap = capacityPerType[model.type]
       const tiers = {
-        near: new TierDraw(model, TIER_PARTS.near, Math.min(CAPACITY.near, capacityPerType[model.type])),
-        interior: new TierDraw(model, TIER_PARTS.interior, Math.min(CAPACITY.interior, capacityPerType[model.type])),
-        far: new TierDraw(model, TIER_PARTS.far, capacityPerType[model.type]),
+        near: new TierDraw(model, TIER_PARTS.near, Math.min(CAPACITY.near, cap), displays),
+        interior: new TierDraw(model, TIER_PARTS.interior, Math.min(CAPACITY.interior, cap), displays),
+        far: new TierDraw(model, TIER_PARTS.far, cap, displays),
       }
       this.tiers.set(model.type, tiers)
       for (const tier of Object.values(tiers)) this.group.add(...tier.meshes)
@@ -166,9 +183,9 @@ export class CoachFleet {
     this.sphere.radius = COACH_RADIUS_M
     if (!this.frustum.intersectsSphere(this.sphere)) return
     const d = this.sphere.center.distanceTo(this.cameraAt)
-    const near = d < NEAR_M && tiers.near.add(c.matrix, c.doorStyles, c.lead, c.rakeId)
-    if (!near) tiers.far.add(c.matrix, c.doorStyles, c.lead, c.rakeId)
-    if (near && d < INTERIOR_M) tiers.interior.add(c.matrix, c.doorStyles, c.lead, c.rakeId)
+    const near = d < NEAR_M && tiers.near.add(c)
+    if (!near) tiers.far.add(c)
+    if (near && d < INTERIOR_M) tiers.interior.add(c)
     if (this.shadows < this.shadowCapacity) {
       this.shadow.setMatrixAt(this.shadows++, this.shadowMatrix.multiplyMatrices(c.matrix, this.shadowLocal.get(c.type)!))
     }
@@ -186,6 +203,7 @@ export class CoachFleet {
   }
 
   dispose(): void {
+    this.displays?.dispose()
     this.group.traverse((o) => {
       const mesh = o as InstancedMesh
       if (!mesh.isInstancedMesh) return
