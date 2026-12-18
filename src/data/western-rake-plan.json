@@ -1,0 +1,269 @@
+{
+  "about": "Which Coach stands where in a Western Rake, and the Compartments each holds. Coaches run from the Churchgate (south) end; each Coach is split into its south and north halves. Observed on WR rakes by the maintainer, December 2026. The order of two Compartments sharing one half is as noted, not yet checked.",
+  "kinds": {
+    "general": "second class",
+    "first": "first class",
+    "ladies-second": "ladies, second class",
+    "ladies-first": "ladies, first class",
+    "senior": "seven seats for senior citizens",
+    "divyangjan": "divyangjan and cancer patients",
+    "luggage": "luggage compartment"
+  },
+  "plans": {
+    "12": [
+      {
+        "type": "C",
+        "south": [
+          "ladies-second"
+        ],
+        "north": [
+          "luggage"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "first"
+        ]
+      },
+      {
+        "type": "C",
+        "south": [
+          "divyangjan",
+          "luggage"
+        ],
+        "north": [
+          "ladies-second"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "first"
+        ]
+      },
+      {
+        "type": "C",
+        "south": [
+          "divyangjan"
+        ],
+        "north": [
+          "senior",
+          "general"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "first"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "ladies-first"
+        ],
+        "north": [
+          "ladies-second"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "ladies-second"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "C",
+        "south": [
+          "luggage"
+        ],
+        "north": [
+          "general",
+          "senior"
+        ]
+      }
+    ],
+    "15": [
+      {
+        "type": "C",
+        "south": [
+          "ladies-second"
+        ],
+        "north": [
+          "ladies-second"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "first"
+        ],
+        "north": [
+          "general",
+          "senior"
+        ]
+      },
+      {
+        "type": "C",
+        "south": [
+          "ladies-second"
+        ],
+        "north": [
+          "luggage",
+          "divyangjan"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "first"
+        ]
+      },
+      {
+        "type": "C",
+        "south": [
+          "divyangjan",
+          "luggage"
+        ],
+        "north": [
+          "ladies-second"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "first"
+        ]
+      },
+      {
+        "type": "C",
+        "south": [
+          "divyangjan"
+        ],
+        "north": [
+          "senior",
+          "general"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "general"
+        ],
+        "north": [
+          "first"
+        ]
+      },
+      {
+        "type": "A",
+        "south": [
+          "ladies-first"
+        ],
+        "north": [
+          "ladies-second"
+        ]
+      },
+      {
+        "type": "B",
+        "south": [
+          "ladies-second"
+        ],
+        "north": [
+          "general"
+        ]
+      },
+      {
+        "type": "C",
+        "south": [
+          "luggage"
+        ],
+        "north": [
+          "general",
+          "senior"
+        ]
+      }
+    ]
+  }
+}

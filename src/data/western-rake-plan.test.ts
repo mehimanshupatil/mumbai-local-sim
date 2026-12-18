@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import plan from './western-rake-plan.json'
+
+type CoachType = 'A' | 'B' | 'C'
+interface Coach {
+  type: CoachType
+  south: string[]
+  north: string[]
+}
+const plans = plan.plans as Record<string, Coach[]>
+const holds = (c: Coach, kind: string) => [...c.south, ...c.north].includes(kind)
+
+describe.each(Object.entries(plans))('the %s-coach Western Rake', (length, coaches) => {
+  it('is whole three-Coach Units, with a cab Coach at each end', () => {
+    expect(coaches).toHaveLength(Number(length))
+    expect(coaches.length % 3).toBe(0)
+    expect(coaches[0].type).toBe('C')
+    expect(coaches.at(-1)?.type).toBe('C')
+  })
+
+  it('runs C B A from Churchgate in every Unit but the Virar-end one, which is turned round', () => {
+    const units = Array.from({ length: coaches.length / 3 }, (_, u) => coaches.slice(3 * u, 3 * u + 3).map((c) => c.type).join(''))
+    expect(units.slice(0, -1).every((u) => u === 'CBA')).toBe(true)
+    expect(units.at(-1)).toBe('ABC')
+  })
+
+  it('keeps luggage and divyangjan in cab Coaches, and first class in trailers', () => {
+    for (const c of coaches) {
+      if (holds(c, 'luggage') || holds(c, 'divyangjan')) expect(c.type).toBe('C')
+      if (holds(c, 'first') || holds(c, 'ladies-first')) expect(c.type).toBe('A')
+    }
+  })
+
+  it('names only known Compartment kinds', () => {
+    for (const c of coaches) for (const k of [...c.south, ...c.north]) expect(Object.keys(plan.kinds)).toContain(k)
+  })
+})
+
+describe('the 15-coach Western Rake', () => {
+  const coaches = plans['15']
+  it('gives ladies the Churchgate-end cab Coach whole', () => {
+    expect([...coaches[0].south, ...coaches[0].north].every((k) => k === 'ladies-second')).toBe(true)
+  })
+  it('has luggage in three Coaches and divyangjan in three', () => {
+    expect(coaches.filter((c) => holds(c, 'luggage'))).toHaveLength(3)
+    expect(coaches.filter((c) => holds(c, 'divyangjan'))).toHaveLength(3)
+  })
+})
+
+describe('the 12-coach Western Rake', () => {
+  const coaches = plans['12']
+  it('has a luggage compartment behind both end cabs', () => {
+    expect(holds(coaches[0], 'luggage')).toBe(true)
+    expect(holds(coaches[11], 'luggage')).toBe(true)
+  })
+  it('seats senior citizens and divyangjan in two cab Coaches each', () => {
+    expect(coaches.filter((c) => holds(c, 'senior'))).toHaveLength(2)
+    expect(coaches.filter((c) => holds(c, 'divyangjan'))).toHaveLength(2)
+  })
+})
