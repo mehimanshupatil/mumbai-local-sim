@@ -16,3 +16,4 @@ data/rake-source
 # Reference photos of the real trains (for modelling). Never committed: they
 # are the maintainer's own, and only the models made from them ship.
 data/photo-reference
+*.blend1

@@ -102,6 +102,31 @@ two Slow Services are the same Service Type and may still be worked by
 different Stock, and it shows.
 _Avoid_: rolling stock (right in prose, too broad here), class, model, unit
 
+**Unit**:
+Three Coaches that always run together and share one number: an A (trailer), a
+B (motor Coach, with the pantograph and an equipment room behind one closed
+door) and a C (cab Coach, with a driving cab at one end). A 12-coach Rake is
+four Units, a 15-coach Rake five.
+_Avoid_: set, block
+
+**Coach**:
+One vehicle of a Rake, numbered by its Unit and its letter (5183B). Its type is
+the letter: A, B or C.
+_Avoid_: car (except in "12-car"), bogie, carriage, compartment
+
+**Compartment**:
+A part of a Coach set aside for one kind of traveller (general, first class,
+ladies, senior citizens, divyangjan, luggage), reached by its own doors and
+divided from its neighbours by a grille, or by a solid wall for luggage.
+_Avoid_: section, bay (a bay is the seating between two doorways)
+
+**Rake Plan**:
+Which Coach stands where in a Rake of a given length, and the Compartments each
+holds, from the Churchgate end (`src/data/western-rake-plan.json`). Each Unit
+runs C B A from Churchgate except the Virar-end one, which is turned round, so
+the Rake has a cab at both ends and cabs facing each other inside it.
+_Avoid_: formation, consist, layout
+
 **Livery**:
 The painted scheme a Rake wears — body colour and bands. Decided by Service
 Type and Stock together, never by the Line a Service runs on.

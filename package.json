@@ -14,7 +14,8 @@
     "bake:realtimetable": "tsx scripts/bake-real-timetable.ts",
     "bake:context": "tsx scripts/bake-context.ts",
     "bake:rake": "tsx scripts/bake-rake.ts",
-    "bake:announcements": "python3 scripts/bake-announcements.py"
+    "bake:announcements": "python3 scripts/bake-announcements.py",
+    "bake:coach": "tsx scripts/bake-coach.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -38,6 +39,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "meshoptimizer": "^1.3.0",
     "osmtogeojson": "3.0.0-beta.5",
+    "playwright-core": "1.60.0",
     "pngjs": "^7.0.0",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",

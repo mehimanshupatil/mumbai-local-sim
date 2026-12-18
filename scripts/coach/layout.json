@@ -1,0 +1,154 @@
+{
+ "L": 20.7,
+ "HW": 1.8,
+ "FLOOR": 1.05,
+ "CANT": 3.36,
+ "ROOF": 3.98,
+ "DOOR_W": 1.4,
+ "DOOR_TOP": 3.16,
+ "DOORS": [
+  -7.8,
+  -2.6,
+  2.6,
+  7.8
+ ],
+ "WIN_W": 0.96,
+ "WIN_LO": 2.0,
+ "WIN_HI": 2.94,
+ "WIN_R": 0.11,
+ "WINDOWS": [
+  -9.72,
+  -5.82,
+  -4.58,
+  -0.62,
+  0.62,
+  4.58,
+  5.82,
+  9.72
+ ],
+ "BAND": [
+  1.05,
+  1.52
+ ],
+ "LINE": [
+  3.24,
+  3.31
+ ],
+ "TEX": {
+  "W": 4096,
+  "SIDE_H": 1024,
+  "ROOF_H": 512,
+  "Z0": 0.9,
+  "Z1": 3.62
+ },
+ "PANEL_W": 0.74,
+ "BOGIES": [
+  -7.3,
+  7.3
+ ],
+ "TYPES": {
+  "A": {
+   "NUMBER": "6064A",
+   "DOOR_STYLES": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "EXHAUST": [
+    8.3,
+    1
+   ]
+  },
+  "B": {
+   "NUMBER": "6064B",
+   "DOORS": [
+    -2.6,
+    2.6,
+    7.8
+   ],
+   "WINDOWS": [
+    -4.58,
+    -0.62,
+    0.62,
+    4.58,
+    5.82,
+    9.72
+   ],
+   "EQUIP": [
+    -10.35,
+    -5.2
+   ],
+   "EQUIP_PANEL": [
+    -9.23,
+    -6.75,
+    -5.95
+   ],
+   "PANTOGRAPH": -7.6,
+   "WR_AT": -0.45,
+   "DOOR_STYLES": [
+    0,
+    0,
+    0
+   ],
+   "EXHAUST": [
+    -4.1,
+    -1
+   ],
+   "SINGLE_DOOR": [
+    -9.7,
+    0.75
+   ]
+  },
+  "C": {
+   "NUMBER": "6064C",
+   "L": 23.0,
+   "SHIFT": 1.15,
+   "DOORS": [
+    -6.65,
+    -1.45,
+    3.75,
+    8.95
+   ],
+   "WINDOWS": [
+    -9.83,
+    -8.57,
+    -4.67,
+    -3.43,
+    0.53,
+    1.77,
+    5.73,
+    6.97,
+    10.87
+   ],
+   "CAB": [
+    -11.5,
+    -10.35
+   ],
+   "SINGLE_DOOR": [
+    -10.92,
+    0.62
+   ],
+   "NOSE": 0.9,
+   "BOGIES": [
+    -8.4,
+    8.6
+   ],
+   "EXHAUST": [
+    -10.1,
+    -1
+   ],
+   "DOOR_STYLES": [
+    2,
+    8,
+    3,
+    3
+   ],
+   "RAKE": [
+    1.85,
+    0.45
+   ]
+  }
+ },
+ "TYPES_NOTE": "Each coach type overrides the trailer (A) above. B, motor coach: the trailer with its first door and the two windows beside it replaced by the equipment room (EQUIP, y from-to), a single closed door (SINGLE_DOOR: centre, width) and a slanted violet panel (left edge, top-right, bottom-right), pantograph centred at PANTOGRAPH. Measured on a square-on frame against the 1.4 m doorway. EXHAUST: the roof exhaust box's centre (y) and which way its hatch faces (+1/-1); every coach has one near an end (photos of 5527A, 5528C, 5173: the trailer's sits ~2 m from its outer end). C, cab coach: the trailer lengthened at its cab (-y) end, measured on the square-on photo of 5528C and the close-up of 5173C: from the cab front, the cab (CAB, y from-to) with its closed side door, one extra window, then the trailer's doors and windows unchanged, all moved SHIFT along so the body stays centred; NOSE is the cab front's depth beyond the body. RAKE: the cab front leans back above z (first value), its depth shrinking by that fraction (second) up to the roof, from the photos of 5117C and 5173C; the cab door hinges at its back edge. Compartments: each door serves one, its kind read from DOOR_STYLES; style 8 is the luggage compartment, which only cab coaches carry. Each type's DOOR_STYLES is one real coach of the Rake Plan (src/data/western-rake-plan.json), read from the Churchgate (-y) end: A general then first class, B general, C position 4 (divyangjan and luggage, then ladies second class); the sim sets each coach's own from the Plan. A bay joining two kinds is closed at mid-bay: a steel wall beside luggage, a grille otherwise."
+}
