@@ -15,14 +15,40 @@
 #   display_left, display_right   destination displays (images swapped per Service)
 #   far         everything outside in one light mesh, for coaches beyond ~150 m
 #
-# Images are left out: the sim draws the livery and the ads from the texture layers in
-# assets/coach/<type>/ itself (the livery shader), so the model is geometry only.
-# Written to public/models/coach-<TYPE>.glb.
-FAR_TRIS = 6000            # the far version's budget, the shell kept whole within it
-FAR_PARTS = ('shell', 'roof', 'underframe', 'pantograph', 'cab')
+# Images are left out of the model: the sim draws the livery from the texture layers
+# itself (src/scene/coach-livery.ts), written beside it to public/models/coach-<TYPE>/:
+# mask, doors, areas (the livery's masks, as drawn), signs (one tile per door style),
+# ads, livery.json (where things are in the atlas), and shade.jpg, the detail layer times
+# the baked AO at half size, which the livery, roof and grille materials all multiply by.
+# The model is public/models/coach-<TYPE>.glb.
+# The far version: the shell and roof whole, the underframe's big shapes only (squeezing
+# springs, cables and brake gear into a budget shatters them into spikes), and the
+# pantograph and cab thinned to a fixed share.
+FAR_WHOLE = ('shell', 'roof')
+FAR_UNDERFRAME = ('wheel', 'axle', 'side_frame', 'solebar', 'equipment', 'transom', 'bolster', 'end_beam',
+                  'traction_motor', 'gear_case', 'coupler')
+FAR_UNDERFRAME_SKIP = ('wheel_hub', 'wheel_flange', 'axlebox_wing', 'equipment_latch', 'equipment_seam',
+                       'equipment_louvre', 'equipment_hanger', 'side_frame_end')
+FAR_THINNED = {'pantograph': 1200, 'cab': 2500}   # triangles each may keep
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SIM_GLB = os.path.join(ROOT, 'public', 'models', f'coach-{TYPE}.glb')
+SIM_TEX = os.path.join(ROOT, 'public', 'models', f'coach-{TYPE}')
+
+import shutil, numpy as np
+os.makedirs(SIM_TEX, exist_ok=True)
+for name in ('mask.png', 'doors.png', 'areas.png', 'signs.png', 'ads.png', 'livery.json') + (('display-left.png', 'display-right.png') if CAB else ()):
+    shutil.copyfile(os.path.join(OUT, 'textures', name), os.path.join(SIM_TEX, name))
+def pixels(img):
+    a = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32); img.pixels.foreach_get(a)
+    return a.reshape(img.size[1], img.size[0], 4)
+shade = pixels(IMG['detail'])[:, :, :3] * pixels(ao_img)[:, :, :3]
+shade = shade.reshape(shade.shape[0] // 2, 2, shade.shape[1] // 2, 2, 3).mean(axis=(1, 3))   # half size
+out = bpy.data.images.new('shade', shade.shape[1], shade.shape[0])
+out.pixels.foreach_set(np.concatenate([shade, np.ones(shade.shape[:2] + (1,), np.float32)], axis=2).ravel())
+out.filepath_raw = os.path.join(SIM_TEX, 'shade.jpg'); out.file_format = 'JPEG'
+scene.render.image_settings.quality = 85
+out.save()
 
 for name in ('ground', 'sun', 'cam'):               # the preview's stage, not the coach
     o = bpy.data.objects.get(name)
@@ -55,22 +81,29 @@ for o in meshes:
     parts.setdefault(o.get('part', 'shell'), []).append(o)
 
 # The far version first, from copies of the outside parts.
-far_src = [o for p in FAR_PARTS for o in parts.get(p, [])]
-select(far_src)
-bpy.ops.object.duplicate()
-copies = list(bpy.context.selected_objects)
-shell_copies = [o for o in copies if o.get('part', 'shell') == 'shell']
-rest = [o for o in copies if o not in shell_copies]
-rest_obj = join(rest, 'far_rest') if rest else None
-shell_obj = join(shell_copies, 'far')
-if rest_obj:
-    budget = max(FAR_TRIS - tris(shell_obj), 500)
-    have = tris(rest_obj)
-    if have > budget:
-        d = rest_obj.modifiers.new('decimate', 'DECIMATE'); d.ratio = budget / have
-        select([rest_obj]); bpy.ops.object.modifier_apply(modifier=d.name)
-    join([shell_obj, rest_obj], 'far')
-far = bpy.data.objects['far']
+def base(name): return name.split('.')[0]
+def copy(objs):
+    select(objs); bpy.ops.object.duplicate(); return list(bpy.context.selected_objects)
+pieces = copy([o for p in FAR_WHOLE for o in parts.get(p, [])])
+big = [o for o in parts.get('underframe', [])
+       if base(o.name).startswith(FAR_UNDERFRAME) and not base(o.name).startswith(FAR_UNDERFRAME_SKIP)]
+if big: pieces += copy(big)
+# Windows read dark from afar: the grille panes, in one plain dark material.
+panes = [o for o in parts.get('interior', []) if base(o.name) == 'winmesh']
+if panes:
+    dark = bpy.data.materials.new('far_window'); dark.use_nodes = True
+    dark.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.02, 0.02, 0.022, 1)
+    dark.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.6
+    for o in copy(panes):
+        o.data.materials.clear(); o.data.materials.append(dark); pieces.append(o)
+for part, keep in FAR_THINNED.items():
+    if not parts.get(part): continue
+    thin = join(copy(parts[part]), f'far_{part}')
+    if tris(thin) > keep:
+        d = thin.modifiers.new('decimate', 'DECIMATE'); d.ratio = keep / tris(thin)
+        select([thin]); bpy.ops.object.modifier_apply(modifier=d.name)
+    pieces.append(thin)
+far = join(pieces, 'far')
 far['part'] = 'far'
 
 for part, objs in parts.items():

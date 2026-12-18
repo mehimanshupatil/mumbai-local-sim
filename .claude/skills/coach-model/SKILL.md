@@ -25,6 +25,9 @@ The coach is generated, never hand-edited: `pnpm bake:coach [A B C C-plain]` reb
 
 ## Gotchas
 
+- A Blender material built from nodes reaches the sim only by name: the GLB carries a flat colour. The livery, `roof_textured`, `ads` and the saloon's procedural ones (`interior` lining, `window_mesh`, `bench_perforated`) are rebuilt in `src/scene/coach-livery.ts`; a new procedural material needs its three.js twin there, or it shows as the flat colour.
+- A new sign or panel drawn per door style lands in the sim only if it sits inside that door's area (`areas` in `textures.mjs`): the sim draws signs from one tile per style, cut to the area.
+
 - A boolean `cut()` gives the new faces the cutter's material (`dark`). Faces that should stay body colour must be set back to slot 0 afterwards (see the equipment door in `coach.py`).
 - Build a part at the origin, then set its location and rotation: `box()` bakes its coordinates into the mesh, so rotating it afterwards swings it about the world origin.
 - Id masks (`doors`, `areas`) are rendered with crisp edges and read with 'Closest'; an antialiased edge reads as another door's id and shows as a coloured line.

@@ -48,16 +48,20 @@ describe.each(Object.keys(PARTS))('the sim coach %s', (type) => {
     expect(statSync(file(type)).size).toBeLessThan(2.5e6)
   })
 
-  it('has a far version a tenth of the near one or less', () => {
+  it('has a far version under 13k triangles, a seventh of the near one or less', () => {
+    // The shell stays whole in it (6-7k): thinning it would tear the livery's mapping.
     const near = meshNodes.filter((n) => n.getName() !== 'far').reduce((t, n) => t + tris(n), 0)
-    expect(tris(nodes.get('far')!)).toBeLessThan(10_000)
-    expect(tris(nodes.get('far')!)).toBeLessThan(near / 10)
+    expect(tris(nodes.get('far')!)).toBeLessThan(13_000)
+    expect(tris(nodes.get('far')!)).toBeLessThan(near / 7)
   })
 
   it('stands on the rail, Y-up, at real size along Z', () => {
+    // The near wheels' flanges reach below the rail head; the far version has none.
+    const under = getBounds(nodes.get('underframe')!)
+    expect(under.min[1]).toBeGreaterThan(-0.12)
+    expect(under.min[1]).toBeLessThan(0)
     const { min, max } = getBounds(nodes.get('far')!)
-    expect(min[1]).toBeGreaterThan(-0.12) // wheels on the rail plane, their flanges reaching below it
-    expect(min[1]).toBeLessThan(0)
+    expect(Math.abs(min[1])).toBeLessThan(0.02) // on the rail plane
     expect(max[1]).toBeGreaterThan(3.7) // roof gear about 4 m up,
     expect(max[1]).toBeLessThan(type === 'B' ? 5.6 : 4.6) // the exhaust box, or a raised pantograph up to the wire
     expect(max[2] - min[2]).toBeGreaterThan(LENGTH[type] - 0.1)

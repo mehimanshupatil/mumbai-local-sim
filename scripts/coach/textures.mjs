@@ -211,6 +211,25 @@ const areas = svg(SIDES.map((S, k) => `${sideAt(k)}
   ${S.DOORS.map((d, i) => rect(d - Lo.DOOR_W / 2 - PW - 0.1, d + Lo.DOOR_W / 2 + PW + 0.1, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${Math.round(((i + 1) * 255) / 4)},0)"`)).join('')}
 </g>`).join(''), '#000', true)
 
+// --- signs: the sim's copy of the art, one tile per style -------------------
+// A style's art is the same around every door, on either side, so the sim needs only one
+// door's neighbourhood per style: tile i (style number) of a 3 x 3 grid, the door centred,
+// spanning that door's area. livery.json says where each door is in the atlas, so the
+// livery shader finds a pixel's door, then reads the tile of that door's style.
+const SIGN = { W: 2048, TW: Lo.DOOR_W + 2 * PW + 0.2, Z: [Lo.BAND[1], Lo.LINE[0]] }
+const signsSvg = (() => {
+  const cell = SIGN.W / 3, th = SIGN.Z[1] - SIGN.Z[0]
+  const tiles = Object.values(STYLES).map((f, i) => `<g transform="translate(${(i % 3) * cell} ${Math.floor(i / 3) * cell}) scale(${cell / SIGN.TW} ${cell / th}) translate(${-(Lo.L / 2 - SIGN.TW / 2)} ${-Y(SIGN.Z[1])})">${f(0)}</g>`)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIGN.W}" height="${SIGN.W}" viewBox="0 0 ${SIGN.W} ${SIGN.W}">${tiles.join('')}</svg>`
+})()
+const liveryInfo = {
+  about: 'For the livery shader (src/scene/coach-livery.ts): the atlas is right side, left side, roof, top down; a side spans the coach length L across and Z1 (top) to Z0 down. WIN_LO, CANT: heights (m) where the saloon lining changes colour. doorX: each door\'s centre per side in metres from the side\'s left edge, door i the same physical door on both sides. Sign tiles (signs.png): style i at cell (i % 3, floor(i / 3)) of a 3 x 3 grid, the door centred, TW metres across, Z[0] to Z[1] high.',
+  L: Lo.L, W: T.W, SIDE_H: T.SIDE_H, ROOF_H: T.ROOF_H, Z0: T.Z0, Z1: T.Z1,
+  WIN_LO: Lo.WIN_LO, CANT: Lo.CANT,   // the saloon lining's colour changes at these heights
+  doorX: SIDES.map((S) => S.DOORS.map((d) => Math.round(X(d) * 1e4) / 1e4)),
+  signs: { TW: Math.round(SIGN.TW * 1e4) / 1e4, Z: SIGN.Z },
+}
+
 // --- detail: brightness multiplier (seams, rivets, grilles, dirt) -----------
 const detailSide = (S) => {
 const doorEnds = S.DOORS.flatMap((d) => [d - Lo.DOOR_W / 2, d + Lo.DOOR_W / 2])
@@ -376,6 +395,12 @@ const displays = Lo.CAB ? [
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: path.join(dir, `${name}.png`), omitBackground: transparent, clip: { x: 0, y: 0, width: W, height: H } })
   }
+  fs.writeFileSync(path.join(dir, 'signs.svg'), signsSvg)
+  await page.setViewportSize({ width: SIGN.W, height: SIGN.W })
+  await page.setContent(`<html><body style="margin:0;background:transparent">${signsSvg}</body></html>`)
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: path.join(dir, 'signs.png'), omitBackground: true, clip: { x: 0, y: 0, width: SIGN.W, height: SIGN.W } })
+  fs.writeFileSync(path.join(dir, 'livery.json'), JSON.stringify(liveryInfo, null, 1) + '\n')
   for (const [name, s] of displays) {
     fs.writeFileSync(path.join(dir, `${name}.svg`), s)
     await page.setContent(`<html><body style="margin:0">${s}</body></html>`)
