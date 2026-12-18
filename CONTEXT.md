@@ -105,8 +105,9 @@ _Avoid_: rolling stock (right in prose, too broad here), class, model, unit
 **Unit**:
 Three Coaches that always run together and share one number: an A (trailer), a
 B (motor Coach, with the pantograph and an equipment room behind one closed
-door) and a C (cab Coach, with a driving cab at one end). A 12-coach Rake is
-four Units, a 15-coach Rake five.
+door) and a C (cab Coach). A 12-coach Rake is four Units, a 15-coach Rake five.
+Only the two C Coaches at the Rake's ends have a driving cab; an inner C is the
+same Coach with a plain end.
 _Avoid_: set, block
 
 **Coach**:
@@ -124,7 +125,8 @@ _Avoid_: section, bay (a bay is the seating between two doorways)
 Which Coach stands where in a Rake of a given length, and the Compartments each
 holds, from the Churchgate end (`src/data/western-rake-plan.json`). Each Unit
 runs C B A from Churchgate except the Virar-end one, which is turned round, so
-the Rake has a cab at both ends and cabs facing each other inside it.
+the Rake has a cab at both ends and none inside it: each inner C, plain-ended,
+couples to the trailer of the Unit before it.
 _Avoid_: formation, consist, layout
 
 **Livery**:
