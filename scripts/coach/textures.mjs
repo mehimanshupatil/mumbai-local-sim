@@ -15,8 +15,8 @@ const dir = path.resolve(here, `../../assets/coach/${TYPE}/textures`)
 fs.mkdirSync(dir, { recursive: true })
 const Lo = JSON.parse(fs.readFileSync(path.join(here, 'layout.json'), 'utf8'))
 Object.assign(Lo, Lo.TYPES[TYPE.split('-')[0]])
-// C-plain, a cab coach inside the Rake: C's layout, but no cab and no crew door, just a coach.
-if (TYPE.endsWith('-plain')) { delete Lo.CAB; delete Lo.SINGLE_DOOR }
+// C-plain, a cab coach inside the Rake: C's layout and its crew door, kept shut, but no cab.
+if (TYPE.endsWith('-plain')) delete Lo.CAB
 const T = Lo.TEX, W = T.W, H = 2 * T.SIDE_H + T.ROOF_H
 const ZS = T.Z1 - T.Z0
 // Side coordinates: x = metres from the coach's left end, y = metres down from Z1.

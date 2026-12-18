@@ -4,7 +4,7 @@ import bpy, bmesh, math, sys, os
 from mathutils import Vector, Matrix
 
 # Usage: blender -b --factory-startup -P coach.py -- <assets/coach/TYPE> <TYPE: A trailer | B motor | C cab | C-plain>
-# C-plain is a cab coach inside the Rake: C's layout, but no cab and no crew door, just a coach.
+# C-plain is a cab coach inside the Rake: C's layout and its crew door, kept shut, but no cab.
 # Reads textures/ there, writes ao.png, coach.glb, coach.blend and preview.png there.
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(argv[0])
@@ -17,7 +17,7 @@ globals().update({k: v for k, v in LAYOUT.items() if k not in ('TEX', 'TYPES', '
 globals().update(LAYOUT['TYPES'][TYPE.split('-')[0]])
 EQUIP = globals().get('EQUIP'); PANTOGRAPH = globals().get('PANTOGRAPH')
 CAB = globals().get('CAB'); SINGLE_DOOR = globals().get('SINGLE_DOOR')
-if TYPE.endswith('-plain'): CAB = SINGLE_DOOR = None
+if TYPE.endswith('-plain'): CAB = None
 TEX = LAYOUT['TEX']
 WHEEL_R = 0.476
 BOGIES = LAYOUT['BOGIES']
