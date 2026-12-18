@@ -376,12 +376,10 @@ export function StationDressing({
   useFrame(({ camera }) => {
     // The platform boards are life-sized, so they are worth drawing only from
     // close in; past that they are sub-pixel and cost a text mesh apiece.
+    // Each board by its own distance: a draw call or three apiece, and there
+    // are hundreds along the line.
     const group = platformBoardsRef.current
-    if (group) {
-      group.visible =
-        camera.position.distanceTo(group.position) < PLATFORM_BOARD_VISIBLE_M ||
-        boardPoints.some((p) => camera.position.distanceTo(p) < PLATFORM_BOARD_VISIBLE_M)
-    }
+    if (group) for (const b of group.children) b.visible = camera.position.distanceTo(b.position) < PLATFORM_BOARD_VISIBLE_M
   })
 
   // Every stabling road's vertices, to keep the scatter off them (see

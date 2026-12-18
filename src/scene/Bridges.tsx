@@ -1,4 +1,6 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
+import { InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { TrackLayout } from '../data/track-layout'
 import type { NetworkData } from '../data/network-types'
 import { trackRibbonGeometry } from './Corridor'
@@ -132,23 +134,44 @@ export function Bridges({
     [crossings, layout, centerTrack, heightfield],
   )
 
+  // One draw for every deck and one for every pier: there are hundreds.
+  const deck = useMemo(() => (decks.length ? mergeGeometries(decks.map((d) => d.geo)) : null), [decks])
+  useEffect(() => () => deck?.dispose(), [deck])
+  const pierMatrices = useMemo(() => {
+    const q = new Quaternion()
+    const up = new Vector3(0, 1, 0)
+    return piers.map(({ bent, deckWidth }) =>
+      new Matrix4().compose(
+        new Vector3(bent.x, bent.top - bent.height / 2, bent.z),
+        q.setFromAxisAngle(up, bent.angleRad),
+        new Vector3(deckWidth * 0.7, bent.height, PIER_THICKNESS_M),
+      ),
+    )
+  }, [piers])
+  const setPiers = useCallback(
+    (mesh: InstancedMesh | null) => {
+      if (!mesh) return
+      pierMatrices.forEach((m, i) => mesh.setMatrixAt(i, m))
+      mesh.count = pierMatrices.length
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.computeBoundingSphere()
+    },
+    [pierMatrices],
+  )
+
   return (
     <group>
-      {decks.map(({ id, geo }) => (
-        <mesh key={id} geometry={geo}>
+      {deck && (
+        <mesh geometry={deck}>
           <meshStandardMaterial color={DECK_COLOR} roughness={0.85} />
         </mesh>
-      ))}
-      {piers.map(({ id, bent, deckWidth }) => (
-        <mesh
-          key={id}
-          position={[bent.x, bent.top - bent.height / 2, bent.z]}
-          rotation={[0, bent.angleRad, 0]}
-        >
-          <boxGeometry args={[deckWidth * 0.7, bent.height, PIER_THICKNESS_M]} />
+      )}
+      {pierMatrices.length > 0 && (
+        <instancedMesh key={pierMatrices.length} args={[undefined, undefined, pierMatrices.length]} ref={setPiers}>
+          <boxGeometry args={[1, 1, 1]} />
           <meshStandardMaterial color={PIER_COLOR} roughness={0.9} />
-        </mesh>
-      ))}
+        </instancedMesh>
+      )}
     </group>
   )
 }

@@ -8,7 +8,6 @@ import { Atmosphere } from './Atmosphere'
 import { AudioRig } from './AudioRig'
 import { Bridges } from './Bridges'
 import { CameraRig, type ControlsLike } from './CameraRig'
-import { IS_COARSE_POINTER } from './config'
 import { Corridor } from './Corridor'
 import { Effects } from './Effects'
 import { useSimDaylight } from './daylight'
@@ -75,7 +74,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       gl={{ logarithmicDepthBuffer: true }}
       // Desktop keeps r3f's default pixel ratio (forcing full retina 2.0
       // costs half the frame rate); coarse-pointer devices clamp lower.
-      {...(IS_COARSE_POINTER ? { dpr: [1, 1.5] as [number, number] } : {})}
+      // A retina screen at 2x shades four times the pixels of 1x; 1.5 looks nearly as sharp at half the cost.
+      dpr={[1, 1.5]}
       camera={{
         // See LANDING_UP/LANDING_SOUTH — from here the line recedes toward a
         // hazed horizon with sky above it (see Atmosphere).
