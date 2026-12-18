@@ -1,6 +1,8 @@
 /**
- * Bake the authored Rake (assets/rake/, three.js Object3D.toJSON as supplied)
- * into public/models/rake.glb: one named mesh per part, each in its own local
+ * Bake the authored Rake (data/rake-source/, three.js Object3D.toJSON as
+ * supplied; on the maintainer's machine only, never committed: the author
+ * sells the originals) into public/models/rake.glb, a derived, lower-detail
+ * version (`scripts/lib/derive.ts`): one named mesh per part, each in its own local
  * frame, ready for Fleet to instance (ADR 0004).
  *
  * The supplied files are a whole 12-car Rake placed on a curve somewhere in the
@@ -9,6 +11,8 @@
  *   - takes one of each part (front cab, coach, rear cab, pantograph) in the
  *     frame of the vehicle it belongs to, dropping the world placement;
  *   - turns Z-up/+Y-forward into the scene's Y-up/+Z-forward, rail level at y 0;
+ *   - repaints, welds and simplifies each body part (`derive`), so what
+ *     ships is not the friend's model;
  *   - computes normals, so the sim's sun and night light the Rake;
  *   - gathers the front cab's lamp and board glows into `light_glow`;
  *   - rebuilds the shadow as one per-coach quad on the rail plane;
@@ -25,16 +29,18 @@
  * Deterministic: the same inputs bake the same bytes. `--check` re-bakes in
  * memory and fails if the committed GLB differs.
  *
- * Usage: pnpm bake:rake [--check]
+ * Usage: pnpm bake:rake [--check] [--source <dir>]
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Document, NodeIO, type Material } from '@gltf-transform/core'
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three'
+import { derive, unwelded } from './lib/derive'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const SRC = join(ROOT, 'assets', 'rake')
+const sourceArg = process.argv.indexOf('--source')
+const SRC = sourceArg > 0 ? resolve(process.argv[sourceArg + 1]) : join(ROOT, 'data', 'rake-source')
 const OUT = join(ROOT, 'public', 'models', 'rake.glb')
 const CHECK = process.argv.includes('--check')
 
@@ -135,6 +141,19 @@ function part(scene: JsonScene, uuid: string, local = new Matrix4()): BufferGeom
   return g
 }
 
+/** `part`, derived: repainted, welded, simplified, then flat again for flat shading. */
+async function derivedPart(scene: JsonScene, uuid: string, local = new Matrix4()): Promise<BufferGeometry> {
+  const g = part(scene, uuid, local)
+  const position = g.getAttribute('position').array
+  const index = g.getIndex()?.array ?? Uint32Array.from({ length: position.length / 3 }, (_, i) => i)
+  const d = unwelded(await derive({ position, color: g.getAttribute('color').array, index }))
+  const out = new BufferGeometry()
+  out.setAttribute('position', new BufferAttribute(d.position, 3))
+  out.setAttribute('color', new BufferAttribute(d.color, 3))
+  out.setIndex(new BufferAttribute(d.index, 1))
+  return out
+}
+
 function merged(parts: BufferGeometry[]): BufferGeometry {
   const positions: number[] = []
   const uvs: number[] = []
@@ -152,7 +171,7 @@ function merged(parts: BufferGeometry[]): BufferGeometry {
   return g
 }
 
-export function bake(): Promise<Uint8Array> {
+export async function bake(): Promise<Uint8Array> {
   const scene = JSON.parse(readFileSync(join(SRC, 'local.json'), 'utf8')) as JsonScene
   const shadowScene = JSON.parse(readFileSync(join(SRC, 'coach-shadow.json'), 'utf8')) as JsonScene
   const vehicles = scene.object.children ?? []
@@ -161,7 +180,7 @@ export function bake(): Promise<Uint8Array> {
   const coach = vehicles[1]
   const pantograph = vehicles.find((v) => v.children?.length && v !== front)?.children?.[0]
   if (vehicles.length !== 12 || !front.geometry || !rear.geometry || !coach.geometry || !pantograph?.geometry) {
-    throw new Error('assets/rake/local.json is not the 12-car Rake this bake was written for')
+    throw new Error('local.json is not the 12-car Rake this bake was written for')
   }
 
   // Coach pitch: centre to centre of two neighbours, read off the supplied placement.
@@ -243,10 +262,10 @@ export function bake(): Promise<Uint8Array> {
     prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(index)).setBuffer(buffer))
     root.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(prim)))
   }
-  add('cab_front', tagWindows(part(scene, front.geometry)), body, true)
-  add('coach', tagWindows(part(scene, coach.geometry)), body, true)
-  add('cab_rear', tagWindows(part(scene, rear.geometry)), body, true)
-  add('pantograph', part(scene, pantograph.geometry, new Matrix4().fromArray(pantograph.matrix)), body, true)
+  add('cab_front', tagWindows(await derivedPart(scene, front.geometry)), body, true)
+  add('coach', tagWindows(await derivedPart(scene, coach.geometry)), body, true)
+  add('cab_rear', tagWindows(await derivedPart(scene, rear.geometry)), body, true)
+  add('pantograph', await derivedPart(scene, pantograph.geometry, new Matrix4().fromArray(pantograph.matrix)), body, true)
   add('light_glow', glows, glow, false)
   add('coach_shadow', shadow, shadowMaterial, false)
   add('tail_lamps', tailLamps, glow, false)

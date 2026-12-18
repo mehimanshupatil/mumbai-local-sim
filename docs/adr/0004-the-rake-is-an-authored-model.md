@@ -8,11 +8,19 @@ scene files, at real scale (ADR 0005), and is willing to be credited. We
 decided the Rake is **that authored model**, baked by `pnpm bake:rake` into
 `public/models/rake.glb`.
 
-The originals stay in `assets/rake/` byte-for-byte as supplied. Everything the
+The originals stay byte-for-byte as supplied. Everything the
 sim needs that they lack (names, a local frame per part, Y-up, normals, a
 shadow that is drawn and sits on the rails) is done by the bake, never by
 editing the originals, so a new version from the author drops in over the old
 one and re-bakes.
+
+**Amended 2026-12-18:** the author sells his originals, and asked that what
+the sim ships not stand in for them; he asked not to be named. So the
+originals left the repo (now `data/rake-source/` on the maintainer's machine,
+git-ignored, like the station scenes, and scrubbed from the history), and
+the bake ships a derived, lower-detail version: each body part repainted in a
+16-colour palette of its own and simplified to half its triangles
+(`scripts/lib/derive.ts`). The station bake does the same.
 
 ## Considered options
 
