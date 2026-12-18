@@ -142,6 +142,11 @@ def extrude(right, y0, y1, name, mats):
 hollow = extrude(inner_right, SALOON0, L / 2 - END_WALL, 'hollow', ['dark'])
 mod = body.modifiers.new('hollow', 'BOOLEAN'); mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = hollow
 bpy.context.view_layer.objects.active = body; bpy.ops.object.modifier_apply(modifier=mod.name); bpy.data.objects.remove(hollow)
+# A cab coach's cab is hollow too: from the open end (the nose closes it) to an 8 cm bulkhead.
+if CAB:
+    hollow = extrude(inner_right, -L / 2 - 0.05, CAB[1] - 0.08, 'cabhollow', ['dark'])
+    mod = body.modifiers.new('cab', 'BOOLEAN'); mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = hollow
+    bpy.ops.object.modifier_apply(modifier=mod.name); bpy.data.objects.remove(hollow)
 # Doorways and windows go right through the wall now.
 for y in DOORS:
     for sx in (1, -1):
@@ -176,22 +181,24 @@ for y in WINDOWS:
         cut(ring, (sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), (0.1, WIN_W, WIN_HI - WIN_LO), WIN_R)
         box('bar', (sx * (HW - 0.03), y, (WIN_LO + WIN_HI) / 2), (0.02, WIN_W, 0.02), 'steel')
 
-# The single closed door of a motor coach's equipment room or a cab, set 35 mm into the
-# side as on the real coach, in body colour (the cut's faces come in dark and are put back to
-# body); its outline gap is in the detail texture; a handle and three hinges.
+# The single door. A motor coach's equipment room door is closed, set 35 mm into the side as
+# on the real coach, in body colour (the cut's faces come in dark and are put back to body),
+# its outline gap in the detail texture, with a handle and three hinges. A cab's is a real
+# doorway into the cab; its leaf (cab.py) hangs open on its hinge.
 EQ_RECESS = 0.035
 if SINGLE_DOOR:
     ey, ew = SINGLE_DOOR
     zc = (FLOOR - 0.04 + DOOR_TOP - 0.02) / 2; eh = DOOR_TOP - 0.02 - (FLOOR - 0.04)
     for sx in (1, -1):
-        cut(body, (sx * HW, ey, zc), (2 * EQ_RECESS, ew, eh), 0.09)
+        cut(body, (sx * HW, ey, zc), (0.4 if CAB else 2 * EQ_RECESS, ew, eh), 0.09)
+        if CAB: continue
         box('equipdoorhandle', (sx * (HW - EQ_RECESS + 0.012), ey + 0.27, 2.1), (0.025, 0.03, 0.3), 'steel')
         for hz in (FLOOR + 0.25, (FLOOR + DOOR_TOP) / 2, DOOR_TOP - 0.3):
             box('equipdoorhinge', (sx * (HW - EQ_RECESS + 0.008), ey - ew / 2 + 0.03, hz), (0.018, 0.05, 0.12), 'steel')
     bm = bmesh.new(); bm.from_mesh(body.data)
     for f in bm.faces:
         q = f.calc_center_median()
-        if (f.material_index == 3 and abs(q.x) > HW - EQ_RECESS - 0.01 and abs(q.y - ey) < ew / 2 + 0.01
+        if (f.material_index == 3 and abs(q.x) > HW - (T_WALL if CAB else EQ_RECESS) - 0.01 and abs(q.y - ey) < ew / 2 + 0.01
                 and abs(q.z - zc) < eh / 2 + 0.01):
             f.material_index = 0
     bm.to_mesh(body.data); bm.free()

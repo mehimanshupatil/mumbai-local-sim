@@ -1,21 +1,69 @@
 # The cab coach's driving end, after the photos of 5173C, 5117C, 6034C and 5528C:
 # the body section carried on NOSE metres past the body's end and rounded off at
-# the corners and roof edge; the front painted yellow (wrapping round the
-# corners and over the roof edge), a black band carrying the lower headlights,
-# cream below with a thin violet line running round the nose; two windscreens
-# and two destination displays in grey surrounds, a twin headlight at the top,
-# the unit number, tail boards, wipers, horns on the roof corners; and below,
-# buffers, coupler and the silver cowcatcher grille. Run by coach.py (exec).
+# the corners and roof edge, as a 4 cm shell around the cab; the front painted
+# yellow (wrapping round the corners and over the roof edge), a black band
+# panel carrying the lower headlights, cream below with a thin violet line
+# running round the nose; two see-through windscreens in grey gaskets, two
+# destination displays, a twin headlight at the top, the unit number, tail
+# boards, wipers, horns on the roof corners; buffers, coupler and the silver
+# cowcatcher below. Inside, the driver's desk and seat; the cab door's leaf
+# hangs open. Paint is weathered: streaks, dust low down, uneven finish.
+# Run by coach.py (exec). The weathering is procedural, so it shows in Blender
+# renders but not in coach.glb.
 
-M['cab_yellow'] = mat('cab_yellow', srgb('eaa21c'), 0.45)
-M['cab_cream'] = mat('cab_cream', srgb('e9e3cf'), 0.45)
-M['cab_black'] = mat('cab_black', srgb('1b1b1c'), 0.6)
+def weather(m, amount, scale=6.0):
+    """Multiply a material's colour by fine grime streaks (noise stretched downward), broad
+    uneven patches, and dust thickening toward the bottom; vary the roughness with them."""
+    nt = m.node_tree; N = nt.nodes; Lk = nt.links.new; b = N['Principled BSDF']
+    base = tuple(b.inputs['Base Color'].default_value)
+    tc = N.new('ShaderNodeTexCoord')
+    def noise(sxy, sz, detail, lo, hi, dark):
+        mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (sxy, sxy, sz)
+        Lk(tc.outputs['Object'], mp.inputs['Vector'])
+        nz = N.new('ShaderNodeTexNoise'); nz.inputs['Detail'].default_value = detail
+        nz.inputs['Roughness'].default_value = 0.55
+        Lk(mp.outputs['Vector'], nz.inputs['Vector'])
+        r = N.new('ShaderNodeMapRange'); Lk(nz.outputs['Fac'], r.inputs['Value'])
+        r.inputs['From Min'].default_value = lo; r.inputs['From Max'].default_value = hi
+        r.inputs['To Min'].default_value = 1 - dark; r.inputs['To Max'].default_value = 1.0
+        return nz, r.outputs['Result']
+    nz, streaks = noise(scale * 7, scale * 0.6, 6.0, 0.42, 0.62, 0.16 * amount)
+    _, patches = noise(1.6, 1.6, 3.0, 0.35, 0.65, 0.2 * amount)
+    sep = N.new('ShaderNodeSeparateXYZ'); Lk(tc.outputs['Object'], sep.inputs['Vector'])
+    low = N.new('ShaderNodeMapRange'); Lk(sep.outputs['Z'], low.inputs['Value'])
+    low.inputs['From Min'].default_value = 0.6; low.inputs['From Max'].default_value = 2.0
+    low.inputs['To Min'].default_value = 1 - 0.3 * amount; low.inputs['To Max'].default_value = 1.0
+    k = streaks
+    for f in (patches, low.outputs['Result']):
+        mul = N.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'
+        Lk(k, mul.inputs[0]); Lk(f, mul.inputs[1]); k = mul.outputs[0]
+    tint = N.new('ShaderNodeMix'); tint.data_type = 'RGBA'; tint.blend_type = 'MULTIPLY'
+    tint.inputs[0].default_value = 1.0; tint.inputs[6].default_value = base
+    cmb = N.new('ShaderNodeCombineColor'); Lk(k, cmb.inputs[0]); Lk(k, cmb.inputs[1])
+    warm = N.new('ShaderNodeMath'); warm.operation = 'POWER'; warm.inputs[1].default_value = 1.3
+    Lk(k, warm.inputs[0]); Lk(warm.outputs[0], cmb.inputs[2])        # grime is brownish
+    Lk(cmb.outputs[0], tint.inputs[7]); Lk(tint.outputs[2], b.inputs['Base Color'])
+    rough = N.new('ShaderNodeMapRange'); Lk(nz.outputs['Fac'], rough.inputs['Value'])
+    r0 = b.inputs['Roughness'].default_value
+    rough.inputs['To Min'].default_value = r0 - 0.08; rough.inputs['To Max'].default_value = r0 + 0.18
+    Lk(rough.outputs['Result'], b.inputs['Roughness'])
+    return m
+
+M['cab_yellow'] = weather(mat('cab_yellow', srgb('dea224'), 0.42), 0.55)
+M['cab_cream'] = weather(mat('cab_cream', srgb('e6e0cc'), 0.45), 0.6)
+M['cab_black'] = weather(mat('cab_black', srgb('1d1d1e'), 0.55), 0.3)
 M['cab_line'] = mat('cab_line', srgb('5d3b7a'), 0.45)
-M['surround'] = mat('surround', srgb('c9c9c2'), 0.5)
-M['lamp'] = mat('lamp', srgb('eeeeea'), 0.15, 0.3)
-M['lamp_ring'] = mat('lamp_ring', srgb('7a2c78'), 0.5)
-M['red'] = mat('red', srgb('d0202a'), 0.5)
-M['white'] = mat('white', srgb('f2f0ea'), 0.6)
+M['surround'] = weather(mat('surround', srgb('bdbdb5'), 0.6), 0.45, 10.0)
+M['lamp'] = mat('lamp', srgb('d8d8d4'), 0.08, 0.9)
+M['lens'] = mat('lens', srgb('f4f2ea'), 0.05)
+M['lamp_ring'] = weather(mat('lamp_ring', srgb('74306f'), 0.45), 0.35, 10.0)
+M['red'] = mat('red', srgb('c8202a'), 0.5)
+M['white'] = weather(mat('white', srgb('eeece4'), 0.6), 0.4, 12.0)
+M['cab_desk'] = mat('cab_desk', srgb('4b5552'), 0.7)
+M['seat'] = mat('seat', srgb('2a3a52'), 0.8)
+glass = mat('cab_glass', srgb('1c2326'), 0.03)
+glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 0.22
+M['cab_glass'] = glass
 led = mat('led', srgb('ff9a2a'), 0.5)
 led.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (1.0, 0.35, 0.05, 1)
 led.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 3.0
@@ -25,6 +73,7 @@ Y0 = -L / 2                  # where the body ends and the nose begins
 R = 0.28                     # corner radius of the nose, in plan and at the roof edge
 YF = Y0 - NOSE               # the front face
 STRAIGHT = Y0 - (NOSE - R)   # where the rounding starts: the yellow starts here too
+SHELL = 0.04                 # the nose's skin
 
 # --- The nose: the body's own section, inset step by step round a quarter circle.
 def inset_ring(d):
@@ -49,95 +98,162 @@ bm.faces.new(loops[-1])
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 # Cut the faces at the colour boundaries so each band is its own faces.
-for zc in (1.13, 1.19, 1.31, 1.40, 1.80):
+for zc in (1.13, 1.19, 1.31):
     geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
     bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, zc), plane_no=(0, 0, 1))
-nose = obj_from_bm(bm, 'cab_nose', ['cab_cream', 'cab_yellow', 'cab_black', 'cab_line', 'roof'])
+NOSE_MATS = ['cab_cream', 'cab_yellow', 'cab_black', 'cab_line', 'roof']
+nose = obj_from_bm(bm, 'cab_nose', NOSE_MATS + ['interior'] * len(NOSE_MATS))
 for p in nose.data.polygons:
     c = p.center
     front = c.y < STRAIGHT - 0.005
     if 1.13 < c.z < 1.19: p.material_index = 3                       # violet line all round
-    elif front and 1.40 < c.z < 1.80 and abs(c.x) < HW - 0.2: p.material_index = 2   # black band
     elif front and c.z > 1.31: p.material_index = 1                   # yellow front
     elif not front and c.z > CANT + 0.01: p.material_index = 4        # roof
     else: p.material_index = 0
+# Give it a skin: thickened inward, the inner faces in the cab's lining colour.
 bpy.context.view_layer.objects.active = nose
 bpy.ops.object.select_all(action='DESELECT'); nose.select_set(True)
-bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35))
+sol = nose.modifiers.new('skin', 'SOLIDIFY'); sol.thickness = SHELL; sol.offset = -1
+sol.material_offset = len(NOSE_MATS); sol.use_rim = True
+bpy.ops.object.modifier_apply(modifier=sol.name)
 
-# --- Front fittings: flat rounded plates on the front face, facing -y.
-def plate(name, x, z, w, h, r, depth, material, proud=0.0):
-    """A rounded rectangle in the front plane, depth along y, standing proud of the face."""
+# --- Front fittings: rounded plates in the front plane, depth along y.
+def prism_y(name, x, z, w, h, r, y0, y1, material, seg=5):
     pts = []
     for cx, cz, a0 in [(w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)]:
-        for k in range(5):
-            a = math.radians(a0 + 90 * k / 4)
+        for k in range(seg):
+            a = math.radians(a0 + 90 * k / (seg - 1))
             pts.append((x + cx + r * math.cos(a), z + cz + r * math.sin(a)))
     b = bmesh.new()
-    f = [b.verts.new((px, YF + 0.01, pz)) for px, pz in pts]
-    k = [b.verts.new((px, YF - proud - depth + 0.01, pz)) for px, pz in pts]
+    f = [b.verts.new((px, y0, pz)) for px, pz in pts]
+    k = [b.verts.new((px, y1, pz)) for px, pz in pts]
     for i in range(len(pts)):
         j = (i + 1) % len(pts)
         b.faces.new((f[i], f[j], k[j], k[i]))
     b.faces.new(list(reversed(f))); b.faces.new(k)
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-6)
     bmesh.ops.recalc_face_normals(b, faces=b.faces)
     return obj_from_bm(b, name, [material])
 
+def bevel(o, width=0.006):
+    m = o.modifiers.new('bevel', 'BEVEL'); m.width = width; m.segments = 2; m.limit_method = 'ANGLE'
+    return o
+
+def plate(name, x, z, w, h, r, depth, material, proud=0.0):
+    """A rounded plate standing proud of the front face, edges softened."""
+    return bevel(prism_y(name, x, z, w, h, r, YF + 0.01, YF - proud - depth + 0.01, material),
+                 min(0.006, depth / 3))
+
+def cut_y(target, x, z, w, h, r, y0, y1, material):
+    cutter = prism_y('cutter', x, z, w, h, r, y0, y1, material)
+    m = target.modifiers.new('cut', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.solver = 'EXACT'
+    m.material_mode = 'TRANSFER'; m.object = cutter
+    bpy.context.view_layer.objects.active = target
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    bpy.data.objects.remove(cutter)
+
 for sx in (1, -1):
-    # Windscreens, with a wiper each.
-    plate('windscreen_surround', sx * 0.74, 2.38, 0.98, 0.82, 0.16, 0.02, 'surround')
-    plate('windscreen', sx * 0.74, 2.38, 0.84, 0.68, 0.11, 0.02, 'glass', 0.015)
-    tube('wiper', (sx * 0.62, YF - 0.05, 2.1), (sx * 0.86, YF - 0.05, 2.62), 0.008, 'dark')
-    # Destination displays, amber LEDs on black.
+    # Windscreens: an opening through the nose, a grey rubber gasket round it, clear glass in it.
+    cut_y(nose, sx * 0.74, 2.38, 0.84, 0.68, 0.11, YF - 0.1, YF + SHELL + 0.1, 'surround')
+    gasket = prism_y('windscreen_gasket', sx * 0.74, 2.38, 0.98, 0.82, 0.16, YF + 0.01, YF - 0.025, 'surround')
+    cut_y(gasket, sx * 0.74, 2.38, 0.84, 0.68, 0.11, YF - 0.1, YF + 0.1, 'surround')
+    bevel(gasket, 0.008)
+    prism_y('windscreen', sx * 0.74, 2.38, 0.86, 0.7, 0.12, YF + 0.012, YF + 0.02, 'cab_glass')
+    # A wiper: arm from its pivot below the glass, rubber blade along the arm's end.
+    piv = Vector((sx * 0.55, YF - 0.03, 2.0)); tip = Vector((sx * 0.86, YF - 0.03, 2.66))
+    tube('wiper_arm', piv, tip, 0.009, 'dark')
+    box_ = box('wiper_blade', (0, 0, 0), (0.012, 0.014, 0.52), 'dark')
+    box_.location = piv.lerp(tip, 0.62) + Vector((0, -0.012, 0))
+    box_.rotation_euler = (0, math.atan2(tip.x - piv.x, tip.z - piv.z), 0)
+    disc(0.025, 0.03, (piv.x, YF - 0.02, piv.z), 'dark', (math.pi / 2, 0, 0), 12)
+    # Destination displays, amber LEDs on black, in gaskets.
     plate('display_surround', sx * 0.74, 3.07, 0.9, 0.26, 0.1, 0.02, 'surround')
-    plate('display', sx * 0.74, 3.07, 0.8, 0.17, 0.07, 0.02, 'cab_black', 0.012)
-    plate('display_led', sx * 0.74, 3.07, 0.56, 0.05, 0.02, 0.005, 'led', 0.03)
-    # Lower headlights in the black band.
-    plate('headlight_ring', sx * 1.0, 1.6, 0.42, 0.26, 0.12, 0.03, 'lamp_ring')
+    plate('display', sx * 0.74, 3.07, 0.8, 0.17, 0.07, 0.02, 'cab_black', 0.008)
+    plate('display_led', sx * 0.74, 3.07, 0.56, 0.05, 0.02, 0.004, 'led', 0.026)
+# The black band: a panel of its own, rounded at the ends, wrapping toward the corners.
+plate('black_band', 0, 1.6, 3.0, 0.42, 0.19, 0.012, 'cab_black')
+for sx in (1, -1):
+    # Lower headlights: reflector, lens, ring.
+    plate('headlight_ring', sx * 1.0, 1.6, 0.42, 0.26, 0.12, 0.035, 'lamp_ring', 0.01)
     for dx in (-0.09, 0.09):
-        disc(0.07, 0.03, (sx * 1.0 + dx, YF - 0.04, 1.6), 'lamp', (math.pi / 2, 0, 0))
+        disc(0.072, 0.02, (sx * 1.0 + dx, YF - 0.045, 1.6), 'lamp', (math.pi / 2, 0, 0), 20)
+        disc(0.06, 0.01, (sx * 1.0 + dx, YF - 0.058, 1.6), 'lens', (math.pi / 2, 0, 0), 20)
 # The twin headlight at the top, centred.
-plate('headlight_ring', 0, 3.34, 0.42, 0.22, 0.1, 0.03, 'lamp_ring')
+plate('headlight_ring', 0, 3.34, 0.42, 0.22, 0.1, 0.035, 'lamp_ring')
 for dx in (-0.09, 0.09):
-    disc(0.07, 0.03, (dx, YF - 0.04, 3.34), 'lamp', (math.pi / 2, 0, 0))
+    disc(0.072, 0.02, (dx, YF - 0.035, 3.34), 'lamp', (math.pi / 2, 0, 0), 20)
+    disc(0.06, 0.01, (dx, YF - 0.048, 3.34), 'lens', (math.pi / 2, 0, 0), 20)
 # Red marker dots on the black band, the two tail boards below it.
 for x in (-0.32, 0.02):
     for z in (1.5, 1.7):
-        disc(0.03, 0.01, (x, YF - 0.005, z), 'red', (math.pi / 2, 0, 0), 12)
-plate('tailboard', -0.62, 1.42, 0.24, 0.22, 0.01, 0.01, 'white', 0.01)
+        disc(0.03, 0.012, (x, YF - 0.02, z), 'red', (math.pi / 2, 0, 0), 12)
+plate('tailboard', -0.62, 1.42, 0.24, 0.22, 0.015, 0.01, 'white', 0.012)
 for dx in (-0.05, 0.05):
     for dz in (-0.05, 0.05):
-        disc(0.025, 0.01, (-0.62 + dx, YF - 0.025, 1.42 + dz), 'red', (math.pi / 2, 0, 0), 12)
-plate('tailboard', 0.42, 1.42, 0.24, 0.22, 0.01, 0.01, 'white', 0.01)
+        disc(0.025, 0.01, (-0.62 + dx, YF - 0.03, 1.42 + dz), 'red', (math.pi / 2, 0, 0), 12)
+plate('tailboard', 0.42, 1.42, 0.24, 0.22, 0.015, 0.01, 'white', 0.012)
 for a in (45, -45):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0.42, YF - 0.027, 1.42), rotation=(0, math.radians(a), 0), scale=(0.26, 0.006, 0.03))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0.42, YF - 0.032, 1.42), rotation=(0, math.radians(a), 0), scale=(0.26, 0.006, 0.03))
     bpy.context.active_object.data.materials.append(M['red'])
-# The unit number under the railway's mark, between the windscreens.
-for dz, w in ((2.66, 0.3), (2.52, 0.3)):
-    plate('mark', 0, dz, w, 0.025, 0.005, 0.004, 'red', 0.002)
+# Panel seams: where the nose meets the body, and the joint between yellow and cream.
+for sx in (1, -1):
+    box('seam', (sx * (HW + 0.001), Y0 - 0.004, (FLOOR + CANT) / 2), (0.004, 0.008, CANT - FLOOR), 'dark')
+plate('seam', 0, 1.312, 3.12, 0.01, 0.004, 0.002, 'dark', 0.0)
+# The unit number between the windscreens, under red bars.
+for dz in (2.66, 2.56):
+    plate('mark', 0, dz, 0.34, 0.035, 0.008, 0.004, 'red', 0.002)
 bpy.ops.object.text_add(location=(0, YF - 0.008, 2.3), rotation=(math.pi / 2, 0, 0))
 num = bpy.context.active_object; num.name = 'cab_number'
 num.data.body = NUMBER[:-1]; num.data.size = 0.17; num.data.align_x = 'CENTER'; num.data.align_y = 'CENTER'
 num.data.extrude = 0.003; num.data.materials.append(M['cab_black'])
-num.rotation_euler = (math.pi / 2, 0, 0)   # stands in the front plane, read from in front (-y)
 
 # Horns on the roof corners, pointing ahead.
 for sx in (1, -1):
     x = sx * 1.15; z = roof_z(1.15)
     tube('horn_mount', (x, STRAIGHT + 0.1, z), (x, STRAIGHT - 0.1, z + 0.06), 0.03, 'dark')
-    bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.07, radius2=0.025, depth=0.2,
+    bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=0.07, radius2=0.025, depth=0.2,
                                     location=(x, STRAIGHT - 0.2, z + 0.07), rotation=(math.pi / 2, 0, 0))
     bpy.context.active_object.data.materials.append(M['lamp_ring'])
-# A grab handle by the cab door, outside the nose.
+# Grab handles by the cab doors, on the nose's sides.
 for sx in (1, -1):
     tube('cab_handle', (sx * (HW + 0.05), Y0 - 0.1, FLOOR + 0.3), (sx * (HW + 0.05), Y0 - 0.1, FLOOR + 1.5), 0.015, 'steel')
 
+# --- The cab door's leaf: hinged at its front edge, swung open into the cab.
+# Rotate it about its hinge (Z) back to 0 to close it.
+ey, ew = SINGLE_DOOR
+zc = (FLOOR - 0.04 + DOOR_TOP - 0.02) / 2; eh = DOOR_TOP - 0.02 - (FLOOR - 0.04)
+for sx in (1, -1):
+    leaf = bevel(box('cab_door_leaf', (0, ew / 2, 0), (0.04, ew - 0.01, eh - 0.01), 'cab_cream'), 0.008)
+    parts = [leaf,
+             box('cab_door_band', (sx * 0.021, ew / 2, (BAND[0] + BAND[1]) / 2 - zc), (0.003, ew - 0.01, BAND[1] - BAND[0]), 'cab_line'),
+             box('cab_door_window', (0, ew / 2, 2.45 - zc), (0.05, ew - 0.2, 0.55), 'cab_glass'),
+             box('cab_door_handle', (sx * 0.035, ew - 0.1, 2.0 - zc), (0.02, 0.03, 0.25), 'steel')]
+    for o in parts:
+        o.location = (sx * (HW - T_WALL / 2), ey - ew / 2, zc)
+        o.rotation_euler = (0, 0, sx * math.radians(78))
+
+# --- Inside the cab: the driver's desk under the windscreens, the seat on the left
+# (looking ahead), the floor.
+DESK_Y = YF + SHELL + 0.32
+box('cab_floor', (0, (YF + CAB[1]) / 2, FLOOR + 0.005), (2 * IW, CAB[1] - YF - 0.1, 0.01), 'tread')
+bevel(box('cab_desk', (0, DESK_Y, FLOOR + 0.45), (2.7, 0.56, 0.9), 'cab_desk'), 0.02)
+console = bevel(box('cab_console', (0, 0, 0), (2.6, 0.42, 0.05), 'cab_desk'), 0.01)
+console.location = (0, DESK_Y + 0.1, FLOOR + 0.98); console.rotation_euler = (math.radians(-22), 0, 0)
+for x, z, s in ((0.55, 1.02, 0.06), (0.8, 1.02, 0.05), (1.0, 1.0, 0.04)):   # controllers
+    tube('cab_lever', (x, DESK_Y + 0.15, FLOOR + z), (x, DESK_Y + 0.2, FLOOR + z + 0.16), 0.012, 'dark')
+    disc(s / 2, 0.03, (x, DESK_Y + 0.2, FLOOR + z + 0.17), 'dark')
+for x in (0.35, 0.7, 1.0):                                                   # gauges
+    disc(0.05, 0.01, (x, DESK_Y + 0.06, FLOOR + 1.0), 'white', (math.radians(68), 0, 0), 16)
+bevel(box('cab_seat', (0.75, DESK_Y + 0.75, FLOOR + 0.5), (0.48, 0.45, 0.1), 'seat'), 0.02)
+bevel(box('cab_seat_back', (0.75, DESK_Y + 0.97, FLOOR + 0.82), (0.48, 0.08, 0.55), 'seat'), 0.02)
+tube('cab_seat_post', (0.75, DESK_Y + 0.75, FLOOR), (0.75, DESK_Y + 0.75, FLOOR + 0.45), 0.03, 'steel')
+
 # --- Below the front: buffer beam, buffers, coupler, cowcatcher.
-box('buffer_beam', (0, YF + 0.15, 0.86), (2.7, 0.3, 0.28), 'cab_cream')
+bevel(box('buffer_beam', (0, YF + 0.15, 0.86), (2.7, 0.3, 0.28), 'cab_cream'), 0.015)
 for sx in (1, -1):
     tube('buffer_stem', (sx * 0.95, YF + 0.05, 0.86), (sx * 0.95, YF - 0.32, 0.86), 0.06, 'steel', 12)
     disc(0.21, 0.04, (sx * 0.95, YF - 0.34, 0.86), 'steel', (math.pi / 2, 0, 0), 24)
-box('coupler', (0, YF - 0.25, 0.84), (0.25, 0.55, 0.2), 'dark')
+bevel(box('coupler', (0, YF - 0.25, 0.84), (0.25, 0.55, 0.2), 'dark'), 0.015)
 box('cowcatcher_frame', (0, YF - 0.12, 0.7), (2.6, 0.08, 0.05), 'steel')
 box('cowcatcher_frame', (0, YF - 0.2, 0.22), (2.4, 0.08, 0.05), 'steel')
 for k in range(15):
