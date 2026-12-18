@@ -145,11 +145,11 @@
       {
         "type": "A",
         "south": [
-          "first"
-        ],
-        "north": [
           "senior",
           "general"
+        ],
+        "north": [
+          "first"
         ]
       },
       {

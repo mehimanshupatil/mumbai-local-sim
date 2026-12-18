@@ -31,11 +31,8 @@ describe.each(Object.entries(plans))('the %s-coach Western Rake', (length, coach
     }
   })
 
-  it('gives first class the Virar half of a Coach it shares only with general', () => {
-    const kinds = (c: Coach) => new Set([...c.south, ...c.north])
-    for (const c of coaches.filter((c) => kinds(c).size === 2 && holds(c, 'first') && holds(c, 'general'))) {
-      expect(c.north).toEqual(['first'])
-    }
+  it('always gives first class the Virar half of its Coach', () => {
+    for (const c of coaches.filter((c) => holds(c, 'first'))) expect(c.north).toEqual(['first'])
   })
 
   it('seats senior citizens at the Churchgate-side door of their half', () => {
