@@ -22,7 +22,7 @@ const ASPECT = (T.SIDE_H / ZS) / (W / Lo.L)
 const text = (y, z, size, str, attrs = '') =>
   `<text transform="translate(${X(y)} ${Y(z)}) scale(1 1)" font-size="${size}" ${attrs}>${str}</text>`
 const win = (y, grow = 0) => `<rect x="${X(y - Lo.WIN_W / 2 - grow)}" y="${Y(Lo.WIN_HI + grow)}" width="${Lo.WIN_W + 2 * grow}" height="${Lo.WIN_HI - Lo.WIN_LO + 2 * grow}" rx="${Lo.WIN_R + grow}" ry="${Lo.WIN_R + grow}"`
-const svg = (body, bg) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+const svg = (body, bg, crisp = false) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"${crisp ? ' shape-rendering="crispEdges"' : ''}>
 <rect width="${W}" height="${H}" fill="${bg}"/>${body}</svg>`
 const font = `font-family="Arial, Helvetica, sans-serif" font-weight="bold"`
 const deva = `font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif" font-weight="600"`
@@ -74,11 +74,11 @@ const iconBoard = () => `<rect width="${BOARD_W}" height="0.21" rx="0.015" fill=
   <g transform="translate(0.035 0.035) scale(0.62)">${wheelchair(0, 0).replace('scale(0.0045)', 'scale(0.0045)')}</g>
   <g transform="translate(0.245 0.035) scale(0.62)">${crab(0, 0)}</g>`
 // A board of sections; each section is lines of [text, isDevanagari].
-const textBoard = (sections, size = 0.03, lead = 0.046) => {
+const textBoard = (sections, size = 0.03, lead = 0.046, centre = false) => {
   let y = 0, body = ''
   sections.forEach((lines, k) => {
     if (k) body += `<line x1="0.012" y1="${y}" x2="${BOARD_W - 0.012}" y2="${y}" stroke="#222" stroke-width="0.005"/>`
-    lines.forEach(([t, dv]) => { y += lead; body += `<text x="0.02" y="${y - 0.012}" font-size="${dv ? size : size * 0.8}" ${dv ? deva : font} fill="#111">${t}</text>` })
+    lines.forEach(([t, dv]) => { y += lead; body += `<text x="${centre ? BOARD_W / 2 : 0.02}" y="${y - 0.012}" ${centre ? 'text-anchor="middle"' : ''} font-size="${dv ? size : size * 0.8}" ${dv ? deva : font} fill="#111">${t}</text>` })
     y += 0.012
   })
   return { h: y, svg: body }
@@ -87,7 +87,7 @@ const boards = (y0, list) => {
   let z = Lo.DOOR_TOP - 0.3, out = ''
   for (const b of list) {
     const { h, svg } = b === 'icons' ? { h: 0.21, svg: iconBoard() } : b
-    out += `<g transform="translate(${X(y0)} ${Y(z)})">${b === 'icons' ? '' : `<rect width="${BOARD_W}" height="${h}" rx="0.015" fill="#f4f1e6" stroke="#222" stroke-width="0.007"/>`}${svg}</g>`
+    out += `<g transform="translate(${X(y0)} ${Y(z)})">${b === 'icons' || b === seniorBoard ? '' : `<rect width="${BOARD_W}" height="${h}" rx="0.015" fill="#f4f1e6" stroke="#222" stroke-width="0.007"/>`}${svg}</g>`
     z -= h + 0.035
   }
   return out
@@ -104,6 +104,31 @@ const ACT = textBoard([
   [['दिव्यांग अधिनियम 2016', 1], ['अंतर्गत अतिक्रमण करणाऱ्यांवर', 1], ['दंडात्मक कारवाई केली जाईल.', 1]],
   [['दिव्यांग अधिनियम 2016 के', 1], ['तहत अतिक्रमियों पर मुकदमा', 1], ['चलाया जायेगा।', 1]],
   [['TRESPASSERS WILL BE', 0], ['PROSECUTED UNDER', 0], ['DISABILITIES ACT 2016.', 0]]], 0.029, 0.044)
+// Senior citizens (seats 1 to 7 of a second-class compartment), after the reference
+// photos: a large yellow square with a seated figure and a cane on one side of the
+// door, a board on the other. The figure is our own drawing.
+const seniorFigure = (fill) => `<g fill="${fill}" stroke="${fill}">
+  <circle cx="0.36" cy="0.14" r="0.075" stroke="none"/>
+  <path d="M0.3 0.25 L0.3 0.55 L0.56 0.55 L0.56 0.8" fill="none" stroke-width="0.07" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M0.2 0.3 L0.2 0.62 L0.42 0.62" fill="none" stroke-width="0.04" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M0.3 0.36 L0.62 0.4 L0.66 0.86" fill="none" stroke-width="0.03" stroke-linecap="round"/></g>`
+const seniorSquare = (y0) => `<g transform="translate(${X(y0 + 0.03)} ${Y(Lo.DOOR_TOP - 0.36)})">
+  <rect width="0.36" height="0.4" rx="0.02" fill="#e9a823"/>
+  <g transform="translate(0.03 0.03) scale(0.36)">${seniorFigure('#f6f4ee')}</g></g>`
+const seniorBoard = (() => {
+  const t = textBoard([
+    [['द्वितीय श्रेणी', 1], ['ज्येष्ठ नागरिकांसाठी', 1], ['24 तास', 1], ['बैठक क्र. 1 ते 7 पर्यंत', 1]],
+    [['दूसरा दर्जा', 1], ['वरिष्ठ नागरिकों के लिए', 1], ['24 घंटे', 1], ['आसन क्र. 1 से 7 तक', 1]],
+    [['SECOND CLASS', 0], ['FOR SENIOR CITIZENS', 0], ['24 HRS', 0], ['SEAT No. 1 TO 7', 0]]], 0.031, 0.041, true)
+  const top = 0.15
+  return { h: t.h + top, svg: `<rect width="${BOARD_W}" height="${t.h + top}" rx="0.02" fill="#f4f1e6" stroke="#222" stroke-width="0.007"/>
+  <rect x="${BOARD_W / 2 - 0.06}" y="0.02" width="0.12" height="0.11" fill="#111"/>
+  <g transform="translate(${BOARD_W / 2 - 0.05} 0.025) scale(0.1)">${seniorFigure('#f6f4ee')}</g>
+  <line x1="0" y1="${top}" x2="${BOARD_W}" y2="${top}" stroke="#222" stroke-width="0.005"/>
+  <g transform="translate(0 ${top})">${t.svg}</g>` }
+})()
+const senior = (d) => mark(signLeft(d), 2) + seniorSquare(signLeft(d)) +
+  mark(signRight(d), 2) + boards(signRight(d), [seniorBoard])
 const disabled = (d) => mark(signLeft(d), 2) + boards(signLeft(d), ['icons', RESERVED, PREGNANCY]) +
   mark(signRight(d), 2) + boards(signRight(d), ['icons', ACT])
 // The ladies' portrait: a large oval with a red ring, a woman in a grey blazer
@@ -143,7 +168,7 @@ const LADIES = {
   first: [['प्रथम श्रेणी - फक्त स्त्रियांसाठी', 'सकाळी ५:३० ते रात्री ११ पर्यंत'], ['पहला दर्जा - केवल महिलाओं के लिए', 'सुबह ५:३० से रात्रि ११ तक'], ['FIRST CLASS FOR LADIES ONLY', '5:30 AM TO 11:00 PM']],
 }
 // Styles, in style-number order: 0 second, 1 first, 2 disabled, 3 ladies second (green),
-// 4 ladies first 24 h (red), 5 second violet, 6 ladies first (blue).
+// 4 ladies first 24 h (red), 5 second violet, 6 ladies first (blue), 7 senior citizens.
 const STYLES = {
   second: (d) => signs(d, 2, SECOND),
   first: (d) => signs(d, 1, FIRST),
@@ -152,6 +177,7 @@ const STYLES = {
   'ladies-first24': (d) => ladies(d, 1, LADIES.first24),
   'second-violet': (d) => signs(d, 2, SECOND),
   'ladies-first': (d) => ladies(d, 1, LADIES.first),
+  senior,
 }
 // Art common to every style: the flag by the middle door.
 const common = flag(Lo.DOORS[2] + Lo.DOOR_W / 2 + PW + 0.1, 3.12)
@@ -160,7 +186,7 @@ const art = Object.fromEntries(Object.entries(STYLES).map(([k, f]) =>
 // Each door's neighbourhood, one channel per door: where its style's art applies.
 const areas = svg(`${sideOpen}
   ${Lo.DOORS.map((d, i) => rect(d - Lo.DOOR_W / 2 - PW - 0.1, d + Lo.DOOR_W / 2 + PW + 0.1, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${Math.round(((i + 1) * 255) / 4)},0)"`)).join('')}
-</g>`, '#000')
+</g>`, '#000', true)
 
 // --- detail: brightness multiplier (seams, rivets, grilles, dirt) -----------
 const streaks = Lo.WINDOWS.flatMap((y) => [y - Lo.WIN_W / 2 + 0.06, y + Lo.WIN_W / 2 - 0.06]).map((y, i) =>
@@ -209,7 +235,7 @@ const doors = svg(`${sideOpen}
     rect(y0, y0 + PANEL_W, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${doorId(i)},255)"`)).join('')).join('')}
   ${Lo.DOORS.map((d, i) => [d - Lo.DOOR_W / 2 - PANEL_W, d + Lo.DOOR_W / 2].map((y0) =>
     rect(y0, y0 + PANEL_W, Lo.BAND[0], Lo.BAND[1], `fill="rgb(128,${doorId(i)},0)"`)).join('')).join('')}
-</g>`, '#000')
+</g>`, '#000', true)
 
 ;(async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
