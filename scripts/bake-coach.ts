@@ -3,7 +3,7 @@
  * drawn as SVG in metres and rendered by Chromium (scripts/coach/textures.mjs),
  * then Blender builds the geometry, bakes ambient occlusion and writes the
  * model (scripts/coach/coach.py, interior.py, pantograph.py), once per Coach
- * type (`pnpm bake:coach [A B]`). Everything it writes lands in
+ * type (`pnpm bake:coach [A B C]`). Everything it writes lands in
  * assets/coach/<type>/ and is committed, so the raw pieces are there to reuse:
  *
  *   assets/coach/<type>/textures/  mask, detail, doors, areas, art-* (.svg + .png)
@@ -28,8 +28,8 @@ function run(cmd: string, args: string[]): void {
   if (r.status !== 0) throw new Error(`${path.basename(cmd)} failed (${r.status ?? r.error?.message})`)
 }
 
-// One body, one folder per Coach type: A trailer, B motor coach (C cab coach to come).
-const types = process.argv.slice(2).length ? process.argv.slice(2) : ['A', 'B']
+// One body, one folder per Coach type: A trailer, B motor coach, C cab coach.
+const types = process.argv.slice(2).length ? process.argv.slice(2) : ['A', 'B', 'C']
 for (const type of types) {
   run(process.execPath, [path.join(root, 'scripts/coach/textures.mjs'), type])
   run(blender, ['-b', '--factory-startup', '-P', path.join(root, 'scripts/coach/coach.py'), '--', path.join(out, type), type])

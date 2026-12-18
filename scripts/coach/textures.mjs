@@ -38,24 +38,23 @@ const deva = `font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif
 const view = (m) => {
   const f = (y) => m * y
   const S = { m, DOORS: Lo.DOORS.map(f), WINDOWS: Lo.WINDOWS.map(f) }
-  if (Lo.EQUIP) {
-    S.EQUIP_PANEL = Lo.EQUIP_PANEL.map(f)
-    S.EQUIP_DOOR = [f(Lo.EQUIP_DOOR[0]), Lo.EQUIP_DOOR[1]]
-  }
+  if (Lo.EQUIP_PANEL) S.EQUIP_PANEL = Lo.EQUIP_PANEL.map(f)
+  if (Lo.SINGLE_DOOR) S.SINGLE_DOOR = [f(Lo.SINGLE_DOOR[0]), Lo.SINGLE_DOOR[1]]
   S.at = f
   return S
 }
 const SIDES = [view(1), view(-1)]
+const SH = Lo.SHIFT ?? 0   // a longer coach type moves the trailer's lettering with its doors
 const maskSide = (S) => `
   ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.BAND[1], 'fill="#f00"')}
   ${rect(-Lo.L / 2, Lo.L / 2, Lo.LINE[0], Lo.LINE[1], 'fill="#f00"')}
   ${S.EQUIP_PANEL ? `<polygon fill="#f00" points="${X(S.EQUIP_PANEL[0])},${Y(Lo.LINE[1])} ${X(S.EQUIP_PANEL[1])},${Y(Lo.LINE[1])} ${X(S.EQUIP_PANEL[2])},${Y(T.Z0)} ${X(S.EQUIP_PANEL[0])},${Y(T.Z0)}"/>` : ''}
   ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.FLOOR + 0.05, 'fill="#0f0"')}
   ${S.EQUIP_PANEL ? textc(S.at(Lo.EQUIP_PANEL[0] + 1.25), 2.33, 0.78, 'परे', `${deva} fill="#0f0"`) + textc(S.at(Lo.EQUIP_PANEL[0] + 1.25), 1.39, 0.86, 'WR', `${font} fill="#0f0"`) : ''}
-  ${textc(S.at(Lo.WR_AT ?? -5.45), Lo.BAND[0] + 0.07, 0.4, 'WR', `${font} fill="#0f0" letter-spacing="0.02"`)}
-  ${textc(S.at(4.75), Lo.BAND[0] + 0.12, 0.24, 'पश्चिम रेलवे', `${deva} fill="#0f0"`)}
-  ${textc(S.at(-0.5), 3.07, 0.105, 'WESTERN RAILWAY', `${font} fill="#00f"`)}
-  ${textc(S.at(-9.95), 3.07, 0.12, Lo.NUMBER, `${font} fill="#00f"`)}`
+  ${textc(S.at(Lo.WR_AT ?? -5.45 + SH), Lo.BAND[0] + 0.07, 0.4, 'WR', `${font} fill="#0f0" letter-spacing="0.02"`)}
+  ${textc(S.at(4.75 + SH), Lo.BAND[0] + 0.12, 0.24, 'पश्चिम रेलवे', `${deva} fill="#0f0"`)}
+  ${textc(S.at(-0.5 + SH), 3.07, 0.105, 'WESTERN RAILWAY', `${font} fill="#00f"`)}
+  ${textc(S.at(-9.95 + SH), 3.07, 0.12, Lo.NUMBER, `${font} fill="#00f"`)}`
 const mask = svg(SIDES.map((S, k) => `${sideAt(k)}${maskSide(S)}</g>`).join(''), '#000')
 
 // --- paint: fixed-colour art (flag, class boards), alpha where it applies ----
@@ -216,9 +215,9 @@ const seams = [...doorEnds.map((y, i) => y + (i % 2 ? 0.14 : -0.14)), -Lo.L / 2 
   .map((y) => rect(y - 0.006, y + 0.006, Lo.FLOOR, Lo.CANT, 'fill="#000" opacity="0.35"')).join('')
 const rivets = [1.12, 3.18].map((z) => Array.from({ length: Math.floor(Lo.L / 0.16) }, (_, i) =>
   `<circle cx="${0.08 + i * 0.16}" cy="${Y(z)}" r="0.009" fill="#000" opacity="0.3"/>`).join('')).join('')
-// The equipment room's single door sits flush: its outline is a dark gap with a rounded top.
-const equipDoor = S.EQUIP_DOOR ? (() => {
-  const [c, w] = S.EQUIP_DOOR, z0 = Lo.FLOOR - 0.04, z1 = Lo.DOOR_TOP - 0.02
+// The single door (equipment room or cab) sits recessed: its outline is a dark gap with a rounded top.
+const equipDoor = S.SINGLE_DOOR ? (() => {
+  const [c, w] = S.SINGLE_DOOR, z0 = Lo.FLOOR - 0.04, z1 = Lo.DOOR_TOP - 0.02
   return `<rect x="${X(c - w / 2)}" y="${Y(z1)}" width="${w}" height="${z1 - z0}" rx="0.09" fill="none" stroke="#1a1712" stroke-width="0.018" opacity="0.85"/>
   <rect x="${X(c - w / 2) + 0.06}" y="${Y(z1) + 0.06}" width="${w - 0.12}" height="${z1 - z0 - 0.12}" rx="0.06" fill="none" stroke="#000" stroke-width="0.006" opacity="0.25"/>`
 })() : ''

@@ -86,10 +86,6 @@
     -10.35,
     -5.2
    ],
-   "EQUIP_DOOR": [
-    -9.7,
-    0.75
-   ],
    "EQUIP_PANEL": [
     -9.23,
     -6.75,
@@ -111,8 +107,64 @@
    "EXHAUST": [
     -4.1,
     -1
+   ],
+   "SINGLE_DOOR": [
+    -9.7,
+    0.75
+   ]
+  },
+  "C": {
+   "NUMBER": "6064C",
+   "L": 23.0,
+   "SHIFT": 1.15,
+   "DOORS": [
+    -6.65,
+    -1.45,
+    3.75,
+    8.95
+   ],
+   "WINDOWS": [
+    -9.83,
+    -8.57,
+    -4.67,
+    -3.43,
+    0.53,
+    1.77,
+    5.73,
+    6.97,
+    10.87
+   ],
+   "CAB": [
+    -11.5,
+    -10.35
+   ],
+   "SINGLE_DOOR": [
+    -10.92,
+    0.62
+   ],
+   "NOSE": 0.7,
+   "BOGIES": [
+    -8.4,
+    8.6
+   ],
+   "EXHAUST": [
+    -10.1,
+    -1
+   ],
+   "DOOR_STYLES": [
+    2,
+    0,
+    3,
+    3
+   ],
+   "BAY_KINDS": [
+    "second",
+    "second",
+    "second",
+    "second",
+    "second"
    ]
   }
  },
- "TYPES_NOTE": "Each coach type overrides the trailer (A) above. B, motor coach: the trailer with its first door and the two windows beside it replaced by the equipment room (EQUIP, y from-to), a single closed door (centre, width) and a slanted violet panel (left edge, top-right, bottom-right), pantograph centred at PANTOGRAPH. Measured on a square-on frame against the 1.4 m doorway. EXHAUST: the roof exhaust box's centre (y) and which way its hatch faces (+1/-1); every coach has one near an end (photos of 5527A, 5528C, 5173: the trailer's sits ~2 m from its outer end)."
+ "TYPES_NOTE": "Each coach type overrides the trailer (A) above. B, motor coach: the trailer with its first door and the two windows beside it replaced by the equipment room (EQUIP, y from-to), a single closed door (SINGLE_DOOR: centre, width) and a slanted violet panel (left edge, top-right, bottom-right), pantograph centred at PANTOGRAPH. Measured on a square-on frame against the 1.4 m doorway. EXHAUST: the roof exhaust box's centre (y) and which way its hatch faces (+1/-1); every coach has one near an end (photos of 5527A, 5528C, 5173: the trailer's sits ~2 m from its outer end). C, cab coach: the trailer lengthened at its cab (-y) end, measured on the square-on photo of 5528C and the close-up of 5173C: from the cab front, the cab (CAB, y from-to) with its closed side door, one extra window, then the trailer's doors and windows unchanged, all moved SHIFT along so the body stays centred; NOSE is the cab front's depth beyond the body."
 }

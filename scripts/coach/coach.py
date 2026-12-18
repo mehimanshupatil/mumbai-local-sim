@@ -3,7 +3,7 @@ Blender frame: X across, Y along the coach, Z up, rail top at z 0."""
 import bpy, bmesh, math, sys, os
 from mathutils import Vector
 
-# Usage: blender -b --factory-startup -P coach.py -- <assets/coach/TYPE> <TYPE: A trailer | B motor>
+# Usage: blender -b --factory-startup -P coach.py -- <assets/coach/TYPE> <TYPE: A trailer | B motor | C cab>
 # Reads textures/ there, writes ao.png, coach.glb, coach.blend and preview.png there.
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(argv[0])
@@ -15,6 +15,7 @@ TYPE = argv[1] if len(argv) > 1 else 'A'
 globals().update({k: v for k, v in LAYOUT.items() if k not in ('TEX', 'TYPES', 'TYPES_NOTE')})
 globals().update(LAYOUT['TYPES'][TYPE])
 EQUIP = globals().get('EQUIP'); PANTOGRAPH = globals().get('PANTOGRAPH')
+CAB = globals().get('CAB'); SINGLE_DOOR = globals().get('SINGLE_DOOR')
 TEX = LAYOUT['TEX']
 WHEEL_R = 0.476
 BOGIES = LAYOUT['BOGIES']
@@ -72,6 +73,7 @@ for i in range(1, 9):   # gentle roof arc to the crown
 right = [(x, z) for x, z in prof]
 left = [(-x, z) for x, z in reversed(prof[:-1])]
 ring = right + left[1:] if right[-1][0] < 1e-6 else right + left
+SECTION = ring   # the outer section, kept for the cab nose (ring is reused below)
 bm = bmesh.new()
 front = [bm.verts.new((x, -L / 2, z)) for x, z in ring]
 back = [bm.verts.new((x, L / 2, z)) for x, z in ring]
@@ -116,8 +118,8 @@ def cut(target, c, s, r=0.0):
 
 # Hollow the shell: the saloon is the body's own section, scaled in by the wall.
 T_WALL = 0.06; IW = HW - T_WALL; END_WALL = 0.12
-# The saloon runs from the end wall, or on a motor coach from its equipment room's bulkhead.
-SALOON0 = EQUIP[1] if EQUIP else -L / 2 + END_WALL
+# The saloon runs from the end wall, or from the bulkhead of a motor coach's equipment room or a cab.
+SALOON0 = EQUIP[1] if EQUIP else CAB[1] if CAB else -L / 2 + END_WALL
 K_IN = (ROOF - T_WALL - FLOOR) / (ROOF - FLOOR)
 inner_right = [(0, FLOOR), (IW, FLOOR)] + [(x * IW / HW, FLOOR + (z - FLOOR) * K_IN) for x, z in prof[4:]]
 def ceiling_z(x):
@@ -174,12 +176,12 @@ for y in WINDOWS:
         cut(ring, (sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), (0.1, WIN_W, WIN_HI - WIN_LO), WIN_R)
         box('bar', (sx * (HW - 0.03), y, (WIN_LO + WIN_HI) / 2), (0.02, WIN_W, 0.02), 'steel')
 
-# Motor coach: the equipment room's single closed door, set 35 mm into the side as on
-# the real coach, in body colour (the cut's faces come in dark and are put back to
+# The single closed door of a motor coach's equipment room or a cab, set 35 mm into the
+# side as on the real coach, in body colour (the cut's faces come in dark and are put back to
 # body); its outline gap is in the detail texture; a handle and three hinges.
 EQ_RECESS = 0.035
-if EQUIP:
-    ey, ew = EQUIP_DOOR
+if SINGLE_DOOR:
+    ey, ew = SINGLE_DOOR
     zc = (FLOOR - 0.04 + DOOR_TOP - 0.02) / 2; eh = DOOR_TOP - 0.02 - (FLOOR - 0.04)
     for sx in (1, -1):
         cut(body, (sx * HW, ey, zc), (2 * EQ_RECESS, ew, eh), 0.09)
@@ -220,14 +222,16 @@ for by in BOGIES:
         bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.09, depth=1.6, location=(0, by + ay, WHEEL_R), rotation=(0, math.pi / 2, 0))
         bpy.context.active_object.data.materials.append(M['steel'])
 
-# Ends: a dark gangway bellows frame.
-for sy in (1, -1):
+# Ends: a dark gangway bellows frame (a cab coach has one only at its coupled end).
+for sy in ((1,) if CAB else (1, -1)):
     box('gangway', (0, sy * (L / 2 + 0.06), (FLOOR + DOOR_TOP) / 2 + 0.1), (1.3, 0.14, DOOR_TOP - FLOOR + 0.2), 'dark')
 
 exec(open(os.path.join(os.path.dirname(__file__), 'interior.py')).read())
 exec(open(os.path.join(os.path.dirname(__file__), 'roof.py')).read())
 if PANTOGRAPH is not None:
     exec(open(os.path.join(os.path.dirname(__file__), 'pantograph.py')).read())
+if CAB:
+    exec(open(os.path.join(os.path.dirname(__file__), 'cab.py')).read())
 
 # --- Textures: UVs onto the atlas, baked shadowing, the livery material -----
 H_TEX = 2 * TEX['SIDE_H'] + TEX['ROOF_H']   # right side, left side, roof
