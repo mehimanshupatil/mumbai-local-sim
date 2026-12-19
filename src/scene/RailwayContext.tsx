@@ -9,7 +9,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, MeshStandardMaterial, Shap
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { decodeContext, type ContextCollection } from '../data/context'
 import type { NetworkData } from '../data/network-types'
-import { TRACK_LIFT, trackRibbonGeometry } from './Corridor'
+import { TRACK_LIFT, trackRibbonGeometry } from './track-ribbon'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import {
