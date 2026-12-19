@@ -71,8 +71,9 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       gl={{ logarithmicDepthBuffer: true }}
       // Desktop keeps r3f's default pixel ratio (forcing full retina 2.0
       // costs half the frame rate); coarse-pointer devices clamp lower.
-      // A retina screen at 2x shades four times the pixels of 1x; 1.5 looks nearly as sharp at half the cost.
-      dpr={[1, 1.5]}
+      // The screen's own pixel ratio, up to 2: below it a retina screen's
+      // image is stretched up, and the scene looked soft.
+      dpr={[1, 2]}
       camera={{
         // See LANDING_UP/LANDING_SOUTH — from here the line recedes toward a
         // hazed horizon with sky above it (see Atmosphere).
