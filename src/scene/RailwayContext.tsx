@@ -29,6 +29,7 @@ import {
   PLATFORM_H,
 } from './StationDressing'
 import { createTrackTexture } from './track-texture'
+import { holedForNearTrack } from './near-track-disc'
 import { buildTrainTrack } from './track-geometry'
 
 /** Side of a culling tile. */
@@ -165,7 +166,8 @@ export function RailwayContext({
   const materials = useMemo(
     () => ({
       ballast: new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }),
-      rails: new MeshStandardMaterial({ map: texture, roughness: 0.95 }),
+      // Hidden near the camera, where the track kit lays real rails (TrackKit.tsx).
+      rails: holedForNearTrack(new MeshStandardMaterial({ map: texture, roughness: 0.95 })),
       platforms: new MeshStandardMaterial({ color: PLATFORM_COLOR, roughness: 0.9, side: DoubleSide }),
     }),
     [texture],

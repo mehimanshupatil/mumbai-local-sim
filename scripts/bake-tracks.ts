@@ -26,6 +26,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeContext } from '../src/data/context'
+import { decodeBlock, type RailsIndex } from '../src/data/rails-blocks'
 import type { NetworkData } from '../src/data/network-types'
 import type { TrackLayout, TrackLayoutSection } from '../src/data/track-layout'
 import { createProjection } from '../src/scene/projection'
@@ -36,6 +37,7 @@ import { YARD_CAPACITY } from '../src/sim/simulate'
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..')
 const NETWORK = resolve(ROOT, 'src/data/western.json')
 const RAILWAY = resolve(ROOT, 'public/context/railway.pbf')
+const RAILS = resolve(ROOT, 'public/context/rails')
 const OUT = resolve(ROOT, 'src/data/western-tracks.json')
 
 /** Distance between cuts. */
@@ -58,6 +60,12 @@ const MIN_SPACING_M = 3.4
  * traced from imagery and come closer in places; they are eased apart.
  */
 export const MIN_TRACK_CENTRES_M = 4
+/** A Line's path is refined along the baked rails at this step, where it differs from its STEP_M path. */
+export const LINE_DETAIL_STEP_M = 5
+/** An OSM rail moves onto the baked rail (pnpm bake:rails) within this of it: the baked one is smoothed, and leaves at its turnout's real toe. */
+const SNAP_TO_BAKED_M = 1.5
+/** A refined sample is kept where it differs from the STEP_M path by more than this. */
+const DETAIL_MIN_M = 0.06
 /**
  * Where OSM maps fewer Western tracks than the Section has (a Track still
  * being built is mapped as railway=construction, which the context bake does
@@ -142,6 +150,34 @@ function runningRails(project: (p: [number, number]) => Point, other: boolean): 
     }
   }
   return out
+}
+
+/**
+ * The baked rails' track centrelines (`pnpm bake:rails`): OSM's, smoothed,
+ * with every turnout's lead curve from its real toe. What a train is drawn on.
+ */
+function bakedCentrelines(): Segment[] {
+  const index = JSON.parse(readFileSync(resolve(RAILS, 'index.json'), 'utf8')) as RailsIndex
+  const chunks = new Map<number, { s0: number; points: Point[] }[]>()
+  for (const k of index.blocks)
+    for (const r of decodeBlock(readFileSync(resolve(RAILS, `${k}.json`), 'utf8')).routes)
+      chunks.set(r.id, [...(chunks.get(r.id) ?? []), r])
+  const out: Segment[] = []
+  for (const list of [...chunks.keys()].sort((a, b) => a - b).map((id) => chunks.get(id)!)) {
+    list.sort((a, b) => a.s0 - b.s0)
+    const points = list.flatMap((c) => c.points)
+    for (let i = 1; i < points.length; i++)
+      if (points[i][0] !== points[i - 1][0] || points[i][1] !== points[i - 1][1]) out.push({ a: points[i - 1], b: points[i] })
+  }
+  return out
+}
+
+/** The offset in `row` nearest `o`, if within `maxM`; else `o`. */
+function snapTo(o: number, row: number[], maxM: number): number {
+  let best = o
+  let d = maxM
+  for (const r of row) if (Math.abs(r - o) <= d) [best, d] = [r, Math.abs(r - o)]
+  return best
 }
 
 /** A uniform grid over the segments, for cutting fast. */
@@ -233,16 +269,16 @@ function fanned(n: number, spacingM: number): number[] {
 }
 
 /**
- * Where the Western Route's OSM running rails cross the corridor at a
- * chainage, as offsets: what the bake fits the Tracks to, for tests to
- * check the result against.
+ * Where the Western Route's OSM running rails (or every baked track
+ * centreline, `baked`) cross the corridor at a chainage, as offsets: what the
+ * bake fits the Tracks to, for tests to check the result against.
  */
-export function railCrossingsAt(halfM = CUT_HALF_M): (chainageM: number) => number[] {
+export function railCrossingsAt(halfM = CUT_HALF_M, of: 'osm' | 'baked' = 'osm'): (chainageM: number) => number[] {
   const network = JSON.parse(readFileSync(NETWORK, 'utf8')) as NetworkData
   const projection = createProjection(network)
   const centre = buildTrainTrack(network, projection, 0)
-  const segments = runningRails(projection.toScene, false)
-  const near = indexSegments(segments, 200)
+  const segments = of === 'osm' ? runningRails(projection.toScene, false) : bakedCentrelines()
+  const near = indexSegments(segments, of === 'osm' ? 200 : 50)
   return (chainageM) => {
     const pose = poseAt(centre, chainageM)
     return crossings(segments, near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], halfM)
@@ -445,7 +481,10 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
     lines: [],
     yards: yardRoads(network, projection.toScene),
   }
-  layout.lines = linePaths(network, centre, segments, near, layout)
+  const baked = bakedCentrelines()
+  const paths = linePaths(network, centre, segments, near, { segments: baked, near: indexSegments(baked, 50) }, layout)
+  layout.lines = paths.lines
+  layout.lineDetail = paths.detail
   return { layout, report }
 }
 
@@ -464,8 +503,15 @@ function linePaths(
   centre: TrainTrack,
   segments: Segment[],
   near: ReturnType<typeof indexSegments>,
+  baked: { segments: Segment[]; near: ReturnType<typeof indexSegments> },
   layout: TrackLayout,
-): number[][] {
+): { lines: number[][]; detail: NonNullable<TrackLayout['lineDetail']> } {
+  const bakedAt = (m: number) => {
+    const pose = poseAt(centre, m)
+    return crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M)
+  }
+  // Which rail each Line takes is chosen on OSM's running rails (the other
+  // Routes' and the yards' left out); where on it, from the baked rails, below.
   const cuts: number[][] = []
   for (let m = 0; m <= network.lengthM; m += STEP_M) {
     const pose = poseAt(centre, m)
@@ -531,6 +577,7 @@ function linePaths(
   )
   // Rails OSM traces closer than two coaches can pass are eased apart, as the
   // Tracks are; Lines sharing a rail (within SAME_RAIL_M) move with it.
+  const eased = smooth.map((p) => p.map(() => false))
   for (let i = 0; i < smooth[0].length; i++) {
     const rails: { at: number; lines: number[] }[] = []
     for (const [line, path] of smooth.entries()) {
@@ -539,12 +586,49 @@ function linePaths(
       else rails.push({ at: path[i], lines: [line] })
     }
     rails.sort((a, b) => a.at - b.at)
-    const eased = spreadApart(rails.map((r) => r.at))
+    const apart = spreadApart(rails.map((r) => r.at))
     rails.forEach((r, k) => {
-      for (const line of r.lines) smooth[line][i] += eased[k] - r.at
+      for (const line of r.lines) {
+        smooth[line][i] += apart[k] - r.at
+        if (Math.abs(apart[k] - r.at) > 0.01) eased[line][i] = true
+      }
     })
   }
-  return smooth.map((path) => path.map((o) => Math.round(o * 100) / 100))
+  const lines = smooth.map((path) => path.map((o) => Math.round(o * 100) / 100))
+  // Between the STEP_M samples, a turnout's lead or a curve runs off the
+  // straight line between them: every LINE_DETAIL_STEP_M, the baked rail
+  // nearest the path, kept where it differs (and the path not eased apart there).
+  const per = STEP_M / LINE_DETAIL_STEP_M
+  const n = (lines[0].length - 1) * per + 1
+  const refined = lines.map(() => new Array<number | null>(n).fill(null))
+  for (let k = 0; k < n; k++) {
+    const m = k * LINE_DETAIL_STEP_M
+    const row = bakedAt(m)
+    const i = Math.floor(k / per)
+    const f = k / per - i
+    lines.forEach((path, line) => {
+      if (eased[line][i] || eased[line][Math.min(i + 1, path.length - 1)]) return
+      const coarse = f ? path[i] + (path[i + 1] - path[i]) * f : path[i]
+      const fine = snapTo(coarse, row, SNAP_TO_BAKED_M)
+      if (Math.abs(fine - coarse) > DETAIL_MIN_M) refined[line][k] = Math.round(fine * 100) / 100
+    })
+  }
+  const patches: NonNullable<TrackLayout['lineDetail']>['patches'] = []
+  refined.forEach((row, line) => {
+    for (let k = 0; k < n; k++) {
+      if (row[k] === null) continue
+      const from = k
+      const offsets: number[] = []
+      let prev = 0
+      while (k < n && row[k] !== null) {
+        const cm = Math.round(row[k++]! * 100)
+        offsets.push(cm - prev)
+        prev = cm
+      }
+      patches.push({ line, from, cm: offsets })
+    }
+  })
+  return { lines, detail: { stepM: LINE_DETAIL_STEP_M, patches } }
 }
 
 function main() {

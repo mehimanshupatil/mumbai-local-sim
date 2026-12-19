@@ -15,7 +15,9 @@
     "bake:context": "tsx scripts/bake-context.ts",
     "bake:tracks": "tsx scripts/bake-tracks.ts",
     "bake:announcements": "python3 scripts/bake-announcements.py",
-    "bake:coach": "tsx scripts/bake-coach.ts"
+    "bake:coach": "tsx scripts/bake-coach.ts",
+    "bake:track": "tsx scripts/bake-track.ts",
+    "bake:rails": "tsx scripts/bake-rails.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

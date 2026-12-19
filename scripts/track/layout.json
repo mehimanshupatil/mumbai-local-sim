@@ -1,0 +1,32 @@
+{
+  "_": "Indian Railways broad gauge, metres. Our own approximations from published standard figures: no drawing is copied.",
+  "GAUGE": 1.676,
+  "RAIL": {
+    "_": "60 kg/m flat-bottom rail, simplified: half-widths (m) from the rail's centre line at heights (m) above its foot.",
+    "HEIGHT": 0.172,
+    "PROFILE": [[0.075, 0.0], [0.075, 0.009], [0.06, 0.013], [0.0115, 0.03], [0.0083, 0.045], [0.0083, 0.12], [0.012, 0.132], [0.036, 0.137], [0.036, 0.16], [0.032, 0.17], [0.024, 0.172]]
+  },
+  "SLEEPER": {
+    "_": "Pre-stressed concrete, as laid on WR's running lines: 1660 a kilometre.",
+    "LENGTH": 2.75,
+    "WIDTH_BASE": 0.25,
+    "WIDTH_TOP": 0.2,
+    "HEIGHT": 0.21,
+    "PITCH": 0.6,
+    "PAD": 0.01
+  },
+  "TIMBER": { "_": "Turnout sleepers, also concrete, laid square to the through track.", "WIDTH": 0.25, "HEIGHT": 0.21, "PITCH": 0.6, "OVERHANG": 0.55 },
+  "FLANGEWAY": 0.044,
+  "TURNOUTS": {
+    "_": "N is the crossing's 1 in N; R the lead curve's radius (centre line); SWITCH the blades' length. The lead curve starts at the toe, tangent to the through track. Radii as published: 1 in 8.5 BG about 232.3 m, about 31.9 m overall on the main line (the IR standard drawing as quoted on the Bentley OpenRail forum, 'Creating Indian Turnouts'); 1 in 12 BG about 485 m on the centre line (a worked IR layout example).",
+    "8.5": { "N": 8.5, "R": 232.3, "SWITCH": 6.4, "CHECK": 4.0 },
+    "12": { "N": 12, "R": 485, "SWITCH": 10.1, "CHECK": 5.0 }
+  },
+  "SPLIT": {
+    "_": "A piece ends where its two tracks are this far apart, centre to centre: each laid on its own sleepers from there on.",
+    "CENTRES": 3.1
+  },
+  "SCISSORS": { "_": "Track centres of the pair the scissors crossover joins; the sim stretches it across slightly wider or narrower pairs.", "CENTRES": 4.7, "N": 8.5 },
+  "DIAMONDS": [4, 6, 8.5, 12],
+  "BUFFER": { "LENGTH": 6.0, "HEIGHT": 1.06, "BEAM_W": 2.6 }
+}

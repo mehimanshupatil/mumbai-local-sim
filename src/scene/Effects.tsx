@@ -1,7 +1,7 @@
 /**
  * Post-processing: bloom, a tilt-shift blur and a vignette, driven by where
- * the camera is and what time it is rather than set once. Costs ~8 fps of a
- * 60 fps budget at retina resolution, most of it the bloom.
+ * the camera is and what time it is rather than set once. The bloom, most of
+ * the cost, runs only after dark.
  *
  * Neither effect may sample scene depth. The Canvas runs a logarithmic depth
  * buffer (see Scene) because 124 km of coastal plain viewed from 190 km
@@ -24,6 +24,8 @@ const TILT_MAX_BLUR = 0.12
 const BLOOM_THRESHOLD = 0.62
 const BLOOM_DAY = 0.35
 const BLOOM_NIGHT = 1.25
+/** The night share past which lamps and windows show (StationDressing), and so bloom. */
+const BLOOM_FROM_NIGHT = 0.03
 
 /** Re-render only on meaningful change — these drive uniforms, not geometry. */
 const QUANTUM = 0.02
@@ -47,13 +49,19 @@ export function Effects({ daylight }: { daylight: Daylight }) {
 
   return (
     <EffectComposer enableNormalPass={false} multisampling={0}>
-      <Bloom
-        mipmapBlur
-        resolutionScale={0.5}
-        luminanceThreshold={BLOOM_THRESHOLD}
-        luminanceSmoothing={0.25}
-        intensity={BLOOM_DAY + (BLOOM_NIGHT - BLOOM_DAY) * daylight.night}
-      />
+      {/* Only after dark: what it catches, the lamps and lit windows, are drawn
+          only then, and its dozen passes were the frame's dearest by day. */}
+      {daylight.night > BLOOM_FROM_NIGHT ? (
+        <Bloom
+          mipmapBlur
+          resolutionScale={0.5}
+          luminanceThreshold={BLOOM_THRESHOLD}
+          luminanceSmoothing={0.25}
+          intensity={BLOOM_DAY + (BLOOM_NIGHT - BLOOM_DAY) * daylight.night}
+        />
+      ) : (
+        <></>
+      )}
       {/* Mounted only while it would actually blur something: the pass costs
           the same whether blur is 0 or not, and on the map view it is 0. */}
       {blur > 0.004 ? <TiltShift2 blur={blur} /> : <></>}

@@ -1,23 +1,29 @@
 /**
  * Every coach of every Rake, drawn as instances of our coach models (coach-model.ts):
- * one InstancedMesh per piece of each part, in three tiers by distance from the camera.
- * Near coaches show the whole outside; the nearest also their saloon; the rest the light
- * `far` version. Fleet.tsx poses the coaches and hands each one here, every frame.
+ * one InstancedMesh per piece of each part, in four tiers by distance from the camera.
+ * Near coaches show the whole outside; the nearest also their saloon; the next the light
+ * `far` version; beyond BOX_M, where a coach is a few pixels, a box in its colours.
+ * Fleet.tsx poses the coaches and hands each one here, every frame.
  */
 import {
+  BoxGeometry,
+  BufferGeometry,
   DoubleSide,
+  Float32BufferAttribute,
   Frustum,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   PlaneGeometry,
   Sphere,
   type Camera,
   type Material,
   Vector3,
 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DISPLAY_ATTRIBUTE, type DisplayAtlas } from './coach-displays'
 import { DOOR_STYLES_ATTRIBUTE, LEAD_ATTRIBUTE } from './coach-livery'
 import type { CoachModel, CoachModelType, CoachPartName } from './coach-model'
@@ -27,17 +33,35 @@ import { COACH_EXTENT } from './rake-coaches'
 export const NEAR_M = 450
 /** Within this a coach's saloon is drawn too: close enough to see through its windows. */
 export const INTERIOR_M = 90
+/** Past this a coach is a few pixels long, and drawn as a box (ADR 0005: the rake markers say where it is). */
+export const BOX_M = 1500
 
-type Tier = 'near' | 'interior' | 'far'
-const TIER_PARTS: Record<Tier, CoachPartName[]> = {
+type Tier = 'near' | 'interior' | 'far' | 'box'
+const TIER_PARTS: Record<Exclude<Tier, 'box'>, CoachPartName[]> = {
   near: ['shell', 'roof', 'underframe', 'pantograph', 'cab', 'cab_door', 'display_left', 'display_right', 'ads'],
   interior: ['interior'],
   far: ['far'],
 }
-/** The parts a click is tested against: the body, in either version. */
-const PICKED: CoachPartName[] = ['shell', 'far']
+/** The parts a click is tested against: the body, in any version. */
+const PICKED: string[] = ['shell', 'far', 'box']
+/** Every instanced mesh here moves every frame; one sphere holding the whole corridor saves recomputing it per frame (three.js sorts and raycasts by it). */
+const EVERYWHERE = new Sphere(new Vector3(), 1e6)
+
+/** A coach as a box in its colours, seen from kilometres off: underframe, body, roof. */
+function boxCoach(minZ: number, maxZ: number): BufferGeometry {
+  const slab = (y0: number, y1: number, w: number, hex: number) => {
+    const g = new BoxGeometry(w, y1 - y0, maxZ - minZ).toNonIndexed()
+    g.translate(0, (y0 + y1) / 2, (minZ + maxZ) / 2)
+    g.deleteAttribute('uv')
+    const c = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
+    g.setAttribute('color', new Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => c).flat(), 3))
+    return g
+  }
+  return mergeGeometries([slab(0.45, 1.0, 2.9, 0x2c2a28), slab(1.0, 3.62, 3.66, 0xd8d2be), slab(3.62, 4.05, 3.4, 0x8a8c8f)])
+}
+const boxMaterial = new MeshLambertMaterial({ vertexColors: true })
 /** Coaches a tier can hold beyond the far one, which holds every Rake's. */
-const CAPACITY: Record<Exclude<Tier, 'far'>, number> = { near: 160, interior: 48 }
+const CAPACITY: Record<'near' | 'interior', number> = { near: 160, interior: 48 }
 /** Half a coach's length and a little: the sphere a coach is culled by. */
 const COACH_RADIUS_M = 13.5
 
@@ -53,16 +77,15 @@ class TierDraw {
   count = 0
 
   constructor(
-    model: CoachModel,
-    parts: CoachPartName[],
+    pieces: { part: string; geometry: BufferGeometry; material: Material }[],
     readonly capacity: number,
     displays: DisplayAtlas | null,
   ) {
     this.styles = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
     this.lead = new InstancedBufferAttribute(new Float32Array(capacity), 1)
     this.display = new InstancedBufferAttribute(new Float32Array(capacity), 1)
-    for (const part of parts) {
-      for (const { geometry, material: baked } of model.parts.get(part) ?? []) {
+    {
+      for (const { part, geometry, material: baked } of pieces) {
         geometry.setAttribute(DOOR_STYLES_ATTRIBUTE, this.styles)
         geometry.setAttribute(LEAD_ATTRIBUTE, this.lead)
         geometry.setAttribute(DISPLAY_ATTRIBUTE, this.display)
@@ -71,6 +94,7 @@ class TierDraw {
         const mesh = new InstancedMesh(geometry, material, capacity)
         mesh.count = 0
         mesh.frustumCulled = false // every instance moves every frame; culled per coach below
+        mesh.boundingSphere = EVERYWHERE
         mesh.userData = { tier: this, part }
         if (!PICKED.includes(part)) mesh.raycast = noRaycast
         this.meshes.push(mesh)
@@ -91,15 +115,20 @@ class TierDraw {
   }
 
   finish(): void {
+    // Upload only the slots in use, not the whole capacity.
+    const upload = (a: InstancedBufferAttribute) => {
+      a.clearUpdateRanges()
+      if (!this.count) return
+      a.addUpdateRange(0, this.count * a.itemSize)
+      a.needsUpdate = true
+    }
     for (const mesh of this.meshes) {
       mesh.count = this.count
-      mesh.instanceMatrix.needsUpdate = true
-      // InstancedMesh.raycast caches a bounding sphere; these move every frame.
-      mesh.boundingSphere = null
+      upload(mesh.instanceMatrix)
     }
-    this.styles.needsUpdate = true
-    this.lead.needsUpdate = true
-    this.display.needsUpdate = true
+    upload(this.styles)
+    upload(this.lead)
+    upload(this.display)
     this.rakeIds.length = this.count
   }
 }
@@ -135,14 +164,17 @@ export class CoachFleet {
   ) {
     for (const model of models) {
       const cap = capacityPerType[model.type]
+      const pieces = (parts: CoachPartName[]) =>
+        parts.flatMap((part) => (model.parts.get(part) ?? []).map((p) => ({ part, geometry: p.geometry, material: p.material })))
+      const { minZ, maxZ } = COACH_EXTENT[model.type]
       const tiers = {
-        near: new TierDraw(model, TIER_PARTS.near, Math.min(CAPACITY.near, cap), displays),
-        interior: new TierDraw(model, TIER_PARTS.interior, Math.min(CAPACITY.interior, cap), displays),
-        far: new TierDraw(model, TIER_PARTS.far, cap, displays),
+        near: new TierDraw(pieces(TIER_PARTS.near), Math.min(CAPACITY.near, cap), displays),
+        interior: new TierDraw(pieces(TIER_PARTS.interior), Math.min(CAPACITY.interior, cap), displays),
+        far: new TierDraw(pieces(TIER_PARTS.far), cap, displays),
+        box: new TierDraw([{ part: 'box', geometry: boxCoach(minZ, maxZ), material: boxMaterial }], cap, displays),
       }
       this.tiers.set(model.type, tiers)
       for (const tier of Object.values(tiers)) this.group.add(...tier.meshes)
-      const { minZ, maxZ } = COACH_EXTENT[model.type]
       this.shadowLocal.set(
         model.type,
         new Matrix4().makeTranslation(0, 0.02, (minZ + maxZ) / 2).multiply(new Matrix4().makeScale(3.4, 1, maxZ - minZ)),
@@ -156,6 +188,7 @@ export class CoachFleet {
     this.shadow.frustumCulled = false
     this.shadow.renderOrder = -1
     this.shadow.raycast = noRaycast
+    this.shadow.boundingSphere = EVERYWHERE
     this.group.add(this.shadow)
   }
 
@@ -184,7 +217,7 @@ export class CoachFleet {
     if (!this.frustum.intersectsSphere(this.sphere)) return
     const d = this.sphere.center.distanceTo(this.cameraAt)
     const near = d < NEAR_M && tiers.near.add(c)
-    if (!near) tiers.far.add(c)
+    if (!near) (d < BOX_M ? tiers.far : tiers.box).add(c)
     if (near && d < INTERIOR_M) tiers.interior.add(c)
     if (this.shadows < this.shadowCapacity) {
       this.shadow.setMatrixAt(this.shadows++, this.shadowMatrix.multiplyMatrices(c.matrix, this.shadowLocal.get(c.type)!))
@@ -194,7 +227,11 @@ export class CoachFleet {
   end(): void {
     for (const tiers of this.tiers.values()) for (const tier of Object.values(tiers)) tier.finish()
     this.shadow.count = this.shadows
-    this.shadow.instanceMatrix.needsUpdate = true
+    this.shadow.instanceMatrix.clearUpdateRanges()
+    if (this.shadows) {
+      this.shadow.instanceMatrix.addUpdateRange(0, this.shadows * 16)
+      this.shadow.instanceMatrix.needsUpdate = true
+    }
   }
 
   /** The Service whose coach a click hit, from the hit mesh and instance. */

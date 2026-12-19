@@ -17,3 +17,6 @@ data/rake-source
 # are the maintainer's own, and only the models made from them ship.
 data/photo-reference
 *.blend1
+
+# Blender keeps the previous save beside the new one
+*.blend1
