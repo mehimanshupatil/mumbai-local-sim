@@ -25,7 +25,8 @@ const FOG_K = 0.28
 const MIN_DENSITY = 1.5e-6
 const MAX_DENSITY = 1.1e-4
 
-export function Atmosphere({ color }: { color: string }) {
+/** `haze` thickens it: 1 on a clear day, more in the monsoon's rain. */
+export function Atmosphere({ color, haze = 1 }: { color: string; haze?: number }) {
   const fog = useRef<FogExp2>(null)
   useFrame(({ camera, controls }) => {
     if (!fog.current) return
@@ -34,8 +35,8 @@ export function Atmosphere({ color }: { color: string }) {
       ? Math.hypot(camera.position.x - target.x, camera.position.y - target.y, camera.position.z - target.z)
       : camera.position.y
     fog.current.density = Math.min(
-      MAX_DENSITY,
-      Math.max(MIN_DENSITY, FOG_K / Math.max(1, viewDist)),
+      MAX_DENSITY * haze,
+      Math.max(MIN_DENSITY * haze, (FOG_K * haze) / Math.max(1, viewDist)),
     )
   })
   return <fogExp2 ref={fog} attach="fog" args={[color, MIN_DENSITY]} />

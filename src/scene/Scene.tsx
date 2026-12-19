@@ -4,6 +4,7 @@ import { TrackKit } from './TrackKit'
 import { Canvas } from '@react-three/fiber'
 import { MapControls } from '@react-three/drei'
 import { SkyDome } from './SkyDome'
+import { Rain } from './Rain'
 import { faceTracks, network, timetables, trackLayout, type Focus } from '../app-data'
 import { Atmosphere } from './Atmosphere'
 import { AudioRig } from './AudioRig'
@@ -99,8 +100,9 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       }}
     >
       <color attach="background" args={[daylight.skyColor]} />
-      <Atmosphere color={daylight.skyColor} />
+      <Atmosphere color={daylight.skyColor} haze={daylight.hazeScale} />
       <SkyDome daylight={daylight} radius={distance * 4} />
+      {daylight.weather === 'rain' && <Rain brightness={1 - daylight.night} />}
       <ambientLight color={daylight.ambientColor} intensity={daylight.ambientIntensity} />
       {/* Directional light aims at the origin — the projection is corridor-centred. */}
       <directionalLight
