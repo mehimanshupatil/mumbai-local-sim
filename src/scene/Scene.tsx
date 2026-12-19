@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
 import { TrackKit } from './TrackKit'
 import { Canvas } from '@react-three/fiber'
-import { MapControls, Sky, Stars } from '@react-three/drei'
+import { MapControls } from '@react-three/drei'
+import { SkyDome } from './SkyDome'
 import { faceTracks, network, timetables, trackLayout, type Focus } from '../app-data'
 import { Atmosphere } from './Atmosphere'
 import { AudioRig } from './AudioRig'
@@ -99,11 +100,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
     >
       <color attach="background" args={[daylight.skyColor]} />
       <Atmosphere color={daylight.skyColor} />
-      <Sky sunPosition={daylight.skySunPos} distance={distance * 4} />
-      {/* Stars come out once the sky is dark enough that their arrival does not show. */}
-      {daylight.sun.elevationDeg < -9 && (
-        <Stars radius={distance * 2} depth={distance} count={2500} factor={800} fade />
-      )}
+      <SkyDome daylight={daylight} radius={distance * 4} />
       <ambientLight color={daylight.ambientColor} intensity={daylight.ambientIntensity} />
       {/* Directional light aims at the origin — the projection is corridor-centred. */}
       <directionalLight
