@@ -24,3 +24,8 @@ export function istSecondsSinceMidnight(epochMs: number): SimTime {
   const s = (Math.floor(epochMs / 1000) + IST_OFFSET_S) % SECONDS_PER_DAY
   return (s + SECONDS_PER_DAY) % SECONDS_PER_DAY
 }
+
+/** The IST calendar day of a Unix epoch in milliseconds, as days since 1970-01-01. */
+export function istEpochDay(epochMs: number): number {
+  return Math.floor((Math.floor(epochMs / 1000) + IST_OFFSET_S) / SECONDS_PER_DAY)
+}

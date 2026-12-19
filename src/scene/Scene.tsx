@@ -100,7 +100,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       <color attach="background" args={[daylight.skyColor]} />
       <Atmosphere color={daylight.skyColor} />
       <Sky sunPosition={daylight.skySunPos} distance={distance * 4} />
-      {daylight.night > 0.5 && (
+      {/* Stars come out once the sky is dark enough that their arrival does not show. */}
+      {daylight.sun.elevationDeg < -9 && (
         <Stars radius={distance * 2} depth={distance} count={2500} factor={800} fade />
       )}
       <ambientLight color={daylight.ambientColor} intensity={daylight.ambientIntensity} />
