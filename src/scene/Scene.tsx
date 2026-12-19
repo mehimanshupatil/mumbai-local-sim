@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
+import { TrackKit } from './TrackKit'
 import { Canvas } from '@react-three/fiber'
 import { MapControls, Sky, Stars } from '@react-three/drei'
 import { faceTracks, network, timetables, trackLayout, type Focus } from '../app-data'
@@ -7,7 +8,6 @@ import { Atmosphere } from './Atmosphere'
 import { AudioRig } from './AudioRig'
 import { Bridges } from './Bridges'
 import { CameraRig, type ControlsLike } from './CameraRig'
-import { IS_COARSE_POINTER } from './config'
 import { Effects } from './Effects'
 import { useSimDaylight } from './daylight'
 import { DevCamera } from './dev-camera'
@@ -71,7 +71,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       gl={{ logarithmicDepthBuffer: true }}
       // Desktop keeps r3f's default pixel ratio (forcing full retina 2.0
       // costs half the frame rate); coarse-pointer devices clamp lower.
-      {...(IS_COARSE_POINTER ? { dpr: [1, 1.5] as [number, number] } : {})}
+      // A retina screen at 2x shades four times the pixels of 1x; 1.5 looks nearly as sharp at half the cost.
+      dpr={[1, 1.5]}
       camera={{
         // See LANDING_UP/LANDING_SOUTH — from here the line recedes toward a
         // hazed horizon with sky above it (see Atmosphere).
@@ -133,6 +134,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             crossings={railwayContext?.crossings ?? []}
           />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
+          <TrackKit heightfield={heightfield} />
           <SimClockDriver />
           <CueDriver />
           <AudioRig
@@ -183,6 +185,13 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
         minDistance={15}
         maxDistance={landingDistance * MAX_ZOOM_OUT}
         enableDamping
+        // Snappier than the defaults (0.05, 1, 1, 1): damping at 0.05 moves the
+        // camera 5% of the way each frame, so a rotate trails the fingers; and a
+        // trackpad pinch arrives as many small wheel events, each only a 1–2% zoom.
+        dampingFactor={0.15}
+        zoomSpeed={2.5}
+        rotateSpeed={1.6}
+        panSpeed={1.4}
         zoomToCursor
         screenSpacePanning={false}
       />

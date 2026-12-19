@@ -35,6 +35,13 @@ export interface TrackLayout {
    */
   lines: number[][]
   /**
+   * Where `lines` runs off the baked rails between its samples (a turnout's
+   * lead, a curve): the path every `stepM` there, as runs of samples from
+   * chainage `from * stepM`, in centimetres, each the change from the one
+   * before (the first from 0). Elsewhere `lines` is right.
+   */
+  lineDetail?: { stepM: number; patches: { line: number; from: number; cm: number[] }[] }
+  /**
    * Each car shed's stabling roads, by yard id: real OSM yard tracks, as
    * [lon, lat] polylines, one parked Rake to a road.
    */

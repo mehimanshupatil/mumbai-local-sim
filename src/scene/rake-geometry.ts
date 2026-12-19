@@ -105,10 +105,46 @@ const TRACK_SHIFT_M = 400
  * boundary instead leaves a dwelling Rake parked half a Track off the one it
  * is supposed to be standing on at all nine of those stations.
  */
+const detailed = new WeakMap<TrackLayout, ({ stepM: number; path: Float32Array } | null)[]>()
+
+/** A Line's path at its detail step: the STEP_M path filled in, the baked detail laid over it. Built once per layout. */
+function detailedLine(layout: TrackLayout, line: number): { stepM: number; path: Float32Array } | null {
+  let all = detailed.get(layout)
+  if (!all) {
+    const d = layout.lineDetail
+    all = layout.lines.map((coarse, l) => {
+      if (!d || coarse.length < 2) return null
+      const per = Math.round(layout.stepM / d.stepM)
+      const path = new Float32Array((coarse.length - 1) * per + 1)
+      for (let k = 0; k < path.length; k++) {
+        const i = Math.min(coarse.length - 2, Math.floor(k / per))
+        path[k] = coarse[i] + (coarse[i + 1] - coarse[i]) * (k / per - i)
+      }
+      for (const p of d.patches) {
+        if (p.line !== l) continue
+        let cm = 0
+        p.cm.forEach((step, j) => {
+          cm += step
+          if (p.from + j < path.length) path[p.from + j] = cm / 100
+        })
+      }
+      return { stepM: d.stepM, path }
+    })
+    detailed.set(layout, all)
+  }
+  return all[line] ?? null
+}
+
 export function trackLateralAtChainage(layout: TrackLayout, line: number, chainageM: number): number {
   // Where a train is drawn: the Line's own path along the real rails, baked
   // from this easing as its target (linePaths in scripts/bake-tracks.ts). The
   // easing below is what the bake asks of it, and the fallback without one.
+  const fine = detailedLine(layout, line)
+  if (fine) {
+    const f = Math.max(0, Math.min(fine.path.length - 1, chainageM / fine.stepM))
+    const i = Math.min(fine.path.length - 2, Math.floor(f))
+    return fine.path[i] + (fine.path[i + 1] - fine.path[i]) * (f - i)
+  }
   const path = layout.lines[line]
   if (path?.length) {
     const f = Math.max(0, Math.min(path.length - 1, chainageM / layout.stepM))
