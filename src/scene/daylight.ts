@@ -32,6 +32,12 @@ export interface Daylight {
   ambientIntensity: number
   /** The horizon's colour: the background, the fog, what land and sea fade into. */
   skyColor: string
+  /** The sky overhead. */
+  zenithColor: string
+  /** The sun's own colour, for its disc and glow: red at the horizon. */
+  sunGlowColor: string
+  /** Where the moon is (scaled to ~100). */
+  moonPos: [number, number, number]
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
@@ -86,6 +92,15 @@ const AMBIENT: [number, string][] = [
   [15, '#f4ead9'],
   [40, '#fff3e2'],
 ]
+/** The sky overhead: near black at night, deep blue through twilight, the day's blue. */
+const ZENITH: [number, string][] = [
+  [-18, '#02060f'],
+  [-10, '#061230'],
+  [-4, '#1a2a5c'],
+  [0, '#2f4a86'],
+  [8, '#3a6fb2'],
+  [30, '#2c6cc0'],
+]
 const MOONLIGHT = '#a9c4e6'
 
 /** A unit direction (scene: +x east, +y up, +z south) toward a body, times `r`. */
@@ -128,6 +143,9 @@ export function computeDaylight(hour: number, epochDay: number): Daylight {
     ambientColor: `#${ramp(AMBIENT, e).getHexString()}`,
     ambientIntensity: 0.36 + 0.28 * smooth(-10, 15, e),
     skyColor: `#${ramp(SKY, e).getHexString()}`,
+    zenithColor: `#${ramp(ZENITH, e).getHexString()}`,
+    sunGlowColor: `#${ramp(SUN, e).getHexString()}`,
+    moonPos: toward(moon, 100),
   }
 }
 
