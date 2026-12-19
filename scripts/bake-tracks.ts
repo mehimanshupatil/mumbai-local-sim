@@ -62,8 +62,14 @@ const MIN_SPACING_M = 3.4
 export const MIN_TRACK_CENTRES_M = 4
 /** A Line's path is refined along the baked rails at this step, where it differs from its STEP_M path. */
 export const LINE_DETAIL_STEP_M = 5
-/** An OSM rail moves onto the baked rail (pnpm bake:rails) within this of it: the baked one is smoothed, and leaves at its turnout's real toe. */
-const SNAP_TO_BAKED_M = 1.5
+/** Rails closer than MIN_TRACK_CENTRES_M for at least this long are eased apart (see linePaths). */
+const EASE_MIN_RUN_M = 100
+/**
+ * Binomial (1 2 1) passes over the LINE_DETAIL_STEP_M path. On a baked rail
+ * the offset is already smooth and barely moves; where the path has to leave
+ * the rails (more Lines than rails, a Track OSM lacks) it rounds the corner.
+ */
+const FINE_SMOOTH_PASSES = 6
 /** A refined sample is kept where it differs from the STEP_M path by more than this. */
 const DETAIL_MIN_M = 0.06
 /**
@@ -76,35 +82,46 @@ const ADDED_SPACING_M = 5
 /** A Section counts as short of tracks when fewer than this share of its cuts find them all. */
 const ENOUGH_EXACT = 0.25
 /**
- * A Line's path along the rails (`linePaths`): what a cut costs it. Every
- * metre it moves sideways from one cut to the next costs its square; every
- * cut off the rails costs OFF_RAIL_COST; and it is pulled toward its
- * Section's Track by TARGET_WEIGHT times the squared distance, capped at
- * TARGET_CAP_M: far enough off that the Track is plainly not these rails
- * (a station's splay, a crossover the Sections put elsewhere), the rails
- * win, and only staying off its Track for some hundreds of metres moves it.
+ * A Line's path along the rails (`linePaths`): what a 5 m sample costs it.
+ * Every metre it moves sideways from one sample to the next costs
+ * STEP_WEIGHT times its square; every sample off the rails costs
+ * OFF_RAIL_COST; and it is pulled toward its Section's Track by
+ * TARGET_WEIGHT times the squared distance, capped at TARGET_CAP_M: far
+ * enough off that the Track is plainly not these rails (a station's splay, a
+ * crossover the Sections put elsewhere), the rails win, and only staying off
+ * its Track for some hundreds of metres moves it.
  */
-const OFF_RAIL_COST = 9
-const TARGET_WEIGHT = 0.1
+const OFF_RAIL_COST = 1.8
+const TARGET_WEIGHT = 0.02
 const TARGET_CAP_M = 4
+const STEP_WEIGHT = 10
 /**
- * The most a Line moves sideways from one cut to the next, as a rule: a
- * crossover's angle, about 1 in 8. Unbounded, one leap across to another
- * pair of rails could cost less than following its own a while as they
- * splay away. A step beyond it costs LEAP_COST more, rather than being
- * barred: barred, a rail that ends further than that from where its Line
- * should be is a dead end, and the only paths left keep off it altogether.
+ * The most a Line moves sideways in STEP_M, as a test checks: a crossover's
+ * angle, about 1 in 8.
  */
 export const MAX_LINE_STEP_M = 4
-const LEAP_COST = 400
+/**
+ * The most it moves from one 5 m sample to the next without paying
+ * LEAP_COST: a 1 in 8.5 lead moves 0.6 m in 5 m, and the centreline's own
+ * curves add a little. Not barred: barred, a rail that ends further than that
+ * from where its Line should be is a dead end, and the only paths left keep
+ * off it altogether.
+ */
+const FINE_MAX_STEP_M = 1
+const LEAP_COST = 2000
 /**
  * A rail a Line running the other way already takes: dearer than leaving the
  * rails, so two trains are never drawn on one rail coming at each other.
  * Lines running the same way may share one, as fast and through trains
  * really do where the through Tracks have not begun yet.
  */
-const TAKEN_RAIL_COST = 40
-/** Passing through a Line running the other way, between two cuts: never, if there is any other way. */
+const TAKEN_RAIL_COST = 8
+/**
+ * Passing through a Line running the other way, between two samples: never,
+ * if there is any other way. Moving onto its rail (within SAME_RAIL_M / 2)
+ * costs half, and off it half, so crossing it by sharing its rail a while
+ * costs as much as crossing it outright.
+ */
 const CROSSING_COST = 1000
 /** Within this, two Lines are on the same rail. */
 const SAME_RAIL_M = 2
@@ -172,12 +189,14 @@ function bakedCentrelines(): Segment[] {
   return out
 }
 
-/** The offset in `row` nearest `o`, if within `maxM`; else `o`. */
-function snapTo(o: number, row: number[], maxM: number): number {
-  let best = o
-  let d = maxM
-  for (const r of row) if (Math.abs(r - o) <= d) [best, d] = [r, Math.abs(r - o)]
-  return best
+/** Which side of another Line an offset is on: 0 on its rail. */
+const sideOf = (d: number) => (d > SAME_RAIL_M / 2 ? 1 : d < -SAME_RAIL_M / 2 ? -1 : 0)
+
+/** `passes` of a (1 2 1)/4 filter, the ends held. */
+function smoothed(path: number[], passes: number): number[] {
+  let p = path
+  for (let k = 0; k < passes; k++) p = p.map((v, i) => (i === 0 || i === p.length - 1 ? v : (p[i - 1] + 2 * v + p[i + 1]) / 4))
+  return p
 }
 
 /** A uniform grid over the segments, for cutting fast. */
@@ -213,6 +232,8 @@ function crossings(
   centre: Point,
   normal: Point,
   halfM = CUT_HALF_M,
+  /** Crossings closer than this are one rail: OSM draws some twice. */
+  sameM = SAME_TRACK_M,
 ): number[] {
   const p: Point = [centre[0] - normal[0] * halfM, centre[1] - normal[1] * halfM]
   const q: Point = [centre[0] + normal[0] * halfM, centre[1] + normal[1] * halfM]
@@ -229,7 +250,7 @@ function crossings(
     if (t >= 0 && t <= 1 && u >= 0 && u <= 1) out.push((u - 0.5) * 2 * halfM)
   }
   out.sort((x, y) => x - y)
-  return out.filter((v, i) => i === 0 || v - out[i - 1] > SAME_TRACK_M)
+  return out.filter((v, i) => i === 0 || v - out[i - 1] > sameM)
 }
 
 function evenlySpaced(o: number[]): boolean {
@@ -281,7 +302,7 @@ export function railCrossingsAt(halfM = CUT_HALF_M, of: 'osm' | 'baked' = 'osm')
   const near = indexSegments(segments, of === 'osm' ? 200 : 50)
   return (chainageM) => {
     const pose = poseAt(centre, chainageM)
-    return crossings(segments, near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], halfM)
+    return crossings(segments, near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], halfM, of === 'osm' ? SAME_TRACK_M : 0.02)
   }
 }
 
@@ -482,137 +503,144 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
     yards: yardRoads(network, projection.toScene),
   }
   const baked = bakedCentrelines()
-  const paths = linePaths(network, centre, segments, near, { segments: baked, near: indexSegments(baked, 50) }, layout)
+  const paths = linePaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout)
   layout.lines = paths.lines
   layout.lineDetail = paths.detail
   return { layout, report }
 }
 
 /**
- * Each Line's offset from the centreline, every STEP_M from chainage 0, as a
- * train is drawn on it: along the real rails, from one to the next where
- * they cross over, and toward its Section's Track (`trackLateralAtChainage`
- * without `lines`). The Tracks are fitted Section by Section, and a train
- * easing between two Sections' Tracks over a fixed distance before the
- * boundary leaves them metres off the rails wherever the real change is
- * elsewhere: a station's splay, the crossovers past it, extra Tracks that
- * start beyond it. Viterbi over every cut of the Route, per Line.
+ * Each Line's path: its offset from the centreline every LINE_DETAIL_STEP_M,
+ * as a train is drawn on it, along the baked rails (`pnpm bake:rails`) and
+ * toward its Section's Track (`trackLateralAtChainage` without `lines`).
+ * Viterbi over every sample of the Route, per Line. From one sample to the
+ * next a Line moves only as far sideways as a train through a turnout
+ * (FINE_MAX_STEP_M), so it changes rails along a real crossover, never across
+ * the ground between two rails no crossover joins. Returned as `lines`, every
+ * STEP_M, and `detail`, where the path runs off the straight line between them.
  */
 function linePaths(
   network: NetworkData,
   centre: TrainTrack,
-  segments: Segment[],
-  near: ReturnType<typeof indexSegments>,
   baked: { segments: Segment[]; near: ReturnType<typeof indexSegments> },
   layout: TrackLayout,
 ): { lines: number[][]; detail: NonNullable<TrackLayout['lineDetail']> } {
-  const bakedAt = (m: number) => {
-    const pose = poseAt(centre, m)
-    return crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M)
-  }
-  // Which rail each Line takes is chosen on OSM's running rails (the other
-  // Routes' and the yards' left out); where on it, from the baked rails, below.
-  const cuts: number[][] = []
-  for (let m = 0; m <= network.lengthM; m += STEP_M) {
-    const pose = poseAt(centre, m)
-    cuts.push(crossings(segments, near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M))
+  const per = STEP_M / LINE_DETAIL_STEP_M
+  const coarseN = Math.floor(network.lengthM / STEP_M) + 1
+  const n = (coarseN - 1) * per + 1
+  // Every baked rail, however close: a turnout's two roads part from 0 m.
+  const rows: number[][] = []
+  for (let k = 0; k < n; k++) {
+    const pose = poseAt(centre, k * LINE_DETAIL_STEP_M)
+    rows.push(
+      crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M, 0.02),
+    )
   }
   const bySections: TrackLayout = { ...layout, lines: [] }
-  const done: { line: number; path: number[] }[] = []
+  const done: { line: number; path: Float64Array }[] = []
   // One Line at a time, each keeping off the rails taken by Lines running the
   // other way (down Lines are even, up Lines odd: src/sim/types.ts); then
   // again, every Line against where all the others ended up, as the first
   // chose before any rail was taken.
   for (const line of [...LINE_IDS, ...LINE_IDS]) {
-    const taken = (i: number, o: number) =>
-      done.some((d) => d.line % 2 !== line % 2 && Math.abs(d.path[i] - o) < SAME_RAIL_M)
-    const states = cuts.map((rails, i) => {
-      const target = trackLateralAtChainage(bySections, line, i * STEP_M)
-      // The rails here, and the Track itself for where none will do.
+    const opp = done.filter((d) => d.line % 2 !== line % 2).map((d) => d.path)
+    const taken = (k: number, o: number) => (opp.some((p) => Math.abs(p[k] - o) < SAME_RAIL_M) ? TAKEN_RAIL_COST : 0)
+    const states = rows.map((row, k) => {
+      const target = trackLateralAtChainage(bySections, line, k * LINE_DETAIL_STEP_M)
       return [
-        ...rails.map((o) => ({
-          o,
-          cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) + (taken(i, o) ? TAKEN_RAIL_COST : 0),
-        })),
-        { o: target, cost: OFF_RAIL_COST + (taken(i, target) ? TAKEN_RAIL_COST : 0) },
+        ...row.map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) + taken(k, o) })),
+        // Where no rail will do: the Track itself.
+        { o: target, cost: OFF_RAIL_COST + taken(k, target) },
       ]
     })
-    let cost = states[0].map((s) => s.cost)
-    const from: number[][] = [states[0].map(() => -1)]
-    for (let i = 1; i < states.length; i++) {
-      const prev = states[i - 1]
-      const back: number[] = []
-      cost = states[i].map((s) => {
+    let cost = states[0].map((st) => st.cost)
+    const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
+    for (let k = 1; k < n; k++) {
+      const prev = states[k - 1]
+      const back = new Int32Array(states[k].length)
+      const oppWas = opp.map((p) => p[k - 1])
+      const oppNow = opp.map((p) => p[k])
+      cost = states[k].map((st, b) => {
         let best = Infinity
         let at = -1
-        prev.forEach((p, a) => {
-          const leap = Math.abs(p.o - s.o) > MAX_LINE_STEP_M ? LEAP_COST : 0
-          const crosses = done.some(
-            (d) => d.line % 2 !== line % 2 && d.line !== line && (p.o - d.path[i - 1]) * (s.o - d.path[i]) < 0,
-          )
-          const c = cost[a] + (p.o - s.o) ** 2 + leap + (crosses ? CROSSING_COST : 0)
+        for (let a = 0; a < prev.length; a++) {
+          const d = Math.abs(prev[a].o - st.o)
+          let c = cost[a] + STEP_WEIGHT * d * d + (d > FINE_MAX_STEP_M ? LEAP_COST : 0)
+          for (let q = 0; q < oppNow.length; q++) {
+            const was = sideOf(prev[a].o - oppWas[q])
+            const now = sideOf(st.o - oppNow[q])
+            if (was !== now) c += was * now < 0 ? CROSSING_COST : CROSSING_COST / 2
+          }
           if (c < best) [best, at] = [c, a]
-        })
-        back.push(at)
-        return best + s.cost
+        }
+        back[b] = at
+        return best + st.cost
       })
       from.push(back)
     }
-    const path: number[] = []
-    let k = cost.indexOf(Math.min(...cost))
-    for (let i = states.length - 1; i >= 0; i--) {
-      path[i] = states[i][k].o
-      k = from[i][k]
+    const path = new Float64Array(n)
+    let b = cost.indexOf(Math.min(...cost))
+    for (let k = n - 1; k >= 0; k--) {
+      path[k] = states[k][b].o
+      b = from[k][b]
     }
     const was = done.findIndex((d) => d.line === line)
     if (was >= 0) done[was] = { line, path }
     else done.push({ line, path })
   }
-  // Light smoothing, as for the Tracks: OSM vertices are not surveyed track.
-  const smooth = done.map(({ path }) =>
-    path.map((_, i) => {
-      const win = path.slice(Math.max(0, i - 1), i + 2)
-      return win.reduce((a, b) => a + b, 0) / win.length
-    }),
-  )
-  // Rails OSM traces closer than two coaches can pass are eased apart, as the
-  // Tracks are; Lines sharing a rail (within SAME_RAIL_M) move with it.
-  const eased = smooth.map((p) => p.map(() => false))
-  for (let i = 0; i < smooth[0].length; i++) {
-    const rails: { at: number; lines: number[] }[] = []
-    for (const [line, path] of smooth.entries()) {
-      const rail = rails.find((r) => Math.abs(r.at - path[i]) < SAME_RAIL_M / 2)
-      if (rail) rail.lines.push(line)
-      else rails.push({ at: path[i], lines: [line] })
-    }
-    rails.sort((a, b) => a.at - b.at)
-    const apart = spreadApart(rails.map((r) => r.at))
-    rails.forEach((r, k) => {
-      for (const line of r.lines) {
-        smooth[line][i] += apart[k] - r.at
-        if (Math.abs(apart[k] - r.at) > 0.01) eased[line][i] = true
+  done.sort((a, b) => a.line - b.line)
+  const paths = done.map((d) => Array.from(d.path))
+  // Rails closer than two coaches can pass are eased apart, as the Tracks
+  // are; Lines sharing a rail (within SAME_RAIL_M) move with it. Between Lines
+  // running the same way, only where it lasts (EASE_MIN_RUN_M: rails OSM
+  // traces too close): a turnout's two roads are close where they part, and
+  // no two trains are there at once. Between Lines running opposite ways, always.
+  const close = (k: number, opposite: boolean) => {
+    for (let a = 0; a < paths.length; a++)
+      for (let b = a + 1; b < paths.length; b++) {
+        if ((a % 2 !== b % 2) !== opposite) continue
+        const gap = Math.abs(paths[a][k] - paths[b][k])
+        if (gap >= SAME_RAIL_M / 2 && gap < MIN_TRACK_CENTRES_M - 1e-6) return true
       }
+    return false
+  }
+  const runMin = EASE_MIN_RUN_M / LINE_DETAIL_STEP_M
+  const ease = new Uint8Array(n)
+  for (let k = 0; k < n; k++) if (close(k, true)) ease[k] = 1
+  for (let k = 0; k < n; ) {
+    if (!close(k, false)) {
+      k++
+      continue
+    }
+    let end = k
+    while (end < n && close(end, false)) end++
+    if (end - k >= runMin) ease.fill(1, k, end)
+    k = end
+  }
+  for (let q = 0; q < n; q++) {
+    if (!ease[q]) continue
+    const rails: { at: number; lines: number[] }[] = []
+    for (const [line, path] of paths.entries()) {
+      const rail = rails.find((r) => Math.abs(r.at - path[q]) < SAME_RAIL_M / 2)
+      if (rail) rail.lines.push(line)
+      else rails.push({ at: path[q], lines: [line] })
+    }
+    rails.sort((x, y) => x.at - y.at)
+    const apart = spreadApart(rails.map((r) => r.at))
+    rails.forEach((r, i) => {
+      for (const line of r.lines) paths[line][q] += apart[i] - r.at
     })
   }
-  const lines = smooth.map((path) => path.map((o) => Math.round(o * 100) / 100))
-  // Between the STEP_M samples, a turnout's lead or a curve runs off the
-  // straight line between them: every LINE_DETAIL_STEP_M, the baked rail
-  // nearest the path, kept where it differs (and the path not eased apart there).
-  const per = STEP_M / LINE_DETAIL_STEP_M
-  const n = (lines[0].length - 1) * per + 1
-  const refined = lines.map(() => new Array<number | null>(n).fill(null))
-  for (let k = 0; k < n; k++) {
-    const m = k * LINE_DETAIL_STEP_M
-    const row = bakedAt(m)
-    const i = Math.floor(k / per)
-    const f = k / per - i
-    lines.forEach((path, line) => {
-      if (eased[line][i] || eased[line][Math.min(i + 1, path.length - 1)]) return
-      const coarse = f ? path[i] + (path[i + 1] - path[i]) * f : path[i]
-      const fine = snapTo(coarse, row, SNAP_TO_BAKED_M)
-      if (Math.abs(fine - coarse) > DETAIL_MIN_M) refined[line][k] = Math.round(fine * 100) / 100
-    })
+  // Light smoothing: round where a path leaves the rails or is eased apart.
+  const fine = paths.map((p) => smoothed(p, FINE_SMOOTH_PASSES))
+  const lines = fine.map((p) => Array.from({ length: coarseN }, (_, i) => Math.round(p[i * per] * 100) / 100))
+  const coarseAt = (path: number[], k: number) => {
+    const i = Math.min(path.length - 2, Math.floor(k / per))
+    return path[i] + (path[i + 1] - path[i]) * (k / per - i)
   }
+  const refined = fine.map((out, line) =>
+    out.map((o, k) => (Math.abs(o - coarseAt(lines[line], k)) > DETAIL_MIN_M ? Math.round(o * 100) / 100 : null)),
+  )
   const patches: NonNullable<TrackLayout['lineDetail']>['patches'] = []
   refined.forEach((row, line) => {
     for (let k = 0; k < n; k++) {

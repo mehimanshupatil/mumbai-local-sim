@@ -138,6 +138,39 @@ describe('baked track layout', () => {
       expect(off / n).toBeLessThan(0.015)
     }, 120_000)
 
+    // Changing rails along a real crossover's lead, as a train does: no step
+    // sideways, no kink (#74). The path used to snap from one rail to the next,
+    // or cut across the open ground between them, a metre at a time.
+    it('changes rails smoothly, drawn every 5 m: no sideways step over 1 m, no kink over 30 cm', () => {
+      for (let line = 0; line < layout.lines.length; line++) {
+        let prev = trackLateralAtChainage(layout, line, 0)
+        let prevStep = 0
+        for (let m = 5; m <= network.lengthM; m += 5) {
+          const o = trackLateralAtChainage(layout, line, m)
+          const step = o - prev
+          expect(Math.abs(step), `Line ${line} at ${m} m`).toBeLessThan(1)
+          if (m > 5) expect(Math.abs(step - prevStep), `Line ${line} at ${m} m`).toBeLessThan(0.3)
+          prev = o
+          prevStep = step
+        }
+      }
+    })
+
+    // Drawn every 5 m, two Lines running opposite ways are never on one rail:
+    // they pass, where they change sides, within a sample.
+    it('never draws trains running opposite ways on one rail', () => {
+      for (let a = 0; a < 6; a++)
+        for (let b = a + 1; b < 6; b++) {
+          if (a % 2 === b % 2) continue
+          let run = 0
+          for (let m = 0; m <= network.lengthM; m += 5) {
+            const gap = Math.abs(trackLateralAtChainage(layout, a, m) - trackLateralAtChainage(layout, b, m))
+            run = gap < 1 ? run + 1 : 0
+            expect(run, `${a}&${b} at ${m} m`).toBeLessThan(3)
+          }
+        }
+    })
+
     it('moves sideways no faster than a crossover', () => {
       for (const path of layout.lines)
         for (let i = 1; i < path.length; i++) expect(Math.abs(path[i] - path[i - 1])).toBeLessThan(MAX_LINE_STEP_M + 0.01)
