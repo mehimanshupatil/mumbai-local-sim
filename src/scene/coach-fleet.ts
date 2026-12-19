@@ -37,7 +37,7 @@ export const INTERIOR_M = 90
 export const BOX_M = 1500
 
 type Tier = 'near' | 'interior' | 'far' | 'box'
-const TIER_PARTS: Record<Exclude<Tier, 'box'>, CoachPartName[]> = {
+export const TIER_PARTS: Record<Exclude<Tier, 'box'>, CoachPartName[]> = {
   near: ['shell', 'roof', 'underframe', 'pantograph', 'cab', 'cab_door', 'display_left', 'display_right', 'ads'],
   interior: ['interior'],
   far: ['far'],

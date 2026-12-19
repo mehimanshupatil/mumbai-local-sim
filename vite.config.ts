@@ -5,6 +5,12 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   base: '/mumbai-local-sim/',
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      // The assets page (#79) is a page of its own, so the sim loads none of it.
+      input: { main: 'index.html', assets: 'assets.html' },
+    },
+  },
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'node',
