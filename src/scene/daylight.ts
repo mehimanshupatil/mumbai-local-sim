@@ -1,25 +1,36 @@
 /**
- * Sim-clock lighting, ported from mumbai-lakes: morning-cool → noon →
- * golden evening → dusk-blue night, clamped for readability — night keeps a
- * cool moon key light so the map never goes black. The sim clock (not wall
- * time) is the only time source, so a 60x run sweeps dawn to dusk visibly.
+ * Sim-clock lighting from the real sun and moon over Mumbai (src/sim/sun.ts):
+ * the sun's elevation sets every colour and strength, so the light goes
+ * through each part of the day in turn rather than switching. Below −12° it
+ * is night, the moon the key light (brighter as it fills), never quite black
+ * so the map stays readable; −12° to −4° the blue hour; to +6° sunrise or
+ * sunset, warm and low; to about 20° the golden morning or evening; above it
+ * day, near-white and hard at noon. The sim clock is the only time source,
+ * so a 60× run sweeps the whole day visibly.
  */
 import { useEffect, useState } from 'react'
 import { Color } from 'three'
+import { moonAt, sunAt, type SkyBody } from '../sim/sun'
 import { simClock } from './sim-clock'
 
+export type DayPhase = 'night' | 'blue hour' | 'sunrise' | 'morning' | 'day' | 'evening' | 'sunset'
+
 export interface Daylight {
-  /** 0 = full day … 1 = full night */
+  /** 0 = full day … 1 = full night: when the lights come on (night > 0.03), stars, bloom. */
   night: number
-  /** Direction the key light comes from (unit-ish, scale as needed). */
+  /** The part of the day, by the sun's elevation and whether it is rising. */
+  phase: DayPhase
+  sun: SkyBody
+  moon: SkyBody & { illuminated: number }
+  /** Direction the key light comes from, the sun's or the moon's (scaled to ~200). */
   sunPos: [number, number, number]
-  /** Where the sky's sun sits (dips below the horizon at night). */
+  /** Where the sky's sun really is, below the horizon at night (scaled to ~100). */
   skySunPos: [number, number, number]
   sunColor: string
   sunIntensity: number
   ambientColor: string
   ambientIntensity: number
-  /** Background color behind the sky. */
+  /** The horizon's colour: the background, the fog, what land and sea fade into. */
   skyColor: string
 }
 
@@ -30,60 +41,118 @@ export const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-export function computeDaylight(hour: number): Daylight {
-  // day window ~06:00–19:30; dayness fades at both ends
-  const dayness = smooth(5.5, 7.2, hour) * (1 - smooth(18.2, 19.6, hour))
+/** A colour along stops keyed by the sun's elevation (degrees), blended between them. */
+function ramp(stops: [number, string][], e: number): Color {
+  if (e <= stops[0][0]) return new Color(stops[0][1])
+  for (let i = 1; i < stops.length; i++) {
+    const [e1, c1] = stops[i]
+    if (e <= e1) {
+      const [e0, c0] = stops[i - 1]
+      return new Color(c0).lerp(new Color(c1), smooth(e0, e1, e))
+    }
+  }
+  return new Color(stops[stops.length - 1][1])
+}
+
+/** The horizon: deep night blue, the blue hour, the pink and orange of the sun at the horizon, hazy day blue. */
+const SKY: [number, string][] = [
+  [-18, '#050d1a'],
+  [-12, '#0a1830'],
+  [-8, '#1b2b4f'],
+  [-4, '#3d4a78'],
+  [-1, '#7f6a88'],
+  [1.5, '#c48f80'],
+  [5, '#d6b49c'],
+  [12, '#b9cfdc'],
+  [30, '#8fc0de'],
+  [60, '#7db6dc'],
+]
+/** The sun's light: red at the horizon, gold low, near-white high. */
+const SUN: [number, string][] = [
+  [-2, '#ff5a1f'],
+  [1, '#ff7b35'],
+  [4, '#ffa05a'],
+  [10, '#ffc98f'],
+  [20, '#ffe6c4'],
+  [40, '#fff5e8'],
+  [70, '#fffaf2'],
+]
+/** Light from the whole sky: cool at night, violet in the blue hour, peach at sunrise, warm white by day. */
+const AMBIENT: [number, string][] = [
+  [-18, '#3f5277'],
+  [-8, '#5d6a9a'],
+  [-2, '#9a86a8'],
+  [3, '#e8c2a6'],
+  [15, '#f4ead9'],
+  [40, '#fff3e2'],
+]
+const MOONLIGHT = '#a9c4e6'
+
+/** A unit direction (scene: +x east, +y up, +z south) toward a body, times `r`. */
+function toward(b: SkyBody, r: number, minElevationDeg = -90): [number, number, number] {
+  const el = Math.max(minElevationDeg, b.elevationDeg) * (Math.PI / 180)
+  const az = b.azimuthDeg * (Math.PI / 180)
+  return [Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r, -Math.cos(az) * Math.cos(el) * r]
+}
+
+/** The light at an IST hour on a day (days since 1970-01-01). */
+export function computeDaylight(hour: number, epochDay: number): Daylight {
+  const sun = sunAt(epochDay, hour)
+  const moon = moonAt(epochDay, hour)
+  const e = sun.elevationDeg
+  // Lights on from a little before sunset to a little after sunrise.
+  const dayness = smooth(-7, 3, e)
   const night = 1 - dayness
+  const rising = sunAt(epochDay, hour + 0.05).elevationDeg > e
+  const phase: DayPhase =
+    e < -12 ? 'night' : e < -4 ? 'blue hour' : e < 6 ? (rising ? 'sunrise' : 'sunset') : e < 20 ? (rising ? 'morning' : 'evening') : 'day'
 
-  const dayFrac = clamp01((hour - 6) / 13.5) // 0 sunrise … 1 sunset
-  const elev = Math.sin(Math.PI * dayFrac) // 0..1..0
-
-  // sun travels east → west (+x → −x), arcing through the southern sky (+z)
-  const sunX = 130 - 260 * dayFrac
-  const sunY = 25 + 135 * elev
-  const sunZ = 55
-  const moonPos: [number, number, number] = [-70, 110, -35]
-
-  const mix = (a: number, b: number) => a * dayness + b * night
-  const sunPos: [number, number, number] = [
-    mix(sunX, moonPos[0]),
-    mix(sunY, moonPos[1]),
-    mix(sunZ, moonPos[2]),
-  ]
-
-  // warm at low sun, near-white at noon, cool moonlight at night
-  const dayCol = new Color('#ffd9a8').lerp(new Color('#fff7ea'), elev)
-  const sunColor = `#${dayCol.lerp(new Color('#a9c4e6'), night).getHexString()}`
-
-  const ambient = new Color('#fff3e2').lerp(new Color('#7d94b5'), night)
-  const sky = new Color('#79b1d3')
-    .lerp(new Color('#3f7ea3'), 1 - elev * (1 - night)) // dimmer toward dawn/dusk
-    .lerp(new Color('#081f30'), night)
+  // The key light: the sun, held a few degrees up so it never lights from below
+  // in twilight; at night the moon, held higher, brighter as it fills.
+  const sunDir = toward(sun, 200, 4)
+  const moonDir = toward(moon, 200, 20)
+  const w = smooth(-6, -1, e)
+  const sunPos: [number, number, number] = [0, 1, 2].map((i) => sunDir[i] * w + moonDir[i] * (1 - w)) as [number, number, number]
+  const moonStrength = 0.22 + 0.35 * moon.illuminated * smooth(-5, 15, moon.elevationDeg)
+  const sunColor = ramp(SUN, e).lerp(new Color(MOONLIGHT), 1 - w)
 
   return {
     night,
+    phase,
+    sun,
+    moon,
     sunPos,
-    skySunPos: [sunX, 25 + 160 * Math.sin(Math.PI * ((hour - 6) / 13.5)), sunZ],
-    sunColor,
-    sunIntensity: 1.55 * elev * dayness + 0.55 * night,
-    ambientColor: `#${ambient.getHexString()}`,
-    ambientIntensity: 0.62 * dayness + 0.4 * night,
-    skyColor: `#${sky.getHexString()}`,
+    skySunPos: toward(sun, 100),
+    sunColor: `#${sunColor.getHexString()}`,
+    sunIntensity: 1.8 * smooth(-1, 35, e) + moonStrength * (1 - w),
+    ambientColor: `#${ramp(AMBIENT, e).getHexString()}`,
+    ambientIntensity: 0.36 + 0.28 * smooth(-10, 15, e),
+    skyColor: `#${ramp(SKY, e).getHexString()}`,
   }
+}
+
+/** The calendar day and hour the sim clock stands at (it runs on past midnight). */
+export function simDayAndHour(): { epochDay: number; hour: number } {
+  const days = Math.floor(simClock.t / 86_400)
+  return { epochDay: simClock.epochDay + days, hour: (simClock.t - days * 86_400) / 3600 }
 }
 
 /** Daylight for the current sim time, polled a few times a second. */
 export function useSimDaylight(): Daylight {
-  const [light, setLight] = useState(() => computeDaylight((simClock.t / 3600) % 24))
+  const [light, setLight] = useState(() => {
+    const { epochDay, hour } = simDayAndHour()
+    return computeDaylight(hour, epochDay)
+  })
   useEffect(() => {
-    let lastHour = -1
+    let last = -1
     const id = setInterval(() => {
       // Skip re-rendering the whole Canvas subtree while the clock is paused
       // or barely moved (sub-second at 1x changes nothing visible).
-      const hour = (simClock.t / 3600) % 24
-      if (Math.abs(hour - lastHour) < 0.001) return
-      lastHour = hour
-      setLight(computeDaylight(hour))
+      const { epochDay, hour } = simDayAndHour()
+      const at = epochDay * 24 + hour
+      if (Math.abs(at - last) < 0.001) return
+      last = at
+      setLight(computeDaylight(hour, epochDay))
     }, 250)
     return () => clearInterval(id)
   }, [])

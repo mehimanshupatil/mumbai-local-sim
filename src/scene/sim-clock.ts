@@ -5,11 +5,13 @@
  * one-shot IST sync; the sim opens at 08:30 (SIM_START).
  */
 import { useFrame } from '@react-three/fiber'
-import { SIM_START } from '../sim/clock'
+import { istEpochDay, SIM_START } from '../sim/clock'
 
 export const simClock = {
   t: SIM_START,
   speed: 1,
+  /** The sim day's calendar date, days since 1970-01-01 (IST): today's in Mumbai. The sun and moon are this day's. */
+  epochDay: istEpochDay(Date.now()),
 }
 
 // Dev affordance: poke the clock from the browser console

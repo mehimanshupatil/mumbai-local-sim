@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatSimTime, istSecondsSinceMidnight } from './sim/clock'
+import { formatSimTime, istEpochDay, istSecondsSinceMidnight } from './sim/clock'
 import { AdsToggle } from './AdsToggle'
 import { SoundToggle } from './SoundToggle'
 import { simClock } from './scene/sim-clock'
@@ -51,6 +51,7 @@ export function ClockControls() {
         title="Jump to current Mumbai time"
         onClick={() => {
           simClock.t = istSecondsSinceMidnight(Date.now())
+          simClock.epochDay = istEpochDay(Date.now())
           setDisplay(formatSimTime(simClock.t))
         }}
       >
