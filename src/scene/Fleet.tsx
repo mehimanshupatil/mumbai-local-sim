@@ -213,7 +213,7 @@ export function Fleet({
     }
 
     markers.viewportHeightPx = size.height
-    markers.material.size = MARKER_PX * gl.getPixelRatio()
+    markers.sizePx = MARKER_PX * gl.getPixelRatio()
     let markerN = 0
     for (const { state, dirSign: baseDirSign, refOffset: baseRefOffset, lengthM } of rakes) {
       // Parked rakes (ticket #17) pose on their own yard siding instead of
@@ -266,7 +266,7 @@ export function Fleet({
         })
         if (followed) publishFollowed(i, coach.type, coach.turned, dummy.matrix)
       }
-      // The far view: a dot at the middle of the rake.
+      // The far view: a cab marker at the middle of the rake.
       const mid = poseAt(track, trackChainageM, refOffset - (dirSign * lengthM) / 2)
       const midLateral = yardTrack ? 0 : trackLateralAtChainage(layout, state.lineId, state.chainageM)
       const mx = mid.x + -Math.cos(mid.angleRad) * midLateral
