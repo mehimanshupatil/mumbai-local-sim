@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatSimTime, istEpochDay, istSecondsSinceMidnight } from './sim/clock'
 import { AdsToggle } from './AdsToggle'
 import { SoundToggle } from './SoundToggle'
+import { WeatherToggle } from './WeatherToggle'
 import { simClock } from './scene/sim-clock'
 
 const SPEEDS = [
@@ -57,6 +58,7 @@ export function ClockControls() {
       >
         IST
       </button>
+      <WeatherToggle />
       <SoundToggle />
       <AdsToggle />
     </div>

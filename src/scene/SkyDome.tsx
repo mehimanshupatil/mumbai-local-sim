@@ -13,11 +13,15 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BackSide, Color, type Mesh, ShaderMaterial, Vector3 } from 'three'
 import type { Daylight } from './daylight'
+import type { Weather } from '../sim/weather'
 
-/** Cloud cover 0–1 and how grey 0–1: winter's few white cumulus until the weather sets them (#75). */
-export const CLOUDS = { cover: 0.32, grey: 0 }
+/** Cloud cover 0–1 and how grey 0–1, per weather: winter's few white cumulus; the monsoon's low grey sheet. */
+export const CLOUDS: Record<Weather, { cover: number; grey: number }> = {
+  sunny: { cover: 0.28, grey: 0 },
+  rain: { cover: 0.9, grey: 0.85 },
+}
 
-// Dev affordance: set the clouds from the console (window.clouds.cover = 0).
+// Dev affordance: set the clouds from the console (window.clouds.sunny.cover = 0).
 declare global {
   interface Window {
     clouds?: typeof CLOUDS
@@ -31,10 +35,13 @@ const SUN_RADIUS_RAD = 0.008
 
 const vertexShader = /* glsl */ `
   varying vec3 vDir;
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
     vDir = world.xyz - cameraPosition;
     gl_Position = projectionMatrix * viewMatrix * world;
+    #include <logdepthbuf_vertex>
   }
 `
 
@@ -53,6 +60,7 @@ const fragmentShader = /* glsl */ `
   uniform float uSunR;
   uniform float uMoonR;
   varying vec3 vDir;
+  #include <logdepthbuf_pars_fragment>
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -68,6 +76,7 @@ const fragmentShader = /* glsl */ `
   }
 
   void main() {
+    #include <logdepthbuf_fragment>
     vec3 dir = normalize(vDir);
     float h = dir.y;
     float up = max(h, 0.0);
@@ -151,8 +160,8 @@ export function SkyDome({ daylight, radius }: { daylight: Daylight; radius: numb
           uAmbient: { value: new Color() },
           uSunUp: { value: 1 },
           uDark: { value: 0 },
-          uCover: { value: CLOUDS.cover },
-          uGrey: { value: CLOUDS.grey },
+          uCover: { value: 0 },
+          uGrey: { value: 0 },
           uTime: { value: 0 },
           uSunR: { value: SUN_RADIUS_RAD },
           uMoonR: { value: MOON_RADIUS_RAD },
@@ -173,11 +182,12 @@ export function SkyDome({ daylight, radius }: { daylight: Daylight; radius: numb
   u.uSunUp.value = Math.min(1, Math.max(0, (e + 1.5) / 3))
   u.uDark.value = Math.min(1, Math.max(0, (-e - 6) / 8))
 
+  const weather = daylight.weather
   const mesh = useRef<Mesh>(null)
   useFrame(({ camera, clock }) => {
     u.uTime.value = clock.elapsedTime
-    u.uCover.value = CLOUDS.cover
-    u.uGrey.value = CLOUDS.grey
+    u.uCover.value = CLOUDS[weather].cover
+    u.uGrey.value = CLOUDS[weather].grey
     mesh.current?.position.copy(camera.position)
   })
 

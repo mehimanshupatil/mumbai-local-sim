@@ -11,6 +11,8 @@
 import { useEffect, useState } from 'react'
 import { Color } from 'three'
 import { moonAt, sunAt, type SkyBody } from '../sim/sun'
+import type { Weather } from '../sim/weather'
+import { weatherNow } from './weather-state'
 import { simClock } from './sim-clock'
 
 export type DayPhase = 'night' | 'blue hour' | 'sunrise' | 'morning' | 'day' | 'evening' | 'sunset'
@@ -38,6 +40,9 @@ export interface Daylight {
   sunGlowColor: string
   /** Where the moon is (scaled to ~100). */
   moonPos: [number, number, number]
+  weather: Weather
+  /** How much thicker the haze is than on a clear day: the monsoon's short view. */
+  hazeScale: number
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
@@ -110,13 +115,27 @@ function toward(b: SkyBody, r: number, minElevationDeg = -90): [number, number, 
   return [Math.sin(az) * Math.cos(el) * r, Math.sin(el) * r, -Math.cos(az) * Math.cos(el) * r]
 }
 
-/** The light at an IST hour on a day (days since 1970-01-01). */
-export function computeDaylight(hour: number, epochDay: number): Daylight {
+/** A colour turned toward a grey of its own brightness, times `dim`, by `t`. */
+function greyed(c: Color, t: number, dim = 1): Color {
+  const l = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * dim
+  return c.lerp(new Color(l * 0.97, l, l * 1.03), t)
+}
+/** Winter's pale, dusty haze, blended into the day's horizon. */
+const WINTER_HAZE = '#e2dccd'
+
+/**
+ * The light at an IST hour on a day (days since 1970-01-01), in a weather:
+ * sunny is winter's clear light with a pale haze low down; rain is the
+ * monsoon's, the sun behind low grey cloud, the light flat and dim, the
+ * lights on sooner, the view short.
+ */
+export function computeDaylight(hour: number, epochDay: number, weather: Weather = 'sunny'): Daylight {
+  const rain = weather === 'rain'
   const sun = sunAt(epochDay, hour)
   const moon = moonAt(epochDay, hour)
   const e = sun.elevationDeg
   // Lights on from a little before sunset to a little after sunrise.
-  const dayness = smooth(-7, 3, e)
+  const dayness = rain ? smooth(-4, 9, e) : smooth(-7, 3, e)
   const night = 1 - dayness
   const rising = sunAt(epochDay, hour + 0.05).elevationDeg > e
   const phase: DayPhase =
@@ -130,6 +149,19 @@ export function computeDaylight(hour: number, epochDay: number): Daylight {
   const sunPos: [number, number, number] = [0, 1, 2].map((i) => sunDir[i] * w + moonDir[i] * (1 - w)) as [number, number, number]
   const moonStrength = 0.22 + 0.35 * moon.illuminated * smooth(-5, 15, moon.elevationDeg)
   const sunColor = ramp(SUN, e).lerp(new Color(MOONLIGHT), 1 - w)
+  const sky = ramp(SKY, e)
+  const zenith = ramp(ZENITH, e)
+  const ambient = ramp(AMBIENT, e)
+  if (rain) {
+    greyed(sky, 0.8, 0.9)
+    greyed(zenith, 0.85, 1.25)
+    greyed(ambient, 0.6)
+    greyed(sunColor, 0.6)
+  } else {
+    sky.lerp(new Color(WINTER_HAZE), 0.25 * smooth(3, 25, e))
+  }
+  const sunIntensity = 1.8 * smooth(-1, 35, e) + moonStrength * (1 - w)
+  const ambientIntensity = 0.36 + 0.28 * smooth(-10, 15, e)
 
   return {
     night,
@@ -139,13 +171,16 @@ export function computeDaylight(hour: number, epochDay: number): Daylight {
     sunPos,
     skySunPos: toward(sun, 100),
     sunColor: `#${sunColor.getHexString()}`,
-    sunIntensity: 1.8 * smooth(-1, 35, e) + moonStrength * (1 - w),
-    ambientColor: `#${ramp(AMBIENT, e).getHexString()}`,
-    ambientIntensity: 0.36 + 0.28 * smooth(-10, 15, e),
-    skyColor: `#${ramp(SKY, e).getHexString()}`,
-    zenithColor: `#${ramp(ZENITH, e).getHexString()}`,
+    // Under rain cloud the sun gives a fraction of its light, and the sky the rest, evenly.
+    sunIntensity: rain ? sunIntensity * 0.28 : sunIntensity,
+    ambientColor: `#${ambient.getHexString()}`,
+    ambientIntensity: rain ? ambientIntensity * 1.2 : ambientIntensity,
+    skyColor: `#${sky.getHexString()}`,
+    zenithColor: `#${zenith.getHexString()}`,
     sunGlowColor: `#${ramp(SUN, e).getHexString()}`,
     moonPos: toward(moon, 100),
+    weather,
+    hazeScale: rain ? 3.5 : 1,
   }
 }
 
@@ -159,7 +194,7 @@ export function simDayAndHour(): { epochDay: number; hour: number } {
 export function useSimDaylight(): Daylight {
   const [light, setLight] = useState(() => {
     const { epochDay, hour } = simDayAndHour()
-    return computeDaylight(hour, epochDay)
+    return computeDaylight(hour, epochDay, weatherNow(epochDay))
   })
   useEffect(() => {
     let last = -1
@@ -167,10 +202,11 @@ export function useSimDaylight(): Daylight {
       // Skip re-rendering the whole Canvas subtree while the clock is paused
       // or barely moved (sub-second at 1x changes nothing visible).
       const { epochDay, hour } = simDayAndHour()
-      const at = epochDay * 24 + hour
+      const weather = weatherNow(epochDay)
+      const at = epochDay * 24 + hour + (weather === 'rain' ? 1e6 : 0)
       if (Math.abs(at - last) < 0.001) return
       last = at
-      setLight(computeDaylight(hour, epochDay))
+      setLight(computeDaylight(hour, epochDay, weather))
     }, 250)
     return () => clearInterval(id)
   }, [])
