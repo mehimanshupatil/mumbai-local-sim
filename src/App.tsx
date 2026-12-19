@@ -41,6 +41,9 @@ export function App() {
       <header className="header">
         <h1>Mumbai Local</h1>
         <span className="line-badge">Western Line</span>
+        <a className="assets-link" href={`${import.meta.env.BASE_URL}assets.html`} title="The coach, track kit and rails we built">
+          Assets
+        </a>
         <ClockControls />
       </header>
       <Scene focus={focus} onFocus={setFocus} />

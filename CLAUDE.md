@@ -17,6 +17,7 @@ where a Section has fewer Tracks than Lines. "lane" is not a word here.
 - `src/sim/` — pure simulation core: `(network, services, simTime) → TrainState[]`. **No React or three.js imports here, ever.** Deterministic: same inputs, same output.
 - `src/data/` — baked network JSON (`western.json`) + line-agnostic types. True-scale WGS84/chainage data, and the scene draws it at the same real-life scale: every size in `src/scene/` is real metres, with trains kept visible from afar by screen-space markers (`rake-markers.ts`), not by drawing them bigger (ADR 0005).
 - `src/scene/` — rendering layer; consumes sim output. A Rake is our own coaches (`pnpm bake:coach`, ADR 0006), put together from the Rake Plan by `rake-coaches.ts` for the Service's 12 or 15 coaches; `coach-fleet.ts` instances them near, far and with their saloon by distance, and `Fleet.tsx` only poses them.
+- `assets.html` → `src/assets-page/` — the assets page (#79): our coach, rakes, track kit and baked rails, each to turn and look at, through the sim's own loaders. A second Vite entry (`vite.config.ts`), so the sim loads none of it; linked from the header. Its lines on how each asset was made name scripts and kinds of source, never people or private material.
 - Future Routes (Central, Harbour, Metro) must arrive as new baked datasets, not new code paths.
 
 ## Testing (two seams only)
