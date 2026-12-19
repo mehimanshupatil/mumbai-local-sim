@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { TrackLayout } from '../data/track-layout'
 import type { NetworkData } from '../data/network-types'
-import { trackRibbonGeometry } from './Corridor'
+import { trackRibbonGeometry } from './track-ribbon'
 import { TRACK_SPACING_M } from './config'
 import { trackOffsetAt } from './rake-geometry'
 import type { Heightfield } from './heightfield'
