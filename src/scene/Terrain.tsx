@@ -27,6 +27,12 @@ const SKIRT_M = 400_000
  * single flat tone with nothing to stretch.
  */
 const SKIRT_BLEND_M = 9_000
+/**
+ * Grid cells (about 290 m each at STRIDE 2) over which the plate's colour
+ * fades into HORIZON_COLOR at its edge: the heightfield is cropped 10 km round
+ * the track (`pnpm bake:terrain`), so its edge is in view from the landing camera.
+ */
+const EDGE_FADE_CELLS = 12
 /** Distant land: the coastal plain's own green, dulled a little for haze. */
 const HORIZON_COLOR = new Color('#6d7d55')
 
@@ -151,6 +157,10 @@ export function Terrain({
           const urbanT = (1 - smooth(URBAN_INNER_R, URBAN_OUTER_R, d)) * URBAN_STRENGTH
           if (urbanT > 0) c.lerp(URBAN_COLOR, urbanT)
         }
+        // Toward the plate's edge the land fades to the skirt's flat horizon
+        // tone, so the skirt has no edge colours to stretch into stripes.
+        const edgeCells = Math.min(gx, w - 1 - gx, gy, h - 1 - gy)
+        c.lerp(HORIZON_COLOR, 1 - smooth(0, EDGE_FADE_CELLS, edgeCells))
         colors[i] = c.r
         colors[i + 1] = c.g
         colors[i + 2] = c.b
@@ -203,6 +213,16 @@ export function Terrain({
     const skirtCol = new Float32Array((w * h + ringCount * 2) * 3)
     skirtPos.set(positions)
     skirtCol.set(colors)
+    // The edge's heights, averaged along it: each border vertex's own height
+    // shades its strip of the blend band differently, and on a hilly edge
+    // that reads as stripes fanning off the plate.
+    const EDGE_SMOOTH = 16
+    const edgeHeights = border.map((idx) => positions[idx * 3 + 1])
+    const smoothEdge = edgeHeights.map((_, j) => {
+      let sum = 0
+      for (let d = -EDGE_SMOOTH; d <= EDGE_SMOOTH; d++) sum += edgeHeights[(j + d + ringCount) % ringCount]
+      return sum / (2 * EDGE_SMOOTH + 1)
+    })
     border.forEach((idx, j) => {
       const x = positions[idx * 3]
       const z = positions[idx * 3 + 2]
@@ -222,7 +242,7 @@ export function Terrain({
       // Tapered down to flat: the border can be 600 m of Sahyadri ridge, and
       // holding that height for 400 km reads as one impossible plateau
       // filling the eastern sky.
-      const edgeY = positions[idx * 3 + 1]
+      const edgeY = smoothEdge[j]
       // Ring 1 keeps a fraction of the edge's own height so the blend band
       // still falls away from the Sahyadris rather than shearing off them;
       // ring 2 is dead flat, because any per-vertex height out there varies
