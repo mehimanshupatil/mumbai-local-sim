@@ -1,11 +1,14 @@
 {
   "_": "Our platform kit, metres. The signs follow Indian Railways' published standards (IRICEN 'Trackside Indicator Boards & Signages' 2020, sheets 24-25; 'Standard Signages at Stations on Indian Railways' 2023 with its ACS 1); the roof, columns and benches are our own approximations, read off reference photos. No drawing or model is copied. Frame: x across the platform, y along it, z up from the platform's top.",
   "CANOPY": {
-    "_": "One bay of the platform roof: a shallow gable of corrugated sheet on cantilever trusses carried by a single row of columns down the platform's middle. WIDTH is nominal: the sim stretches a bay across to fit each platform (WIDTH_MIN to WIDTH_MAX), never the column. Some roofs are blue and white sheets, STRIPE each along the bay (canopy-bay-striped).",
+    "_": "One bay of the platform roof: a shallow gable of corrugated sheet on cantilever trusses carried by a single row of columns down the platform's middle. WIDTH is nominal: the sim stretches a bay across to fit each platform (WIDTH_MIN to WIDTH_MAX), never the column. Some roofs are blue and white sheets, STRIPE each along the bay (canopy-bay-striped). A platform with a track along one side only has the butterfly's one half (canopy-bay-single): high over the track, one slope falling to the gutter along the platform's back, its columns and downpipes under the gutter, nominally WIDTH / 2 across and stretched as the gable is; its tube lights SINGLE_TUBES_AT of the way out along the truss. The newer roof at some Stations is a butterfly (canopy-bay-valley): the same sheets and trusses, the slopes rising from a GUTTER down the middle (W wide, D deep, at the eaves' height) to the edges at the ridge's, a downpipe PIPE across down each column; along each edge, in place of the fascia board, a band of the same blue sheet VALANCE deep, its ribs upright (read off a reference photo); the single roof has it along its high edge, over the track.",
     "BAY": 6.0,
     "WIDTH": 8.0,
     "WIDTH_MIN": 4.0,
     "WIDTH_MAX": 11.0,
+    "SINGLE_TUBES_AT": 0.45,
+    "GUTTER": { "W": 0.36, "D": 0.18, "PIPE": 0.1 },
+    "VALANCE": 0.9,
     "EAVES": 4.3,
     "RIDGE": 4.85,
     "TRUSS_DEPTH": 0.6,
