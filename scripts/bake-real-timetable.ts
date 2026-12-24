@@ -12,6 +12,7 @@
  *
  * Usage: pnpm bake:realtimetable
  */
+import { AMENDMENTS } from './timetable-amendments'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -353,6 +354,31 @@ function dedupeRawTrains(raw: RawTrain[]): RawTrain[] {
   return raw.filter((train) => out.includes(train))
 }
 
+/**
+ * Lays WR's notices since the PTT over it (scripts/timetable-amendments.ts):
+ * each run found by its first stop and minute and followed, piece by piece
+ * of a split diagram, to the Station the notice says it ends at.
+ */
+function applyAmendments(services: RealService[]): void {
+  const minute = (t: number) => Math.floor(t / 60)
+  for (const a of AMENDMENTS) {
+    const [h, m] = a.departs.split(':').map(Number)
+    let run = services.find((s) => s.stops[0].stationId === a.from && minute(s.stops[0].t) === h * 60 + m)
+    const pieces: RealService[] = []
+    while (run && !pieces.includes(run)) {
+      pieces.push(run)
+      const end = run.stops[run.stops.length - 1]
+      if (end.stationId === a.to) break
+      const base = run.id.split('-')[0]
+      run = services.find((s) => s.id.split('-')[0] === base && s.stops[0].stationId === end.stationId && minute(s.stops[0].t) === minute(end.t))
+    }
+    const last = pieces[pieces.length - 1]?.stops.at(-1)
+    if (!last || last.stationId !== a.to) throw new Error(`amendment not found in the PTT: ${a.notice} (${a.from} ${a.departs} to ${a.to})`)
+    for (const p of pieces) p.cars = a.cars
+    console.log(`${a.notice}: ${pieces.map((p) => p.id).join(' + ')} now ${a.cars} cars`)
+  }
+}
+
 function main() {
   const rawAll: RawTrain[] = JSON.parse(readFileSync(RAW_PATH, 'utf8'))
   const raw = dedupeRawTrains(rawAll)
@@ -426,6 +452,7 @@ function main() {
 
   deRoundWithinMinute(services)
   const overtakingPairs = countOvertakingPairs(services)
+  applyAmendments(services)
 
   // --- validate against known reality before committing ---
   const problems: string[] = []
@@ -488,7 +515,7 @@ function main() {
     OUT_PATH,
     JSON.stringify(
       {
-        source: 'Western Railway Public Time Tables, PTT 79, W.E.F. 01.09.2026',
+        source: `Western Railway Public Time Tables, PTT 79, W.E.F. 01.09.2026; amended: ${[...new Set(AMENDMENTS.map((a) => a.notice.split(', train')[0]))].join('; ')}`,
         bakedAt: new Date().toISOString().slice(0, 10),
         services,
       },

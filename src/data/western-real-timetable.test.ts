@@ -245,3 +245,18 @@ describe('baked real timetable (WR Public Time Tables)', () => {
     expect(onFast.length + onSlow.length).toBe(ac.length)
   })
 })
+
+describe("WR's notices since the PTT (scripts/timetable-amendments.ts)", () => {
+  // From 25 December 2026, four services run with 15 coaches: by WR's
+  // numbers 92246, 93209, 93210 and 92247. The PTT numbers them otherwise,
+  // and splits 93209 at Virar.
+  it('runs the four services of the 25 December notice with 15 coaches', () => {
+    const at = (from: string, hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number)
+      return timetable.services.find((s) => s.stops[0].stationId === from && Math.floor(s.stops[0].t / 60) === h * 60 + m)
+    }
+    const runs = [at('virar', '15:40'), at('dadar', '17:22'), at('virar', '18:18'), at('dahanuroad', '19:45'), at('churchgate', '22:05')]
+    expect(runs.map((s) => s?.stops.at(-1)?.stationId)).toEqual(['dadar', 'virar', 'dahanuroad', 'churchgate', 'nallasopara'])
+    for (const s of runs) expect(s?.cars, s?.id).toBe(15)
+  })
+})
