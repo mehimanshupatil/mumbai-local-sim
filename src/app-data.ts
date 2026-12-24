@@ -10,21 +10,13 @@ import type { TrackLayout } from './data/track-layout'
 import { buildCueStream, type Cue } from './sim/cues'
 import { syntheticScheduler } from './sim/scheduler'
 import { faceTracksByStation } from './sim/platforms'
-import { buildRealTimetable, buildTimetable, type Timetable } from './sim/simulate'
-import type { ServiceType } from './sim/types'
+import { buildTimetable, type Timetable } from './sim/simulate'
+import { buildRealDay, type RealService } from './sim/turnback'
 
 export const network = westernJson as NetworkData
 /** Where each Track really is along the Route (`pnpm bake:tracks`, #51). */
 // JSON imports widen the yard roads' [lon, lat] pairs to number[]; the bake writes pairs.
 export const trackLayout = westernTracksJson as unknown as TrackLayout
-
-interface RealServiceJson {
-  id: string
-  serviceType: ServiceType
-  direction: 'up' | 'down'
-  lineId: number
-  stops: { stationId: string; t: number }[]
-}
 
 // Real Western Railway Public Time Tables cover every slow/fast/AC local
 // (src/data/western-real-timetable.json — see CLAUDE.md for the bake
@@ -32,8 +24,11 @@ interface RealServiceJson {
 // suburban PTTs never carry those — so the synthetic scheduler still
 // supplies the occasional nonstop express on the 5th/6th lines per the v1
 // spec; everything else now runs on real, authoritative timetables.
-const realTimetables: Timetable[] = (realTimetableJson as { services: RealServiceJson[] }).services.map(
-  (svc) => buildRealTimetable(network, svc, svc.stops),
+// Each terminating Rake turned round onto the run it works next (src/sim/turnback.ts),
+// where the real rails take it across: a turnback path was baked (pnpm bake:tracks).
+const turns = new Set((trackLayout.turnbacks ?? []).map((t) => `${t.station}:${t.from}:${t.to}:${t.cars}`))
+const realTimetables: Timetable[] = buildRealDay(network, (realTimetableJson as { services: RealService[] }).services, (station, from, to, cars) =>
+  turns.has(`${station}:${from}:${to}:${cars}`),
 )
 const syntheticExpresses: Timetable[] = syntheticScheduler(network)
   .filter((def) => def.serviceType === 'express')

@@ -1,0 +1,115 @@
+/**
+ * Which run a terminating Rake works next. The PTT prints every run on its
+ * own and links none (it reuses train numbers too), so the link is inferred
+ * as the real service turns a Rake round: at the station a run ends, the
+ * earliest run leaving it the other way that the same Rake can work: the
+ * same length, AC with AC and non-AC with non-AC (a slow Rake can run fast),
+ * once the motorman has had time to change ends. Pure and deterministic.
+ */
+import type { NetworkData } from '../data/network-types'
+import { buildRealTimetable, linkTimetables, type Timetable } from './simulate'
+import type { Direction, ServiceType } from './types'
+
+/** The least time between a Rake's arrival and its departure the other way. */
+export const MIN_TURN_S = 4 * 60
+/** Waiting longer than this, a Rake goes to the car shed instead. */
+export const MAX_TURN_S = 45 * 60
+
+export interface TurnbackRun {
+  id: string
+  serviceType: ServiceType
+  direction: Direction
+  /** The Line it is booked on: it arrives on it, and a run it turns onto leaves on its own. */
+  lineId: number
+  /** Coaches as the PTT books them; null where it is silent (either will do). */
+  cars?: number | null
+  /** The first stop's departure and the last stop's arrival. */
+  first: { stationId: string; t: number }
+  last: { stationId: string; t: number }
+}
+
+const isAc = (r: TurnbackRun) => r.serviceType === 'ac'
+const sameRake = (a: TurnbackRun, b: TurnbackRun) =>
+  isAc(a) === isAc(b) && (a.cars == null || b.cars == null || a.cars === b.cars)
+
+/**
+ * Whether a Rake that arrived at `stationId` on Line `from` can leave on Line
+ * `to`: whether the real rails take it across from where it stands (the
+ * baked turnback paths, TrackLayout.turnbacks). Absent, any can.
+ */
+export type CanTurn = (stationId: string, from: number, to: number, cars: number) => boolean
+
+/**
+ * Each arriving run's next run, by id: arrivals in the order they arrive,
+ * each taking the earliest unclaimed departure it can work and the rails
+ * can take it to. Express runs (the synthetic long-distance trains) are
+ * never turned.
+ */
+export function linkTurnbacks(runs: TurnbackRun[], canTurn: CanTurn = () => true): Map<string, string> {
+  const local = runs.filter((r) => r.serviceType !== 'express')
+  const departures = new Map<string, TurnbackRun[]>()
+  for (const r of local) {
+    const list = departures.get(r.first.stationId)
+    if (list) list.push(r)
+    else departures.set(r.first.stationId, [r])
+  }
+  for (const list of departures.values()) list.sort((a, b) => a.first.t - b.first.t || a.id.localeCompare(b.id))
+
+  const claimed = new Set<string>()
+  const next = new Map<string, string>()
+  const arrivals = [...local].sort((a, b) => a.last.t - b.last.t || a.id.localeCompare(b.id))
+  for (const a of arrivals) {
+    const list = departures.get(a.last.stationId)
+    if (!list) continue
+    for (const d of list) {
+      const wait = d.first.t - a.last.t
+      if (wait < MIN_TURN_S) continue
+      if (wait > MAX_TURN_S) break
+      if (d.direction === a.direction || claimed.has(d.id) || d.id === a.id || !sameRake(a, d)) continue
+      if (!canTurn(a.last.stationId, a.lineId, d.lineId, a.cars === 15 || d.cars === 15 ? 15 : 12)) continue
+      claimed.add(d.id)
+      next.set(a.id, d.id)
+      break
+    }
+  }
+  return next
+}
+
+/** A real Service as src/data/western-real-timetable.json has it. */
+export interface RealService {
+  id: string
+  serviceType: ServiceType
+  direction: Direction
+  lineId: number
+  cars?: number | null
+  stops: { stationId: string; t: number }[]
+}
+
+/** The real day's Timetables, each terminating Rake turned round onto the run it works next, where the rails allow. */
+export function buildRealDay(network: NetworkData, services: RealService[], canTurn?: CanTurn): Timetable[] {
+  return linkTimetables(
+    services.map((svc) => buildRealTimetable(network, svc, svc.stops)),
+    linkTurnbacks(
+      services.map((s) => ({ ...s, first: s.stops[0], last: s.stops[s.stops.length - 1] })),
+      canTurn,
+    ),
+  )
+}
+
+/** Every turn the timetable could ask for: at each Station where runs end and others start, each Line they arrive on to each they leave on, the other way. */
+export function possibleTurns(services: RealService[]): { stationId: string; from: number; to: number; cars: 12 | 15 }[] {
+  const arrive = new Map<string, Set<number>>()
+  const leave = new Map<string, Set<number>>()
+  const add = (m: Map<string, Set<number>>, k: string, v: number) => (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v)
+  for (const s of services) {
+    if (s.serviceType === 'express') continue
+    add(arrive, s.stops[s.stops.length - 1].stationId, s.lineId)
+    add(leave, s.stops[0].stationId, s.lineId)
+  }
+  const out: { stationId: string; from: number; to: number; cars: 12 | 15 }[] = []
+  for (const [stationId, froms] of [...arrive].sort((a, b) => a[0].localeCompare(b[0])))
+    for (const from of [...froms].sort())
+      for (const to of [...(leave.get(stationId) ?? [])].sort())
+        if (from % 2 !== to % 2) for (const cars of [12, 15] as const) out.push({ stationId, from, to, cars })
+  return out
+}

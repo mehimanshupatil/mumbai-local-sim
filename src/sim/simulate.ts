@@ -88,6 +88,47 @@ export interface Timetable {
   /** Motion profile of the leg leaving stop i. */
   legs: LegProfile[]
   endT: SimTime
+  /** The turnback chain (linkTimetables): set only where the Rake carries on or came from another run. */
+  chain?: TurnbackChain
+}
+
+/** How a Timetable's Rake links to the runs before and after it (src/sim/turnback.ts). */
+export interface TurnbackChain {
+  /** The first Service of the Rake's chain. */
+  rakeId: string
+  /** The Line of the run this Rake worked before, which it arrived on; null if none. */
+  fromLineId: number | null
+  /** When the next run's Rake comes alive at its origin (its first stop's arriveT); null if none. */
+  nextArriveT: SimTime | null
+}
+
+/**
+ * Link each Timetable to the run its Rake works next (`next`, arriving id →
+ * departing id, from linkTurnbacks): the Rake stands at its last stop until
+ * the next run takes it over, never going to the yard in between; the next
+ * run never waits in its origin yard, since its Rake is already standing at
+ * the platform.
+ */
+export function linkTimetables(timetables: Timetable[], next: Map<string, string>): Timetable[] {
+  const byId = new Map(timetables.map((tt) => [tt.def.id, tt]))
+  const prev = new Map([...next].map(([a, d]) => [d, a]))
+  const head = (id: string) => {
+    let h = id
+    for (let p = prev.get(h); p !== undefined; p = prev.get(h)) h = p
+    return h
+  }
+  return timetables.map((tt) => {
+    const id = tt.def.id
+    const before = prev.get(id)
+    const after = next.get(id)
+    if (before === undefined && after === undefined) return tt
+    const p = before === undefined ? undefined : byId.get(before)
+    const n = after === undefined ? undefined : byId.get(after)
+    return {
+      ...tt,
+      chain: { rakeId: head(id), fromLineId: p ? p.def.lineId : null, nextArriveT: n ? n.stops[0].arriveT : null },
+    }
+  })
 }
 
 export function buildTimetable(network: NetworkData, def: ServiceDef): Timetable {
@@ -225,14 +266,20 @@ export function trainStates(timetables: Timetable[], simTime: SimTime): TrainSta
 function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
   const { def, stops, legs } = tt
   const sign = def.direction === 'down' ? 1 : -1
+  const chain = tt.chain
   const base = {
     id: def.id,
     serviceType: def.serviceType,
     cars: def.cars,
     direction: def.direction,
     lineId: def.lineId,
+    rakeId: chain?.rakeId ?? def.id,
+    turning: false,
+    turnedFrom: chain && chain.fromLineId !== null ? { stationId: stops[0].id, lineId: chain.fromLineId } : null,
   }
   if (simTime < stops[0].arriveT) {
+    // A Rake turned round here stands at the platform as its last run until now.
+    if (chain && chain.fromLineId !== null) return null
     if (!def.originYardId || simTime < stops[0].arriveT - PARK_DURATION_S) return null
     const first = stops[0]
     return {
@@ -247,8 +294,23 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
     }
   }
   if (simTime >= tt.endT) {
-    if (!def.homeYardId || simTime >= tt.endT + PARK_DURATION_S) return null
     const last = stops[stops.length - 1]
+    // Turning round: standing at the platform until the next run takes it over.
+    if (chain && chain.nextArriveT !== null)
+      return simTime < chain.nextArriveT
+        ? {
+            ...base,
+            chainageM: last.chainageM,
+            dwelling: true,
+            turning: true,
+            nextStopId: last.id,
+            speedMps: 0,
+            legDistanceM: 0,
+            parkedYardId: null,
+            parkedSlot: null,
+          }
+        : null
+    if (!def.homeYardId || simTime >= tt.endT + PARK_DURATION_S) return null
     return {
       ...base,
       chainageM: last.chainageM,

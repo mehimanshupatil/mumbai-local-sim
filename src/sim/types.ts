@@ -59,6 +59,20 @@ export interface TrainState {
   /** Which siding slot (0 = nearest the junction) this rake occupies while
    * parked; null unless parkedYardId is set. */
   parkedSlot: number | null
+  /**
+   * The Rake working this Service: the id of the first Service in its chain
+   * of turnbacks (src/sim/turnback.ts), the Service's own id if none. Stays
+   * the same as a Rake turns round at a terminus and works its next run.
+   */
+  rakeId: string
+  /** Standing at its last stop past its run, waiting to work its next run. */
+  turning: boolean
+  /**
+   * For a Service whose Rake turned round at its first stop: that Station and
+   * the Line the Rake arrived on (it leaves from where it stands there and
+   * crosses to its own Line on the real crossovers); null otherwise.
+   */
+  turnedFrom: { stationId: string; lineId: number } | null
 }
 
 /** A single scheduled run. The synthetic scheduler emits these (ticket #6). */

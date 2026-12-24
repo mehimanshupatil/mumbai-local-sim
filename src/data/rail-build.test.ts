@@ -121,4 +121,25 @@ describe('rails built from the OSM centrelines', () => {
     const b = buildRails([{ points: line([0, 0], [0, -80]) }, { points: line([0, -88], [0, -200]) }], profile, { platforms: [platform] })
     expect(b.buffers).toEqual([])
   })
+
+  it('a terminus of tracks ending side by side gets a buffer stop on each: a track beside is not one carrying on', () => {
+    // Churchgate: four roads into one concourse, ends 12 m apart across.
+    const platforms: P[][] = [6, 18, 30].map((x) => [
+      [x - 3, -40],
+      [x + 3, -40],
+      [x + 3, -82],
+      [x - 3, -82],
+    ])
+    const b = buildRails(
+      [0, 12, 24, 36].map((x) => ({ points: line([x, 0], [x, -80]) })),
+      profile,
+      { platforms },
+    )
+    expect(b.buffers.map((s) => [Math.round(s.x), Math.round(s.z)])).toEqual([
+      [0, -80],
+      [12, -80],
+      [24, -80],
+      [36, -80],
+    ])
+  })
 })

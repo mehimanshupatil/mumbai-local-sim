@@ -18,9 +18,12 @@ import {
   buildYardRoadTracks,
   trackLateralAtChainage,
   parkedNoseM,
+  PLATFORM_NOSE_OFFSET_M,
   platformNoseOffsetM,
   roadForSlot,
   railPoint,
+  turnbackLateral,
+  turnbackPath,
 } from './rake-geometry'
 import { trackForLineAt } from '../sim/lines'
 import { MARKER_PX, RakeMarkers } from './rake-markers'
@@ -173,9 +176,20 @@ export function Fleet({
       const dirSign = state.direction === 'down' ? 1 : -1
       const nextStopChainageM = stationChainageById.get(state.nextStopId) ?? state.chainageM
       const parked = state.parkedYardId !== null
+      const lengthM = rakeLengthM(state.cars)
+      // A Rake turned round at its first stop leaves from where it stood, on
+      // the Line it came in on, and crosses to its own (TrackLayout.turnbacks).
+      const turned = state.turnedFrom
+      const turn = turned && !parked ? turnbackPath(layout, turned.stationId, turned.lineId, state.lineId, state.cars) : null
       // Where the cab stops at the next halt and the last one: the stop marks
       // at the real platforms' ends, ahead of the Station in travel.
       const ahead = (stationId: string | undefined) => {
+        if (turn && turned && stationId === turned.stationId) {
+          // It came in the other way and stood with its nose there; its new
+          // front is a Rake length back (as scripts/bake-tracks.ts has it).
+          const n = stopNoses?.get(stopKey(stationId, turned.lineId, state.direction === 'down' ? 'up' : 'down')) ?? PLATFORM_NOSE_OFFSET_M
+          return dirSign * (lengthM - n)
+        }
         const n = stationId ? stopNoses?.get(stopKey(stationId, state.lineId, state.direction)) : undefined
         return n === undefined ? undefined : dirSign * n
       }
@@ -183,7 +197,8 @@ export function Fleet({
       return {
         state,
         dirSign,
-        lengthM: rakeLengthM(state.cars),
+        turn,
+        lengthM,
         // Capped below, so keep the unclamped pull-up distance to hand.
         wantOffset: parked
           ? 0
@@ -226,7 +241,7 @@ export function Fleet({
     markers.viewportHeightPx = size.height
     markers.sizePx = MARKER_PX * gl.getPixelRatio()
     let markerN = 0
-    for (const { state, dirSign: baseDirSign, refOffset: baseRefOffset, lengthM } of rakes) {
+    for (const { state, dirSign: baseDirSign, refOffset: baseRefOffset, lengthM, turn } of rakes) {
       // Parked rakes (ticket #17) pose on their own yard siding instead of
       // the Route: a fixed nose-to-tail slot, no platform or Track geometry.
       const roads = state.parkedYardId ? yardRoads.get(state.parkedYardId) : undefined
@@ -255,8 +270,8 @@ export function Fleet({
         // yard throat, so one lateral for the whole train (or one heading per
         // coach taken from the centreline) leaves it cutting the corner of its
         // own Track, a staircase of coaches each turned square to the Route.
-        const rear = railPoint(layout, track, trackChainageM, alongOffset - BOGIE_HALF_M, yardTrack ? null : state.lineId, bogieA)
-        const front = railPoint(layout, track, trackChainageM, alongOffset + BOGIE_HALF_M, yardTrack ? null : state.lineId, bogieB)
+        const rear = railPoint(layout, track, trackChainageM, alongOffset - BOGIE_HALF_M, yardTrack ? null : state.lineId, bogieA, turn)
+        const front = railPoint(layout, track, trackChainageM, alongOffset + BOGIE_HALF_M, yardTrack ? null : state.lineId, bogieB, turn)
         const px = (rear.x + front.x) / 2
         const pz = (rear.z + front.z) / 2
         dummy.position.set(px, heightfield.railY(px, pz), pz)
@@ -273,13 +288,13 @@ export function Fleet({
           doorStyles: coach.doorStyles,
           lead: leads ? 1 : 0,
           display,
-          rakeId: state.id,
+          rakeId: state.rakeId,
         })
         if (followed) publishFollowed(i, coach.type, coach.turned, dummy.matrix)
       }
       // The far view: a cab marker at the middle of the rake.
       const mid = poseAt(track, trackChainageM, refOffset - (dirSign * lengthM) / 2)
-      const midLateral = yardTrack ? 0 : trackLateralAtChainage(layout, state.lineId, state.chainageM)
+      const midLateral = yardTrack ? 0 : turn ? turnbackLateral(layout, turn, state.chainageM) : trackLateralAtChainage(layout, state.lineId, state.chainageM)
       const mx = mid.x + -Math.cos(mid.angleRad) * midLateral
       const mz = mid.z + Math.sin(mid.angleRad) * midLateral
       const my = heightfield.railY(mx, mz) + MARKER_Y

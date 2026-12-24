@@ -28,9 +28,13 @@ import { fileURLToPath } from 'node:url'
 import { decodeContext } from '../src/data/context'
 import { decodeBlock, type RailsIndex } from '../src/data/rails-blocks'
 import type { NetworkData } from '../src/data/network-types'
-import type { TrackLayout, TrackLayoutSection } from '../src/data/track-layout'
+import { type TrackLayout, type TrackLayoutSection, type TurnbackPath } from '../src/data/track-layout'
 import { createProjection } from '../src/scene/projection'
-import { trackLateralAtChainage } from '../src/scene/rake-geometry'
+import { PLATFORM_NOSE_OFFSET_M, trackLateralAtChainage } from '../src/scene/rake-geometry'
+import { rakeLengthM } from '../src/scene/rake-coaches'
+import { corridorLocator, platformOutlines } from '../src/scene/railway-context'
+import { stopKey, stopMarks } from '../src/scene/stop-marks'
+import { buildRealDay, possibleTurns, type RealService } from '../src/sim/turnback'
 import { buildTrainTrack, poseAt, type TrainTrack } from '../src/scene/track-geometry'
 import { YARD_CAPACITY } from '../src/sim/simulate'
 
@@ -38,6 +42,7 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../..')
 const NETWORK = resolve(ROOT, 'src/data/western.json')
 const RAILWAY = resolve(ROOT, 'public/context/railway.pbf')
 const RAILS = resolve(ROOT, 'public/context/rails')
+const TIMETABLE = resolve(ROOT, 'src/data/western-real-timetable.json')
 const OUT = resolve(ROOT, 'src/data/western-tracks.json')
 
 /** Distance between cuts. */
@@ -116,6 +121,12 @@ const LEAP_COST = 2000
  * really do where the through Tracks have not begun yet.
  */
 const TAKEN_RAIL_COST = 8
+/**
+ * How far each Line's path runs on past both ends of the Route: a train
+ * standing at Churchgate reaches 140 m past chainage 0, on rails that curve
+ * to their buffers (stored as detail, from below 0: TrackLayout.lineDetail).
+ */
+const LINE_END_M = 300
 /**
  * Passing through a Line running the other way, between two samples: never,
  * if there is any other way. Moving onto its rail (within SAME_RAIL_M / 2)
@@ -506,7 +517,172 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
   const paths = linePaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout)
   layout.lines = paths.lines
   layout.lineDetail = paths.detail
+  layout.turnbacks = turnbackPaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout, projection)
   return { layout, report }
+}
+
+/** A turnback's path holds its arrival Line this far behind the standing Rake and in front of it. */
+const TURNBACK_REAR_M = 20
+const TURNBACK_FRONT_M = 5
+/** It is on its own Line by this far beyond where its nose stood, and for the last TURNBACK_LAND_M of it. */
+const TURNBACK_REACH_M = 2500
+const TURNBACK_LAND_M = 50
+/**
+ * The most a turnback's path moves sideways between samples (before
+ * smoothing) and still counts as on the rails: a turnout's lead and the
+ * centreline's curves stay under it; a hop from one track to the next, where
+ * no crossover joins them, is a Track spacing.
+ */
+const TURNBACK_MAX_STEP_M = 1.6
+
+/**
+ * Each turnback's path (TrackLayout.turnbacks): where a Rake that arrived at
+ * a terminus on one Line is drawn leaving on another. It stands where it
+ * stopped (the arrival's stop mark, from the real platforms, as the scene
+ * places it: src/scene/stop-marks.ts), so the path holds the arrival Line's
+ * rails along the whole Rake and a little past its new front; then the same
+ * Viterbi as linePaths along the baked rails, moving only as a train through
+ * a turnout can, wanting the departure Line's rails, which it holds again
+ * for the last of it: it crosses at the first crossovers that take it there.
+ */
+function turnbackPaths(
+  network: NetworkData,
+  centre: TrainTrack,
+  baked: { segments: Segment[]; near: ReturnType<typeof indexSegments> },
+  layout: TrackLayout,
+  projection: ReturnType<typeof createProjection>,
+): TurnbackPath[] {
+  const services = (JSON.parse(readFileSync(TIMETABLE, 'utf8')) as { services: RealService[] }).services
+  const day = buildRealDay(network, services)
+  const railway = decodeContext(readFileSync(RAILWAY))
+  const platforms = platformOutlines(railway, projection, corridorLocator(centre), network).map((p) => p.ring)
+  const noses = new Map(stopMarks(network, day, layout, centre, platforms).map((m) => [stopKey(m.stationId, m.lineId, m.direction), m.nose]))
+  const chainage = new Map(network.stations.map((s) => [s.id, s.chainageM]))
+  // Every turn the timetable could ask for (down Lines are even: src/sim/types.ts).
+  const wanted = possibleTurns(services).map((t) => ({ station: t.stationId, from: t.from, to: t.to, cars: t.cars, d: t.to % 2 === 0 ? (1 as const) : (-1 as const) }))
+  const lastK = Math.floor(network.lengthM / LINE_DETAIL_STEP_M)
+  const endK = Math.round(LINE_END_M / LINE_DETAIL_STEP_M)
+  const out: TurnbackPath[] = []
+  const barred: string[] = []
+  for (const w of wanted) {
+    const st = chainage.get(w.station)!
+    // The arrival ran the other way and stood with its nose there; the Rake
+    // reaches back from it, so its new front is a Rake length the other side.
+    const arrNose = st - w.d * (noses.get(stopKey(w.station, w.from, w.d > 0 ? 'up' : 'down')) ?? PLATFORM_NOSE_OFFSET_M)
+    const depNose = arrNose + w.d * rakeLengthM(w.cars === 15 ? 15 : 12)
+    const kOf = (m: number) => Math.max(-endK, Math.min(lastK + endK, Math.round(m / LINE_DETAIL_STEP_M)))
+    const k0 = kOf(arrNose - w.d * TURNBACK_REAR_M)
+    const kHeld = kOf(depNose + w.d * TURNBACK_FRONT_M)
+    const kEnd = kOf(depNose + w.d * TURNBACK_REACH_M)
+    const ks: number[] = []
+    for (let k = k0; w.d > 0 ? k <= kEnd : k >= kEnd; k += w.d) ks.push(k)
+    const held = (k: number) => (w.d > 0 ? k <= kHeld : k >= kHeld)
+    const landed = (i: number) => (ks.length - 1 - i) * LINE_DETAIL_STEP_M <= TURNBACK_LAND_M
+    const states = ks.map((k, i) => {
+      const m = k * LINE_DETAIL_STEP_M
+      if (held(k)) return [{ o: trackLateralAtChainage(layout, w.from, m), cost: 0 }]
+      const target = trackLateralAtChainage(layout, w.to, m)
+      if (landed(i)) return [{ o: target, cost: 0 }]
+      const pose = poseAt(centre, m)
+      const row = crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M, 0.02)
+      return [...row.map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) })), { o: target, cost: OFF_RAIL_COST }]
+    })
+    let cost = states[0].map((s) => s.cost)
+    const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
+    for (let i = 1; i < states.length; i++) {
+      const prev = states[i - 1]
+      const back = new Int32Array(states[i].length)
+      cost = states[i].map((s, b) => {
+        let best = Infinity
+        let at = -1
+        for (let a = 0; a < prev.length; a++) {
+          const d = Math.abs(prev[a].o - s.o)
+          const c = cost[a] + STEP_WEIGHT * d * d + (d > FINE_MAX_STEP_M ? LEAP_COST : 0)
+          if (c < best) [best, at] = [c, a]
+        }
+        back[b] = at
+        return best + s.cost
+      })
+      from.push(back)
+    }
+    const path = new Array<number>(states.length)
+    let b = cost.indexOf(Math.min(...cost))
+    for (let i = states.length - 1; i >= 0; i--) {
+      path[i] = states[i][b].o
+      b = from[i][b]
+    }
+    // No crossover takes it across within reach: no turn here (src/sim/turnback.ts CanTurn).
+    if (path.some((o, i) => i > 0 && Math.abs(o - path[i - 1]) > TURNBACK_MAX_STEP_M)) {
+      barred.push(`${w.station} ${w.from}->${w.to} (${w.cars})`)
+      continue
+    }
+    // Up the chainage, lightly smoothed as the Lines are.
+    const up = smoothed(w.d > 0 ? path : [...path].reverse(), FINE_SMOOTH_PASSES)
+    let prevCm = 0
+    out.push({
+      station: w.station,
+      from: w.from,
+      to: w.to,
+      cars: w.cars,
+      fromK: Math.min(k0, kEnd),
+      cm: up.map((o) => {
+        const cm = Math.round(o * 100)
+        const step = cm - prevCm
+        prevCm = cm
+        return step
+      }),
+    })
+  }
+  console.log(`turnbacks: ${out.length} paths; no crossover within ${TURNBACK_REACH_M} m for ${barred.length}: ${barred.join(', ')}`)
+  return out
+}
+
+/**
+ * A path along `rows` (rail crossings, one cut each, in order) from offset
+ * `start` just before the first: on whichever rails it can follow there
+ * without stepping sideways more than a turnout does, off them only where no
+ * rail will do. How a Line's path runs on past an end of the Route.
+ */
+function followRails(rows: number[][], start: number): number[] {
+  if (!rows.length) return []
+  const states = rows.map((row) => [...row.map((o) => ({ o, cost: 0 })), { o: NaN, cost: OFF_RAIL_COST }])
+  let cost = states[0].map((st) => (Number.isNaN(st.o) ? st.cost : STEP_WEIGHT * (st.o - start) ** 2 + (Math.abs(st.o - start) > FINE_MAX_STEP_M ? LEAP_COST : 0)))
+  let held = states[0].map((st) => (Number.isNaN(st.o) ? start : st.o))
+  const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
+  for (let k = 1; k < rows.length; k++) {
+    const back = new Int32Array(states[k].length)
+    const nextHeld: number[] = []
+    cost = states[k].map((st, b) => {
+      let best = Infinity
+      let at = -1
+      for (let a = 0; a < cost.length; a++) {
+        const o = Number.isNaN(st.o) ? held[a] : st.o
+        const d = Math.abs(o - held[a])
+        const c = cost[a] + STEP_WEIGHT * d * d + (d > FINE_MAX_STEP_M ? LEAP_COST : 0)
+        if (c < best) [best, at] = [c, a]
+      }
+      back[b] = at
+      nextHeld[b] = Number.isNaN(st.o) ? held[at] : st.o
+      return best + st.cost
+    })
+    held = nextHeld
+    from.push(back)
+  }
+  // Walk back, then fill each off-rail sample with the rail it held.
+  const pick: number[] = new Array(rows.length)
+  let b = cost.indexOf(Math.min(...cost))
+  for (let k = rows.length - 1; k >= 0; k--) {
+    pick[k] = b
+    b = from[k][b]
+  }
+  const out: number[] = []
+  let last = start
+  pick.forEach((b, k) => {
+    const o = states[k][b].o
+    last = Number.isNaN(o) ? last : o
+    out.push(last)
+  })
+  return out
 }
 
 /**
@@ -528,10 +704,15 @@ function linePaths(
   const per = STEP_M / LINE_DETAIL_STEP_M
   const coarseN = Math.floor(network.lengthM / STEP_M) + 1
   const n = (coarseN - 1) * per + 1
+  // And on past both ends, where a terminus's rails run on to its buffers:
+  // row r is chainage (r - END_K) * LINE_DETAIL_STEP_M.
+  const END_K = Math.round(LINE_END_M / LINE_DETAIL_STEP_M)
+  const N = n + 2 * END_K
+  const mOf = (r: number) => (r - END_K) * LINE_DETAIL_STEP_M
   // Every baked rail, however close: a turnout's two roads part from 0 m.
   const rows: number[][] = []
-  for (let k = 0; k < n; k++) {
-    const pose = poseAt(centre, k * LINE_DETAIL_STEP_M)
+  for (let r = 0; r < N; r++) {
+    const pose = poseAt(centre, mOf(r))
     rows.push(
       crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M, 0.02),
     )
@@ -545,7 +726,7 @@ function linePaths(
   for (const line of [...LINE_IDS, ...LINE_IDS]) {
     const opp = done.filter((d) => d.line % 2 !== line % 2).map((d) => d.path)
     const taken = (k: number, o: number) => (opp.some((p) => Math.abs(p[k] - o) < SAME_RAIL_M) ? TAKEN_RAIL_COST : 0)
-    const states = rows.map((row, k) => {
+    const states = rows.slice(END_K, END_K + n).map((row, k) => {
       const target = trackLateralAtChainage(bySections, line, k * LINE_DETAIL_STEP_M)
       return [
         ...row.map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) + taken(k, o) })),
@@ -589,7 +770,12 @@ function linePaths(
     else done.push({ line, path })
   }
   done.sort((a, b) => a.line - b.line)
-  const paths = done.map((d) => Array.from(d.path))
+  // Then on past each end from where the path stops there, along the rails.
+  const paths = done.map((d) => {
+    const head = followRails(rows.slice(0, END_K).reverse(), d.path[0]).reverse()
+    const tail = followRails(rows.slice(END_K + n), d.path[n - 1])
+    return [...head, ...Array.from(d.path), ...tail]
+  })
   // Rails closer than two coaches can pass are eased apart, as the Tracks
   // are; Lines sharing a rail (within SAME_RAIL_M) move with it. Between Lines
   // running the same way, only where it lasts (EASE_MIN_RUN_M: rails OSM
@@ -605,19 +791,19 @@ function linePaths(
     return false
   }
   const runMin = EASE_MIN_RUN_M / LINE_DETAIL_STEP_M
-  const ease = new Uint8Array(n)
-  for (let k = 0; k < n; k++) if (close(k, true)) ease[k] = 1
-  for (let k = 0; k < n; ) {
+  const ease = new Uint8Array(N)
+  for (let k = 0; k < N; k++) if (close(k, true)) ease[k] = 1
+  for (let k = 0; k < N; ) {
     if (!close(k, false)) {
       k++
       continue
     }
     let end = k
-    while (end < n && close(end, false)) end++
+    while (end < N && close(end, false)) end++
     if (end - k >= runMin) ease.fill(1, k, end)
     k = end
   }
-  for (let q = 0; q < n; q++) {
+  for (let q = 0; q < N; q++) {
     if (!ease[q]) continue
     const rails: { at: number; lines: number[] }[] = []
     for (const [line, path] of paths.entries()) {
@@ -633,22 +819,26 @@ function linePaths(
   }
   // Light smoothing: round where a path leaves the rails or is eased apart.
   const fine = paths.map((p) => smoothed(p, FINE_SMOOTH_PASSES))
-  const lines = fine.map((p) => Array.from({ length: coarseN }, (_, i) => Math.round(p[i * per] * 100) / 100))
+  const lines = fine.map((p) => Array.from({ length: coarseN }, (_, i) => Math.round(p[i * per + END_K] * 100) / 100))
   const coarseAt = (path: number[], k: number) => {
     const i = Math.min(path.length - 2, Math.floor(k / per))
     return path[i] + (path[i + 1] - path[i]) * (k / per - i)
   }
   const refined = fine.map((out, line) =>
-    out.map((o, k) => (Math.abs(o - coarseAt(lines[line], k)) > DETAIL_MIN_M ? Math.round(o * 100) / 100 : null)),
+    // Past the ends there is no coarse path: all of it is detail.
+    out.map((o, r) => {
+      const k = r - END_K
+      return k < 0 || k >= n || Math.abs(o - coarseAt(lines[line], k)) > DETAIL_MIN_M ? Math.round(o * 100) / 100 : null
+    }),
   )
   const patches: NonNullable<TrackLayout['lineDetail']>['patches'] = []
   refined.forEach((row, line) => {
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < N; k++) {
       if (row[k] === null) continue
-      const from = k
+      const from = k - END_K
       const offsets: number[] = []
       let prev = 0
-      while (k < n && row[k] !== null) {
+      while (k < N && row[k] !== null) {
         const cm = Math.round(row[k++]! * 100)
         offsets.push(cm - prev)
         prev = cm

@@ -309,8 +309,13 @@ export interface Ends {
 const STOP_AT_END_M = 6
 /** A dead end this close to a platform is a terminal road's. */
 const END_BY_PLATFORM_M = 12
-/** Another track's end this close is a gap in the map, not the railway ending. */
+/**
+ * Another track's end this close ahead, in line (within GAP_ACROSS_M of the
+ * dead end's heading), is a gap in the map, not the railway ending. One
+ * beside it is the next road of a terminus (Churchgate's end 12 m apart).
+ */
 const GAP_END_M = 15
+const GAP_ACROSS_M = 3
 
 function nearRing(q: P, rings: P[][], m: number): boolean {
   for (const ring of rings)
@@ -637,7 +642,12 @@ export function buildRails(ways: Way[], profile: RailProfile, ends: Ends = {}): 
     const mapped = stops.some((q) => Math.hypot(q[0] - b[0], q[1] - b[1]) < STOP_AT_END_M)
     const terminal =
       nearRing(b, platforms, END_BY_PLATFORM_M) &&
-      !deadEnds.some((e) => e.b !== b && Math.hypot(e.b[0] - b[0], e.b[1] - b[1]) < GAP_END_M)
+      !deadEnds.some((e) => {
+        if (e.b === b) return false
+        const d = sub(e.b, b)
+        const h = unit(sub(b, a))
+        return Math.hypot(d[0], d[1]) < GAP_END_M && Math.abs(d[0] * h[1] - d[1] * h[0]) < GAP_ACROSS_M
+      })
     if (siding || mapped || terminal) buffers.push({ x: b[0], z: b[1], heading: unit(sub(b, a)) })
   }
 

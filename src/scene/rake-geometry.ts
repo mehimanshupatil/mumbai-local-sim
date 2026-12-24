@@ -5,7 +5,7 @@
  * ballast can never drift from where it's actually rendered (ticket #17).
  */
 import type { NetworkData } from '../data/network-types'
-import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout } from '../data/track-layout'
+import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout, type TurnbackPath } from '../data/track-layout'
 import { trackForLine } from '../sim/lines'
 import { PLATFORM_LENGTH_M } from './config'
 import type { Projection } from './projection'
@@ -105,30 +105,39 @@ const TRACK_SHIFT_M = 400
  * boundary instead leaves a dwelling Rake parked half a Track off the one it
  * is supposed to be standing on at all nine of those stations.
  */
-const detailed = new WeakMap<TrackLayout, ({ stepM: number; path: Float32Array } | null)[]>()
+const detailed = new WeakMap<TrackLayout, ({ stepM: number; origin: number; path: Float32Array } | null)[]>()
 
-/** A Line's path at its detail step: the STEP_M path filled in, the baked detail laid over it. Built once per layout. */
-function detailedLine(layout: TrackLayout, line: number): { stepM: number; path: Float32Array } | null {
+/**
+ * A Line's path at its detail step: the STEP_M path filled in, the baked
+ * detail laid over it, which runs on past both ends of the Route (a
+ * terminus's rails to its buffers). Sample k is chainage (k + origin) * stepM.
+ * Built once per layout.
+ */
+function detailedLine(layout: TrackLayout, line: number): { stepM: number; origin: number; path: Float32Array } | null {
   let all = detailed.get(layout)
   if (!all) {
     const d = layout.lineDetail
     all = layout.lines.map((coarse, l) => {
       if (!d || coarse.length < 2) return null
       const per = Math.round(layout.stepM / d.stepM)
-      const path = new Float32Array((coarse.length - 1) * per + 1)
-      for (let k = 0; k < path.length; k++) {
-        const i = Math.min(coarse.length - 2, Math.floor(k / per))
-        path[k] = coarse[i] + (coarse[i + 1] - coarse[i]) * (k / per - i)
+      const n = (coarse.length - 1) * per + 1
+      const mine = d.patches.filter((p) => p.line === l)
+      const origin = Math.min(0, ...mine.map((p) => p.from))
+      const end = Math.max(n, ...mine.map((p) => p.from + p.cm.length))
+      const path = new Float32Array(end - origin)
+      for (let k = origin; k < end; k++) {
+        const c = Math.max(0, Math.min(n - 1, k))
+        const i = Math.min(coarse.length - 2, Math.floor(c / per))
+        path[k - origin] = coarse[i] + (coarse[i + 1] - coarse[i]) * (c / per - i)
       }
-      for (const p of d.patches) {
-        if (p.line !== l) continue
+      for (const p of mine) {
         let cm = 0
         p.cm.forEach((step, j) => {
           cm += step
-          if (p.from + j < path.length) path[p.from + j] = cm / 100
+          path[p.from + j - origin] = cm / 100
         })
       }
-      return { stepM: d.stepM, path }
+      return { stepM: d.stepM, origin, path }
     })
     detailed.set(layout, all)
   }
@@ -141,7 +150,7 @@ export function trackLateralAtChainage(layout: TrackLayout, line: number, chaina
   // easing below is what the bake asks of it, and the fallback without one.
   const fine = detailedLine(layout, line)
   if (fine) {
-    const f = Math.max(0, Math.min(fine.path.length - 1, chainageM / fine.stepM))
+    const f = Math.max(0, Math.min(fine.path.length - 1, chainageM / fine.stepM - fine.origin))
     const i = Math.min(fine.path.length - 2, Math.floor(f))
     return fine.path[i] + (fine.path[i + 1] - fine.path[i]) * (f - i)
   }
@@ -166,6 +175,33 @@ export function trackLateralAtChainage(layout: TrackLayout, line: number, chaina
   const next = sections[idx + 1]
   const there = offsetInSection(layout, next, trackForLine(line, next.tracks), chainageM)
   return here + smoothstep(intoShift / shift) * (there - here)
+}
+
+const turnbackIndex = new WeakMap<TrackLayout, Map<string, { tb: TurnbackPath; path: Float32Array }>>()
+
+/** The baked path of a Rake turned round at `stationId` from Line `from` onto `to` (TrackLayout.turnbacks), if any. */
+export function turnbackPath(layout: TrackLayout, stationId: string, from: number, to: number, cars: number): { tb: TurnbackPath; path: Float32Array } | null {
+  let index = turnbackIndex.get(layout)
+  if (!index) {
+    index = new Map()
+    for (const tb of layout.turnbacks ?? []) {
+      let cm = 0
+      index.set(`${tb.station}:${tb.from}:${tb.to}:${tb.cars}`, { tb, path: Float32Array.from(tb.cm, (d) => (cm += d) / 100) })
+    }
+    turnbackIndex.set(layout, index)
+  }
+  return index.get(`${stationId}:${from}:${to}:${cars}`) ?? null
+}
+
+/** Where a turned Rake is drawn: on its path where it has one, before it (in travel) on the Line it arrived on, beyond it on its own. */
+export function turnbackLateral(layout: TrackLayout, turn: { tb: TurnbackPath; path: Float32Array }, chainageM: number): number {
+  const { tb, path } = turn
+  const f = chainageM / (layout.lineDetail?.stepM ?? 5) - tb.fromK
+  const down = tb.to % 2 === 0 // down Lines are even, and run up the chainage
+  if (f < 0) return trackLateralAtChainage(layout, down ? tb.from : tb.to, chainageM)
+  if (f > path.length - 1) return trackLateralAtChainage(layout, down ? tb.to : tb.from, chainageM)
+  const i = Math.min(path.length - 2, Math.floor(f))
+  return path[i] + (path[i + 1] - path[i]) * (f - i)
 }
 
 /** How far a cab's nose runs out past its half of the coach pitch, in the model. */
@@ -239,9 +275,11 @@ export function railPoint(
   alongOffset: number,
   lineId: number | null,
   out: { x: number; z: number },
+  turn: { tb: TurnbackPath; path: Float32Array } | null = null,
 ) {
   const pose = poseAt(track, chainageM, alongOffset)
-  const lateral = lineId === null ? 0 : trackLateralAtChainage(layout, lineId, chainageM + alongOffset / track.scale)
+  const at = chainageM + alongOffset / track.scale
+  const lateral = lineId === null ? 0 : turn ? turnbackLateral(layout, turn, at) : trackLateralAtChainage(layout, lineId, at)
   // Same normal convention as offsetPolyline: left of travel = (-dz, dx).
   out.x = pose.x - Math.cos(pose.angleRad) * lateral
   out.z = pose.z + Math.sin(pose.angleRad) * lateral
