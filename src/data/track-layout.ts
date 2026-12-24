@@ -48,6 +48,26 @@ export interface TrackLayout {
    * [lon, lat] polylines, one parked Rake to a road.
    */
   yards: Record<string, [number, number][][]>
+  /**
+   * Where a Rake turned round at a terminus is drawn as it works its next run
+   * (src/sim/turnback.ts): it arrived on Line `from` and leaves on Line `to`
+   * from where it stands, on `from`'s rails, crossing to `to`'s on the real
+   * crossovers (turnbackPaths in scripts/bake-tracks.ts). One per Station,
+   * pair of Lines and Rake length (`cars`, which sets where it stands): the
+   * path every `lineDetail.stepM` from chainage `fromK * stepM` up, in
+   * centimetres, each the change from the one before. Before the path in
+   * travel it is on `from`, beyond it on `to`.
+   */
+  turnbacks?: TurnbackPath[]
+}
+
+export interface TurnbackPath {
+  station: string
+  from: number
+  to: number
+  cars: number
+  fromK: number
+  cm: number[]
 }
 
 /** A Track's offset at a chainage, interpolated between samples, held past the ends. */

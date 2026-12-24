@@ -28,9 +28,13 @@ import { fileURLToPath } from 'node:url'
 import { decodeContext } from '../src/data/context'
 import { decodeBlock, type RailsIndex } from '../src/data/rails-blocks'
 import type { NetworkData } from '../src/data/network-types'
-import type { TrackLayout, TrackLayoutSection } from '../src/data/track-layout'
+import { type TrackLayout, type TrackLayoutSection, type TurnbackPath } from '../src/data/track-layout'
 import { createProjection } from '../src/scene/projection'
-import { trackLateralAtChainage } from '../src/scene/rake-geometry'
+import { PLATFORM_NOSE_OFFSET_M, trackLateralAtChainage } from '../src/scene/rake-geometry'
+import { rakeLengthM } from '../src/scene/rake-coaches'
+import { corridorLocator, platformOutlines } from '../src/scene/railway-context'
+import { stopKey, stopMarks } from '../src/scene/stop-marks'
+import { buildRealDay, possibleTurns, type RealService } from '../src/sim/turnback'
 import { buildTrainTrack, poseAt, type TrainTrack } from '../src/scene/track-geometry'
 import { YARD_CAPACITY } from '../src/sim/simulate'
 
@@ -38,6 +42,7 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '../..')
 const NETWORK = resolve(ROOT, 'src/data/western.json')
 const RAILWAY = resolve(ROOT, 'public/context/railway.pbf')
 const RAILS = resolve(ROOT, 'public/context/rails')
+const TIMETABLE = resolve(ROOT, 'src/data/western-real-timetable.json')
 const OUT = resolve(ROOT, 'src/data/western-tracks.json')
 
 /** Distance between cuts. */
@@ -512,7 +517,124 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
   const paths = linePaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout)
   layout.lines = paths.lines
   layout.lineDetail = paths.detail
+  layout.turnbacks = turnbackPaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout, projection)
   return { layout, report }
+}
+
+/** A turnback's path holds its arrival Line this far behind the standing Rake and in front of it. */
+const TURNBACK_REAR_M = 20
+const TURNBACK_FRONT_M = 5
+/** It is on its own Line by this far beyond where its nose stood, and for the last TURNBACK_LAND_M of it. */
+const TURNBACK_REACH_M = 2500
+const TURNBACK_LAND_M = 50
+/**
+ * The most a turnback's path moves sideways between samples (before
+ * smoothing) and still counts as on the rails: a turnout's lead and the
+ * centreline's curves stay under it; a hop from one track to the next, where
+ * no crossover joins them, is a Track spacing.
+ */
+const TURNBACK_MAX_STEP_M = 1.6
+
+/**
+ * Each turnback's path (TrackLayout.turnbacks): where a Rake that arrived at
+ * a terminus on one Line is drawn leaving on another. It stands where it
+ * stopped (the arrival's stop mark, from the real platforms, as the scene
+ * places it: src/scene/stop-marks.ts), so the path holds the arrival Line's
+ * rails along the whole Rake and a little past its new front; then the same
+ * Viterbi as linePaths along the baked rails, moving only as a train through
+ * a turnout can, wanting the departure Line's rails, which it holds again
+ * for the last of it: it crosses at the first crossovers that take it there.
+ */
+function turnbackPaths(
+  network: NetworkData,
+  centre: TrainTrack,
+  baked: { segments: Segment[]; near: ReturnType<typeof indexSegments> },
+  layout: TrackLayout,
+  projection: ReturnType<typeof createProjection>,
+): TurnbackPath[] {
+  const services = (JSON.parse(readFileSync(TIMETABLE, 'utf8')) as { services: RealService[] }).services
+  const day = buildRealDay(network, services)
+  const railway = decodeContext(readFileSync(RAILWAY))
+  const platforms = platformOutlines(railway, projection, corridorLocator(centre), network).map((p) => p.ring)
+  const noses = new Map(stopMarks(network, day, layout, centre, platforms).map((m) => [stopKey(m.stationId, m.lineId, m.direction), m.nose]))
+  const chainage = new Map(network.stations.map((s) => [s.id, s.chainageM]))
+  // Every turn the timetable could ask for (down Lines are even: src/sim/types.ts).
+  const wanted = possibleTurns(services).map((t) => ({ station: t.stationId, from: t.from, to: t.to, cars: t.cars, d: t.to % 2 === 0 ? (1 as const) : (-1 as const) }))
+  const lastK = Math.floor(network.lengthM / LINE_DETAIL_STEP_M)
+  const endK = Math.round(LINE_END_M / LINE_DETAIL_STEP_M)
+  const out: TurnbackPath[] = []
+  const barred: string[] = []
+  for (const w of wanted) {
+    const st = chainage.get(w.station)!
+    // The arrival ran the other way and stood with its nose there; the Rake
+    // reaches back from it, so its new front is a Rake length the other side.
+    const arrNose = st - w.d * (noses.get(stopKey(w.station, w.from, w.d > 0 ? 'up' : 'down')) ?? PLATFORM_NOSE_OFFSET_M)
+    const depNose = arrNose + w.d * rakeLengthM(w.cars === 15 ? 15 : 12)
+    const kOf = (m: number) => Math.max(-endK, Math.min(lastK + endK, Math.round(m / LINE_DETAIL_STEP_M)))
+    const k0 = kOf(arrNose - w.d * TURNBACK_REAR_M)
+    const kHeld = kOf(depNose + w.d * TURNBACK_FRONT_M)
+    const kEnd = kOf(depNose + w.d * TURNBACK_REACH_M)
+    const ks: number[] = []
+    for (let k = k0; w.d > 0 ? k <= kEnd : k >= kEnd; k += w.d) ks.push(k)
+    const held = (k: number) => (w.d > 0 ? k <= kHeld : k >= kHeld)
+    const landed = (i: number) => (ks.length - 1 - i) * LINE_DETAIL_STEP_M <= TURNBACK_LAND_M
+    const states = ks.map((k, i) => {
+      const m = k * LINE_DETAIL_STEP_M
+      if (held(k)) return [{ o: trackLateralAtChainage(layout, w.from, m), cost: 0 }]
+      const target = trackLateralAtChainage(layout, w.to, m)
+      if (landed(i)) return [{ o: target, cost: 0 }]
+      const pose = poseAt(centre, m)
+      const row = crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M, 0.02)
+      return [...row.map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) })), { o: target, cost: OFF_RAIL_COST }]
+    })
+    let cost = states[0].map((s) => s.cost)
+    const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
+    for (let i = 1; i < states.length; i++) {
+      const prev = states[i - 1]
+      const back = new Int32Array(states[i].length)
+      cost = states[i].map((s, b) => {
+        let best = Infinity
+        let at = -1
+        for (let a = 0; a < prev.length; a++) {
+          const d = Math.abs(prev[a].o - s.o)
+          const c = cost[a] + STEP_WEIGHT * d * d + (d > FINE_MAX_STEP_M ? LEAP_COST : 0)
+          if (c < best) [best, at] = [c, a]
+        }
+        back[b] = at
+        return best + s.cost
+      })
+      from.push(back)
+    }
+    const path = new Array<number>(states.length)
+    let b = cost.indexOf(Math.min(...cost))
+    for (let i = states.length - 1; i >= 0; i--) {
+      path[i] = states[i][b].o
+      b = from[i][b]
+    }
+    // No crossover takes it across within reach: no turn here (src/sim/turnback.ts CanTurn).
+    if (path.some((o, i) => i > 0 && Math.abs(o - path[i - 1]) > TURNBACK_MAX_STEP_M)) {
+      barred.push(`${w.station} ${w.from}->${w.to} (${w.cars})`)
+      continue
+    }
+    // Up the chainage, lightly smoothed as the Lines are.
+    const up = smoothed(w.d > 0 ? path : [...path].reverse(), FINE_SMOOTH_PASSES)
+    let prevCm = 0
+    out.push({
+      station: w.station,
+      from: w.from,
+      to: w.to,
+      cars: w.cars,
+      fromK: Math.min(k0, kEnd),
+      cm: up.map((o) => {
+        const cm = Math.round(o * 100)
+        const step = cm - prevCm
+        prevCm = cm
+        return step
+      }),
+    })
+  }
+  console.log(`turnbacks: ${out.length} paths; no crossover within ${TURNBACK_REACH_M} m for ${barred.length}: ${barred.join(', ')}`)
+  return out
 }
 
 /**
