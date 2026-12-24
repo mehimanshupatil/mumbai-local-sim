@@ -36,6 +36,7 @@ import { corridorLocator, platformOutlines } from '../src/scene/railway-context'
 import { stopKey, stopMarks } from '../src/scene/stop-marks'
 import { buildRealDay, possibleTurns, type RealService } from '../src/sim/turnback'
 import { buildTrainTrack, poseAt, type TrainTrack } from '../src/scene/track-geometry'
+import { trackForLine } from '../src/sim/lines'
 import { YARD_CAPACITY } from '../src/sim/simulate'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..')
@@ -121,6 +122,21 @@ const LEAP_COST = 2000
  * really do where the through Tracks have not begun yet.
  */
 const TAKEN_RAIL_COST = 8
+/**
+ * A rail a Line running the same way takes, where the Sections give the two
+ * Lines Tracks of their own (within SHARE_NEAR_M): per sample, above the most
+ * a Line pays for being off its Track (TARGET_WEIGHT * TARGET_CAP_M ** 2), so
+ * a Line that joins another's rail crosses back at the first crossover that
+ * takes it home. Without it Slow Up joined Fast Up's rail out of Churchgate
+ * and stayed on it to Virar, 59 km, the two drawn through each other.
+ */
+const SHARED_RAIL_COST = 0.5
+/**
+ * How near a Section with fewer Tracks two Lines may share a rail anyway:
+ * Lines that share a Track there close up onto one rail on the way in, as
+ * Slow Up and Fast Up do into Virar.
+ */
+const SHARE_NEAR_M = 2000
 /**
  * How far each Line's path runs on past both ends of the Route: a train
  * standing at Churchgate reaches 140 m past chainage 0, on rails that curve
@@ -718,6 +734,10 @@ function linePaths(
     )
   }
   const bySections: TrackLayout = { ...layout, lines: [] }
+  const fewestTracks = Array.from({ length: n }, (_, k) => {
+    const m = k * LINE_DETAIL_STEP_M
+    return Math.min(...layout.sections.filter((sec) => sec.toM > m - SHARE_NEAR_M && sec.fromM < m + SHARE_NEAR_M).map((sec) => sec.tracks))
+  })
   const done: { line: number; path: Float64Array }[] = []
   // One Line at a time, each keeping off the rails taken by Lines running the
   // other way (down Lines are even, up Lines odd: src/sim/types.ts); then
@@ -725,7 +745,12 @@ function linePaths(
   // chose before any rail was taken.
   for (const line of [...LINE_IDS, ...LINE_IDS]) {
     const opp = done.filter((d) => d.line % 2 !== line % 2).map((d) => d.path)
-    const taken = (k: number, o: number) => (opp.some((p) => Math.abs(p[k] - o) < SAME_RAIL_M) ? TAKEN_RAIL_COST : 0)
+    const same = done.filter((d) => d.line % 2 === line % 2 && d.line !== line)
+    const taken = (k: number, o: number) => {
+      if (opp.some((p) => Math.abs(p[k] - o) < SAME_RAIL_M)) return TAKEN_RAIL_COST
+      const tracks = fewestTracks[k]
+      return same.some((d) => Math.abs(d.path[k] - o) < SAME_RAIL_M && trackForLine(d.line, tracks) !== trackForLine(line, tracks)) ? SHARED_RAIL_COST : 0
+    }
     const states = rows.slice(END_K, END_K + n).map((row, k) => {
       const target = trackLateralAtChainage(bySections, line, k * LINE_DETAIL_STEP_M)
       return [

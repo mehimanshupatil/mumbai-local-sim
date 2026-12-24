@@ -21,6 +21,16 @@ import western from './western.json'
 
 const network = western as NetworkData
 const layout = JSON.parse(readFileSync(new URL('./western-tracks.json', import.meta.url), 'utf8')) as TrackLayout
+
+/**
+ * Where Lines running opposite ways really share one road: Virar's platform
+ * road on the slow side, which Fast Down crosses onto into Virar (fast trains
+ * from Churchgate end there; Through Down rides Fast Down's rail here) and
+ * Slow Up's own rail runs into (slow trains to Churchgate start there), no
+ * crossover taking either round it.
+ */
+const virar = network.stations.find((s) => s.id === 'virar')!.chainageM
+const terminalRoad = (a: number, b: number, m: number) => a === 1 && (b === 2 || b === 4) && m > virar - 1000 && m < virar
 const stationAt = (id: string) => network.stations.find((s) => s.id === id)!.chainageM
 const offsetsAt = (c: number) => {
   const section = layout.sections[sectionIndexAt(layout, c)]
@@ -165,10 +175,27 @@ describe('baked track layout', () => {
           let run = 0
           for (let m = 0; m <= network.lengthM; m += 5) {
             const gap = Math.abs(trackLateralAtChainage(layout, a, m) - trackLateralAtChainage(layout, b, m))
-            run = gap < 1 ? run + 1 : 0
+            run = gap < 1 && !terminalRoad(a, b, m) ? run + 1 : 0
             expect(run, `${a}&${b} at ${m} m`).toBeLessThan(3)
           }
         }
+    })
+
+    // Where the Sections give them Tracks of their own, Slow Up and Fast Up
+    // are drawn on rails of their own: Slow Up used to join Fast Up's out of
+    // Churchgate and stay to Virar, the two drawn through each other on 91% of
+    // it. What is left is Mumbai Central to Dadar, behind the 6-Track Section's
+    // added Tracks.
+    it('keeps Slow Up off Fast Up’s rail where four Tracks or more run', () => {
+      let n = 0
+      let shared = 0
+      for (let m = 0; m <= network.lengthM; m += 5) {
+        const near = layout.sections.filter((s) => s.toM > m - 2000 && s.fromM < m + 2000)
+        if (Math.min(...near.map((s) => s.tracks)) < 4) continue
+        n++
+        if (Math.abs(trackLateralAtChainage(layout, 1, m) - trackLateralAtChainage(layout, 3, m)) < 1) shared++
+      }
+      expect(shared / n).toBeLessThan(0.2)
     })
 
     it('moves sideways no faster than a crossover', () => {
@@ -186,7 +213,7 @@ describe('baked track layout', () => {
           if (a % 2 === b % 2) continue // the same way, they may share a rail
           const gap = (i: number) => layout.lines[a][i] - layout.lines[b][i]
           for (let i = 1; i < cuts - 1; i++) {
-            if (Math.abs(gap(i)) > MIN_TRACK_CENTRES_M - 0.02) continue
+            if (Math.abs(gap(i)) > MIN_TRACK_CENTRES_M - 0.02 || terminalRoad(a, b, i * layout.stepM)) continue
             expect(Math.sign(gap(i - 1)), `${a}&${b} at ${i * layout.stepM} m`).toBe(-Math.sign(gap(i + 1)))
           }
         }
