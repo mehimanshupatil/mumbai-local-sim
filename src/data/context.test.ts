@@ -70,11 +70,24 @@ describe('baked context (OSM surroundings)', () => {
   })
 
   it('gives every feature an OSM id and drops untagged keys', () => {
+    // Collected, then asserted once: an expect per value over 30,000 features is slow enough to time out.
+    const bad: string[] = []
     for (const l of CONTEXT_LAYERS) {
+      // Buffer stops are OSM nodes; everything else a way or a relation.
+      const id = l === 'buffers' ? /^node\/\d+$/ : /^(way|relation)\/\d+$/
       for (const f of layers[l].features) {
-        expect(f.properties.id).toMatch(/^(way|relation)\/\d+$/)
-        for (const v of Object.values(f.properties)) expect(v).not.toBe('')
+        if (!id.test(f.properties.id)) bad.push(`${l}: id ${f.properties.id}`)
+        for (const [k, v] of Object.entries(f.properties)) if (v === '') bad.push(`${l}: ${f.properties.id} empty ${k}`)
       }
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('has the buffer stops OSM maps along the corridor, as points', () => {
+    expect(layers.buffers.features.length).toBeGreaterThan(100)
+    for (const f of layers.buffers.features) {
+      expect(f.geometry.type).toBe('Point')
+      expect(f.properties.railway).toBe('buffer_stop')
     }
   })
 

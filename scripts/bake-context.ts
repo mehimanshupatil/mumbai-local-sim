@@ -53,6 +53,12 @@ const LAYERS: Record<ContextLayer, { query: string; tags: string[] }> = {
       'relation["railway"="platform"]({poly});',
     tags: ['railway', 'service', 'usage', 'bridge', 'tunnel', 'layer', 'name', 'ref', 'bridge:name', 'bridge:ref', 'public_transport', 'train'],
   },
+  // Buffer stops as OSM maps them: points, so pnpm bake:rails can stand one
+  // where the map has one, not only at the dead ends of sidings.
+  buffers: {
+    query: 'node["railway"="buffer_stop"]({poly});',
+    tags: ['railway'],
+  },
   water: {
     query:
       'way["natural"~"^(water|coastline|wetland|beach)$"]({poly});' +
@@ -180,7 +186,8 @@ async function main() {
     }
     const geojson = osmtogeojson({ elements: [...elements.values()] }) as FeatureCollection
     const features = geojson.features
-      .filter((f) => f.geometry && f.geometry.type !== 'Point') // tagged nodes of a way are not features here
+      // Tagged nodes of a way are not features here, except in the one layer of points.
+      .filter((f) => f.geometry && (layer === 'buffers' ? f.geometry.type === 'Point' : f.geometry.type !== 'Point'))
       .map((f) => slim(f, tags))
       .sort((a, b) => {
         const [ta, na] = idKey(String(a.properties!.id))

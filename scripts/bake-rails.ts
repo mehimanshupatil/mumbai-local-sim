@@ -17,7 +17,8 @@ import type { NetworkData } from '../src/data/network-types'
 import { buildRails, cumulative, type P } from '../src/data/rail-build'
 import { encodeBlock, BLOCK_M, CHUNK_M, type RailsIndex, type Block } from '../src/data/rails-blocks'
 import { createProjection } from '../src/scene/projection'
-import { osmRailWays } from '../src/scene/railway-context'
+import { corridorLocator, osmRailWays, platformOutlines } from '../src/scene/railway-context'
+import { buildTrainTrack } from '../src/scene/track-geometry'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..')
 const OUT = resolve(ROOT, 'public/context/rails')
@@ -29,9 +30,14 @@ const network = JSON.parse(readFileSync(resolve(ROOT, 'src/data/western.json'), 
 const projection = createProjection(network)
 const railway = decodeContext(readFileSync(resolve(ROOT, 'public/context/railway.pbf')))
 const ways = osmRailWays(railway, projection)
+// Where the railway ends besides its sidings: OSM's buffer stops, and the platforms a terminal road runs into.
+const stops = decodeContext(readFileSync(resolve(ROOT, 'public/context/buffers.pbf'))).features.flatMap((f) =>
+  f.geometry.type === 'Point' ? [projection.toScene(f.geometry.coordinates as [number, number]) as P] : [],
+)
+const platforms = platformOutlines(railway, projection, corridorLocator(buildTrainTrack(network, projection, 0)), network).map((p) => p.ring as P[])
 
 const t0 = performance.now()
-const built = buildRails(ways, { gauge: kit.gauge, headHalf, flangeway: 0.044 })
+const built = buildRails(ways, { gauge: kit.gauge, headHalf, flangeway: 0.044 }, { stops, platforms })
 console.log(
   `${ways.length} ways → ${built.routes.length} routes, ${built.rails.length} rail pieces, ${built.turnouts.length} turnouts, ` +
     `${built.crossings.length} crossings (${built.crossings.filter((c) => c.acute).length} acute), ${built.buffers.length} buffer stops ` +
