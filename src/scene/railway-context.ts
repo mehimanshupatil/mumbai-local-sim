@@ -4,6 +4,7 @@
  * Pure geometry, no three.js or React.
  */
 import type { Feature, Geometry, Position } from 'geojson'
+import * as clipping from 'polygon-clipping'
 import type { ContextCollection, ContextProperties } from '../data/context'
 import type { NetworkData } from '../data/network-types'
 import type { Projection } from './projection'
@@ -26,6 +27,13 @@ const BRIDGE_JOIN_M = 60
 const STATION_PLATFORM_M = 400
 /** A platform mapped as a line is drawn this wide. */
 const LINE_PLATFORM_W = 6
+/** Track centre to platform edge: 1,676 mm on broad gauge, as StationDressing's PLATFORM_EDGE_M. */
+export const PLATFORM_CLEAR_M = 1.68
+/** A piece of platform left smaller than this by the trim is a sliver, not a platform. */
+const MIN_PLATFORM_M2 = 40
+
+// The library's runtime export is its default; its types declare the functions by name.
+const { difference } = ((clipping as unknown as { default?: typeof clipping }).default ?? clipping)
 
 /** Lines of a geometry (a LineString, a MultiLineString) as position arrays. */
 function lines(g: Geometry): Position[][] {
@@ -135,6 +143,76 @@ export function osmRailWays(railway: ContextCollection, projection: Projection):
   return out
 }
 
+/**
+ * A platform's outline kept PLATFORM_CLEAR_M off every rail: OSM draws its
+ * platforms and its tracks apart, and on 86 of 170 platforms the outline
+ * comes within that of a track, 24 reaching right under a rail. Each rail
+ * near it is cut out as a strip that wide either side; what is left is the
+ * platform, in more than one piece where a rail runs right through it.
+ */
+export function clearOfRails(ring: Point[], rails: RailSegments): Point[][] {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
+  for (const [x, z] of ring) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z)
+  }
+  const r = PLATFORM_CLEAR_M
+  // Worked about the platform's own corner, to the millimetre: the clipper
+  // loses its way at tens of kilometres out with full-precision coordinates.
+  const ox = Math.round(x0), oz = Math.round(z0)
+  const mm = (x: number, z: number): clipping.Pair => [Math.round((x - ox) * 1000) / 1000, Math.round((z - oz) * 1000) / 1000]
+  const strips: clipping.Polygon[] = []
+  for (const [a, b] of rails.near(x0 - r - 1, z0 - r - 1, x1 + r + 1, z1 + r + 1)) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (len < 1e-6) continue
+    const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len
+    // Run the clearance past each end too: the strips of a sharply bending
+    // rail still overlap, and a terminus's concourse stands clear of its rails' ends.
+    const ax = a[0] - ux * r, az = a[1] - uz * r, bx = b[0] + ux * r, bz = b[1] + uz * r
+    const nx = -uz * r, nz = ux * r
+    strips.push([[mm(ax + nx, az + nz), mm(bx + nx, bz + nz), mm(bx - nx, bz - nz), mm(ax - nx, az - nz), mm(ax + nx, az + nz)]])
+  }
+  if (!strips.length) return [ring]
+  const local = ring.map(([x, z]) => mm(x, z))
+  const left = difference([[...local, local[0]]], ...strips)
+  return left
+    .map((poly) => poly[0].slice(0, -1).map(([x, z]): Point => [x + ox, z + oz]))
+    .filter((piece) => piece.length >= 3 && Math.abs(areaOf(piece)) >= MIN_PLATFORM_M2)
+}
+
+function areaOf(ring: Point[]): number {
+  let a = 0
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length]
+    a += p[0] * q[1] - q[0] * p[1]
+  }
+  return a / 2
+}
+
+/** Rail segments in square cells, to find those near a box. */
+export class RailSegments {
+  private cells = new Map<string, [Point, Point][]>()
+  constructor(rails: Point[][], private cell = 100) {
+    for (const line of rails)
+      for (let i = 0; i < line.length - 1; i++) {
+        const a = line[i], b = line[i + 1]
+        for (let kx = Math.floor(Math.min(a[0], b[0]) / cell); kx <= Math.floor(Math.max(a[0], b[0]) / cell); kx++)
+          for (let kz = Math.floor(Math.min(a[1], b[1]) / cell); kz <= Math.floor(Math.max(a[1], b[1]) / cell); kz++) {
+            const key = `${kx},${kz}`
+            const list = this.cells.get(key)
+            if (list) list.push([a, b])
+            else this.cells.set(key, [[a, b]])
+          }
+      }
+  }
+  near(x0: number, z0: number, x1: number, z1: number): [Point, Point][] {
+    const out = new Set<[Point, Point]>()
+    for (let kx = Math.floor(x0 / this.cell); kx <= Math.floor(x1 / this.cell); kx++)
+      for (let kz = Math.floor(z0 / this.cell); kz <= Math.floor(z1 / this.cell); kz++)
+        for (const s of this.cells.get(`${kx},${kz}`) ?? []) out.add(s)
+    return [...out]
+  }
+}
+
 export interface PlatformOutline {
   /** Outline in scene metres, without the closing repeat. */
   ring: Point[]
@@ -170,6 +248,7 @@ export function platformOutlines(
   network: NetworkData,
 ): PlatformOutline[] {
   const out: PlatformOutline[] = []
+  const rails = new RailSegments(osmRails(railway, projection))
   for (const f of railway.features as Feature<Geometry, ContextProperties>[]) {
     if (!isPlatform(f.properties)) continue
     const g = f.geometry
@@ -179,7 +258,7 @@ export function platformOutlines(
         : g.type === 'MultiPolygon'
           ? g.coordinates.map((poly) => poly[0].slice(0, -1).map((p) => projection.toScene(p as [number, number])))
           : lines(g).map((l) => stripAround(l.map((p) => projection.toScene(p as [number, number])), LINE_PLATFORM_W))
-    for (const ring of rings) {
+    for (const ring of rings.flatMap((r) => (r.length < 3 ? [] : clearOfRails(r, rails)))) {
       if (ring.length < 3) continue
       const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length
       const cz = ring.reduce((s, p) => s + p[1], 0) / ring.length
