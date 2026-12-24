@@ -38,7 +38,7 @@ SL = L['SLEEPER']
 TB = L['TIMBER']
 FW = L['FLANGEWAY']
 HEAD_HW = max(w for w, h in RAIL['PROFILE'] if h > 0.13)  # the head's half-width
-RAIL_Z = SL['HEIGHT'] + SL['PAD']                          # the rail's foot
+RAIL_Z = SL['HEIGHT_SEAT'] + SL['PAD']                     # the rail's foot, on its pad on the seat
 STEP = 0.25                                                # path sampling, m
 MIN_CROSSING_SIN = 0.04                                    # flatter than about 1 in 25 is a toe
 
@@ -383,19 +383,52 @@ def end(x, y, heading):
 
 # ---------------------------------------------------------------- pieces
 
+def psc_sleeper(b, y):
+    """A normal PSC sleeper across the track at y (layout.json SLEEPER: RDSO/T-2496): lofted
+    through its sections from end to end, each a base, a shoulder SHOULDER_DROP below the top,
+    and the top; heights level across the middle, up to the seats and on to the ends."""
+    bm = b.get('sleeper')
+    half = SL['LENGTH'] / 2
+    lv, seat_in, seat_out = SL['LEVEL_HALF'], SL['SEAT_CENTRE'] - SL['SEAT_WIDTH'] / 2, SL['SEAT_CENTRE'] + SL['SEAT_WIDTH'] / 2
+    def height(a):
+        if a <= lv:
+            return SL['HEIGHT_MIDDLE']
+        if a <= seat_in:
+            return SL['HEIGHT_MIDDLE'] + (SL['HEIGHT_SEAT'] - SL['HEIGHT_MIDDLE']) * (a - lv) / (seat_in - lv)
+        if a <= seat_out:
+            return SL['HEIGHT_SEAT']
+        return SL['HEIGHT_SEAT'] + (SL['HEIGHT_END'] - SL['HEIGHT_SEAT']) * (a - seat_out) / (half - seat_out)
+    f = lambda a: max(0.0, (a - lv) / (half - lv))  # 0 across the middle, 1 at the ends
+    def section(x):
+        a = abs(x)
+        h, wb, wt = height(a), SL['WIDTH_BASE_MIDDLE'] + (SL['WIDTH_BASE_END'] - SL['WIDTH_BASE_MIDDLE']) * f(a), SL['WIDTH_TOP']
+        hs = h - SL['SHOULDER_DROP']
+        # At the middle the sides run straight from base to top; at the ends, the shoulder.
+        straight = wb - (wb - wt) * hs / h
+        ws = straight + (SL['WIDTH_SHOULDER_END'] - straight) * f(a)
+        return [bm.verts.new((x, y + v, z)) for v, z in ((-wb / 2, 0), (wb / 2, 0), (ws / 2, hs), (wt / 2, h), (-wt / 2, h), (-ws / 2, hs))]
+    stations = sorted({0.0, lv, seat_in, seat_out, half, -lv, -seat_in, -seat_out, -half})
+    rings = [section(x) for x in stations]
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1][::-1])
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(6):
+            j = (i + 1) % 6
+            bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+
 def plain_sleeper():
     b = Build()
-    b.box('sleeper', (0, 0, 0), (SL['LENGTH'], SL['WIDTH_BASE'], SL['HEIGHT']), top_scale=SL['WIDTH_TOP'] / SL['WIDTH_BASE'])
+    psc_sleeper(b, 0)
     for sx in (-1, 1):
         x = sx * G / 2
-        b.box('pad', (x, 0, SL['HEIGHT']), (0.16, 0.18, SL['PAD']))
+        b.box('pad', (x, 0, SL['HEIGHT_SEAT']), (0.16, 0.18, SL['PAD']))
         for side in (-1, 1):
             # an elastic rail clip: a toe on the rail foot, a heel in the insert
             cx = x + side * 0.1
-            b.box('clip', (cx, 0, SL['HEIGHT'] - 0.01), (0.05, 0.06, 0.07))           # insert shoulder
+            b.box('clip', (cx, 0, SL['HEIGHT_SEAT'] - 0.01), (0.05, 0.06, 0.07))      # insert shoulder
             b.box('clip', (x + side * 0.072, 0, RAIL_Z + 0.008), (0.05, 0.02, 0.018))   # toe
             b.box('clip', ((cx + x + side * 0.072) / 2, 0, RAIL_Z + 0.02), (0.06, 0.016, 0.03))
-    KIT['pieces']['sleeper'] = {'length': SL['WIDTH_BASE'], 'ends': []}
+    KIT['pieces']['sleeper'] = {'length': SL['WIDTH_BASE_END'], 'ends': []}
     return b
 
 def turnout(Nkey, side):
@@ -513,7 +546,7 @@ def buffer_stop():
         b.cyl('steel', x, za, face - 0.28, face - 0.46, B_['STEM_D'] / 2, 16)
         b.cyl('buffer_head', x, za, face - 0.46, face - 0.46 - B_['HEAD_T'], B_['HEAD_D'] / 2, 32)
     for k in range(int(ln / SL['PITCH'])):
-        b.box('sleeper', (0, 0.3 + k * SL['PITCH'], 0), (SL['LENGTH'], SL['WIDTH_BASE'], SL['HEIGHT']), top_scale=0.8)
+        psc_sleeper(b, 0.3 + k * SL['PITCH'])
     KIT['pieces']['buffer-stop'] = {'kind': 'buffer', 'length': ln, 'ends': [end(0, 0, math.pi)]}
     return b
 
