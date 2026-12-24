@@ -26,6 +26,7 @@
     "@react-three/postprocessing": "^3.2.2",
     "geobuf": "^4.0.0",
     "pbf": "^5.2.1",
+    "polygon-clipping": "^0.15.7",
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
