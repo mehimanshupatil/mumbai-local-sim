@@ -116,7 +116,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
         id: 'buffer-stop',
         title: 'Buffer stop',
         piece: 'buffer-stop',
-        facts: [['Length', `${L.BUFFER.LENGTH} m`], ['Beam height', `${L.BUFFER.HEIGHT} m`], ['Beam width', `${L.BUFFER.BEAM_W} m`]],
+        facts: [['Length', `${L.BUFFER.LENGTH} m`], ['Beam width', `${L.BUFFER.BEAM_W} m`], ['Buffers', `round, ${L.BUFFER.HEAD_D * 1000} mm, ${L.BUFFER.CENTRES} m apart, as a coach's`], ['Buffer height', `${L.BUFFER.AXIS_Z} m above rail`]],
         note: HOW.track,
       },
     ],
