@@ -12,7 +12,7 @@ import { OrbitControls } from '@react-three/drei'
 import { Box3, BoxGeometry, type Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { CATALOGUE, type Entry } from './catalogue'
+import { CATALOGUE, type Assembly, type Entry } from './catalogue'
 import { coachMeshes, type Placement } from './coach-meshes'
 import { RailsPlan } from './RailsPlan'
 import { loadCoachModel, type CoachModel, type CoachModelType, type CoachPartName } from '../scene/coach-model'
@@ -118,20 +118,40 @@ const ISLAND: Pt[] = [
   [-5, -100],
 ]
 const ISLAND_RAILS = new RailIndex([-6.7, 6.7].map((x): Pt[] => [[x, 120], [x, -120]]))
+// A side platform 8 m wide, a track along its east side only.
+const SIDE: Pt[] = [
+  [-4, 100],
+  [4, 100],
+  [4, -100],
+  [-4, -100],
+]
+const SIDE_RAILS = new RailIndex([
+  [
+    [5.7, 120],
+    [5.7, -120],
+  ],
+])
+/** Each made-up platform: its outline, the rails beside it, the Station whose roof it takes, its numbers. */
+const ASSEMBLIES: Record<Assembly, { ring: Pt[]; rails: RailIndex; station: string; ref: string; width: number }> = {
+  island: { ring: ISLAND, rails: ISLAND_RAILS, station: 'dadar', ref: '4;5', width: 10 },
+  butterfly: { ring: ISLAND, rails: ISLAND_RAILS, station: 'bandra', ref: '4;5', width: 10 },
+  side: { ring: SIDE, rails: SIDE_RAILS, station: 'dadar', ref: '1', width: 8 },
+}
 
 /**
- * A platform piece as the sim paints it, or (piece null) a whole made-up
- * island dressed by the sim's own layout: Dadar's names, platforms 4 and 5.
+ * A platform piece as the sim paints it, or (an assembly) a whole made-up
+ * platform dressed by the sim's own layout.
  */
-function PlatformPiece({ piece }: { piece: string | null }) {
+function PlatformPiece({ piece, assembly }: { piece: string | null; assembly?: Assembly }) {
   const meshes = useAsync(async () => {
     const k = await loadPlatformKit()
     const station = k.faces.stations.indexOf('dadar')
     if (piece === null) {
-      const d = dressPlatform(ISLAND, 'dadar', '4;5', k.kit, k.faces, ISLAND_RAILS)
+      const a = ASSEMBLIES[assembly ?? 'island']
+      const d = dressPlatform(a.ring, a.station, a.ref, k.kit, k.faces, a.rails)
       if (!d) return []
       // The platform itself, its top at 0 as the kit stands on it.
-      const slab = new Mesh(new BoxGeometry(10, PLATFORM_H, 200), new MeshStandardMaterial({ color: PLATFORM_COLOR, roughness: 0.9 }))
+      const slab = new Mesh(new BoxGeometry(a.width, PLATFORM_H, 200), new MeshStandardMaterial({ color: PLATFORM_COLOR, roughness: 0.9 }))
       slab.position.y = -PLATFORM_H / 2
       return [slab, ...placeKit(k, d.placements, () => 0, d.floor)]
     }
@@ -153,7 +173,7 @@ function PlatformPiece({ piece }: { piece: string | null }) {
       },
     }
     return placeKit(k, [one], () => 0)
-  }, [piece])
+  }, [piece, assembly])
   return <Shown objects={meshes ?? []} upTo={piece === null ? -40 : undefined} />
 }
 
@@ -203,7 +223,7 @@ function Viewer({ entry, level, night, doorStyles }: { entry: Entry; level: Leve
         {entry.kind === 'coach' && <Coach type={entry.type} level={level} doorStyles={doorStyles} />}
         {entry.kind === 'rake' && <Rake cars={entry.cars} level={level} />}
         {entry.kind === 'track' && <TrackPiece piece={entry.piece} />}
-        {entry.kind === 'platform' && <PlatformPiece piece={entry.piece} />}
+        {entry.kind === 'platform' && <PlatformPiece piece={entry.piece} assembly={entry.assembly} />}
       </Suspense>
       <OrbitControls makeDefault />
     </Canvas>

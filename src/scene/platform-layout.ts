@@ -303,21 +303,43 @@ export function dressPlatform(
   const r0 = (length - roofLen) / 2
   const nb = Math.round(roofLen / kit.bay)
   const striped = h % 4 === 1
-  const scaleAt = (s: number) => {
-    const w = Math.max(kit.widthMin, Math.min(kit.widthMax, at(sp, s).w - ROOF_INSET * 2))
-    return w / kit.width
+  // A platform with a track along one side only has the gable's one half: its
+  // columns under the high back edge, the slope falling to the eaves over the track.
+  const single = facing.length === 1 ? facing[0] : 0
+  /** The roof at s: its columns' line, and how far it reaches out from them to each eaves. */
+  const roofAt = (s: number) => {
+    const w = at(sp, s).w - ROOF_INSET * 2
+    if (!single) {
+      const half = Math.max(kit.widthMin, Math.min(kit.widthMax, w)) / 2
+      return { col: 0, half, sx: half / (kit.width / 2) }
+    }
+    const half = Math.max(kit.widthMin / 2, Math.min(kit.widthMax / 2, w))
+    return { col: single * (w / 2 - half), half, sx: half / (kit.width / 2) }
   }
+  // Some Stations' islands have the newer butterfly roof, its gutter down the middle.
+  const valley = !single && h % 3 === 2
+  const bay = single
+    ? striped
+      ? 'canopy-bay-single-striped'
+      : 'canopy-bay-single'
+    : valley
+      ? 'canopy-bay-valley'
+      : striped
+        ? 'canopy-bay-striped'
+        : 'canopy-bay'
   for (let k = 0; k < nb; k++) {
     const s = r0 + k * kit.bay
-    const sx = scaleAt(s + kit.bay / 2)
-    put(striped ? 'canopy-bay-striped' : 'canopy-bay', s, 0, 0, sx)
-    put('canopy-column', s, 0, 0)
-    if (named && k % P.ROUNDEL_COLUMNS === 1) put('roundel', s, 0, 0, 1, { roundel_face: station })
+    const r = roofAt(s + kit.bay / 2)
+    // A single roof falling to the left is the piece turned round, from the bay's far end.
+    if (single < 0) put(bay, s + kit.bay, r.col, Math.PI, r.sx)
+    else put(bay, s, r.col, 0, r.sx)
+    put('canopy-column', s, r.col, 0)
+    if (named && k % P.ROUNDEL_COLUMNS === 1) put('roundel', s, r.col, 0, 1, { roundel_face: station })
   }
-  // The roof's ends: a board in its outline at some Stations, facing along.
-  if (named && h % 2 === 0) {
-    put('canopy-board', r0, 0, 0, scaleAt(r0 + kit.bay / 2), { canopy_face: station })
-    put('canopy-board', r0 + roofLen, 0, Math.PI, scaleAt(r0 + roofLen - kit.bay / 2), { canopy_face: station })
+  // The roof's ends: a board in its outline at some Stations, facing along (a gable's only).
+  if (named && !single && !valley && h % 2 === 0) {
+    put('canopy-board', r0, 0, 0, roofAt(r0 + kit.bay / 2).sx, { canopy_face: station })
+    put('canopy-board', r0 + roofLen, 0, Math.PI, roofAt(r0 + roofLen - kit.bay / 2).sx, { canopy_face: station })
   }
 
   // Benches down the middle between the columns, the back-to-back and backless
@@ -357,8 +379,8 @@ export function dressPlatform(
       if (used.has(k) || k < 0 || k >= nb) return
       used.add(k)
       const s = r0 + k * kit.bay + kit.bay / 2
-      const sx = scaleAt(s)
-      put(piece, s, side * kit.hangAt * sx * (kit.width / 2), side > 0 ? 0 : Math.PI, 1, tiles)
+      const r = roofAt(s)
+      put(piece, s, r.col + side * kit.hangAt * r.half, side > 0 ? 0 : Math.PI, 1, tiles)
     }
     const n = sideNumber.get(side)
     const single = n ? faces.singles.indexOf(n) : -1

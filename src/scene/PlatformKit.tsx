@@ -44,6 +44,9 @@ const SHOW_BELOW_M = 700
 export const PIECES = [
   'canopy-bay',
   'canopy-bay-striped',
+  'canopy-bay-single',
+  'canopy-bay-valley',
+  'canopy-bay-single-striped',
   'canopy-board',
   'canopy-column',
   'bench-island',

@@ -7,12 +7,15 @@ import type { CoachModelType } from '../scene/coach-model'
 import trackLayout from '../../scripts/track/layout.json'
 import platformLayout from '../../scripts/platform/layout.json'
 
+/** Which made-up platform the page puts together: an island (Dadar's roof), one with the butterfly roof (Bandra's), a side platform. */
+export type Assembly = 'island' | 'butterfly' | 'side'
+
 export type Entry =
   | { kind: 'coach'; id: string; title: string; type: CoachModelType; note: string }
   | { kind: 'rake'; id: string; title: string; cars: 12 | 15; note: string }
   | { kind: 'track'; id: string; title: string; piece: string; facts: [string, string][]; note: string }
   | { kind: 'rails'; id: string; title: string; note: string }
-  | { kind: 'platform'; id: string; title: string; piece: string | null; facts: [string, string][]; note: string }
+  | { kind: 'platform'; id: string; title: string; piece: string | null; assembly?: Assembly; facts: [string, string][]; note: string }
 
 export const HOW = {
   coach:
@@ -45,6 +48,9 @@ const m = (v: number) => `${v} m`
 const platformPieces: [string, string, [string, string][]][] = [
   ['canopy-bay', 'Roof bay', [['Bay', m(P.CANOPY.BAY)], ['Width', `${m(P.CANOPY.WIDTH)}, stretched ${P.CANOPY.WIDTH_MIN}–${P.CANOPY.WIDTH_MAX} m`], ['Eaves', m(P.CANOPY.EAVES)]]],
   ['canopy-bay-striped', 'Roof bay, striped', [['Bay', m(P.CANOPY.BAY)], ['Stripes', `${m(P.CANOPY.STRIPE)} wide`]]],
+  ['canopy-bay-single', 'Roof bay, one slope', [['Bay', m(P.CANOPY.BAY)], ['Width', `${m(P.CANOPY.WIDTH / 2)}, stretched ${P.CANOPY.WIDTH_MIN / 2}–${P.CANOPY.WIDTH_MAX / 2} m`], ['Where', 'a platform with a track along one side']]],
+  ['canopy-bay-valley', 'Roof bay, butterfly', [['Bay', m(P.CANOPY.BAY)], ['Gutter', `${m(P.CANOPY.GUTTER.W)} wide, down the middle`], ['Downpipe', `${m(P.CANOPY.GUTTER.PIPE)} across, down each column`]]],
+  ['canopy-bay-single-striped', 'Roof bay, one slope, striped', [['Bay', m(P.CANOPY.BAY)], ['Stripes', `${m(P.CANOPY.STRIPE)} wide`]]],
   ['canopy-column', 'Column', [['Section', `${P.COLUMN.SIZE * 1000} mm square`], ['Red base', m(P.COLUMN.RED)]]],
   ['canopy-board', 'Roof-end board', [['Below the eaves', m(P.CANOPY_BOARD.BELOW_EAVES)], ['Tilt', `${P.CANOPY_BOARD.TILT}°`]]],
   ['name-board', 'Name board', [['Board', `${P.NAME_BOARD.WIDTH} × ${P.NAME_BOARD.HEIGHT} m`], ['Bottom edge', m(P.NAME_BOARD.BOTTOM)]]],
@@ -129,7 +135,26 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
         id: 'platform',
         title: 'A platform, put together',
         piece: null,
+        assembly: 'island',
         facts: [['Length', '200 m, made up'], ['Width', '10 m, an island'], ['Roof', `${P.PLATFORM.CANOPY_SHARE * 100}% of its length`]],
+        note: HOW.platform,
+      },
+      {
+        kind: 'platform',
+        id: 'platform-butterfly',
+        title: 'An island with the butterfly roof',
+        piece: null,
+        assembly: 'butterfly',
+        facts: [['Length', '200 m, made up'], ['Width', '10 m, an island'], ['Where', 'some Stations, Bandra among them']],
+        note: HOW.platform,
+      },
+      {
+        kind: 'platform',
+        id: 'platform-side',
+        title: 'A side platform, one slope',
+        piece: null,
+        assembly: 'side',
+        facts: [['Length', '200 m, made up'], ['Width', '8 m, a track along its east side only']],
         note: HOW.platform,
       },
       ...platformPieces.map(([piece, title, facts]): Entry => ({ kind: 'platform', id: piece, title, piece, facts, note: HOW.platform })),

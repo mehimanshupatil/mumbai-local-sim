@@ -95,6 +95,7 @@ mat('roof_under', 'aeb5ba', 0.7, 0.2)     # its galvanised underside
 mat('roof_white', 'e9ecee', 0.45, 0.3)    # the striped roof's white sheets
 mat('steel', '3c4650', 0.5, 0.5)          # trusses, purlins, rods
 mat('fascia', 'e6e3dc', 0.6)
+mat('gutter', '7d8186', 0.45, 0.6)
 mat('tube', 'f4f6f8', 0.3, 0.0, 0.0)      # tube lights; the sim lights them after dark
 mat('column', '3d4b55', 0.5, 0.4)
 mat('column_red', 'a8322b', 0.6)
@@ -212,15 +213,36 @@ def rib(y):
         return C['RIB_HEIGHT'] * (1 - (t - 0.5) / rise)
     return 0.0
 
-def canopy_bay(striped=False):
+def edge_band(b, ys, x, s, z):
+    """A deep band of the blue sheet along a roof's edge at x, facing s (±1 across),
+    its ribs upright, hung from the edge's height z down VALANCE: the newer
+    roofs' edge, in place of a fascia board (read off a reference photo)."""
+    zt, zb = z + C['RIB_HEIGHT'] + 0.04, z - C['VALANCE']
+    for layer, m, dx in (('out', 'roof', 0.0), ('in', 'roof_under', -C['SHEET'])):
+        bm = b.get(m)
+        for i in range(len(ys) - 1):
+            y0, y1 = ys[i], ys[i + 1]
+            x0, x1 = x + s * (rib(y0) + dx), x + s * (rib(y1) + dx)
+            quad = (bm.verts.new((x0, y0, zt)), bm.verts.new((x1, y1, zt)), bm.verts.new((x1, y1, zb)), bm.verts.new((x0, y0, zb)))
+            # The outside faces out, the inside in: winding by side and layer.
+            bm.faces.new(quad[::-1] if (s > 0) == (layer == 'out') else quad)
+
+def canopy_bay(striped=False, single=False, valley=False):
+    """One bay of the roof. Valley: the newer butterfly roof, its two slopes
+    rising from a gutter down the middle (at the eaves' height) to its edges
+    (at the ridge's), a downpipe down the column. Single: the butterfly's +x
+    half alone, for a platform with a track along one side: high over the
+    track, falling to the gutter along the platform's back, the column under it."""
     b = Build()
-    W, BAY, E, R = C['WIDTH'], C['BAY'], C['EAVES'], C['RIDGE']
+    W, BAY = C['WIDTH'], C['BAY']
+    # In: the roof's height over the columns; out: at its edges.
+    R, E = (C['EAVES'], C['RIDGE']) if valley or single else (C['RIDGE'], C['EAVES'])
     half = W / 2
     # The wave's corners along the bay, so each rib is flat-topped.
     p = C['RIB_PITCH']
     ys = sorted({round(k * p + f * p, 5) for k in range(int(BAY / p) + 1) for f in (0, 0.2, 0.5, 0.7)} | {0.0, BAY})
     ys = [y for y in ys if 0 <= y <= BAY]
-    for s in (-1, 1):
+    for s in ((1,) if single else (-1, 1)):
         for layer, m, dz in (('top', 'roof', 0.0), ('under', 'roof_under', -C['SHEET'])):
             for i in range(len(ys) - 1):
                 # Striped: the sheets alternate blue and white every STRIPE along the bay.
@@ -234,9 +256,13 @@ def canopy_bay(striped=False):
                 # Top faces up, the underside down: winding by side and layer.
                 up = (s > 0) == (layer == 'top')
                 bm.faces.new(quad if up else quad[::-1])
-        # Fascia board along the eaves.
         x = s * half
-        b.box('fascia', (x - 0.015, 0, E - C['FASCIA'] + 0.04), (x + 0.015, BAY, E + 0.06))
+        if valley or single:
+            # The newer roofs' edge: a band of the sheet, no fascia board.
+            edge_band(b, ys, x, s, E)
+        else:
+            # Fascia board along the eaves.
+            b.box('fascia', (x - 0.015, 0, E - C['FASCIA'] + 0.04), (x + 0.015, BAY, E + 0.06))
         # Purlins under the sheet, evenly down the slope.
         for k in range(C['PURLINS']):
             f = (k + 0.5) / C['PURLINS']
@@ -246,7 +272,8 @@ def canopy_bay(striped=False):
         # bottom chord rising gently from the column, and diagonals between.
         y = BAY / 2
         top0, top1 = Vector((0, y, R - 0.06)), Vector((s * (half - 0.05), y, E - 0.06))
-        bot0, bot1 = Vector((0, y, COLUMN_TOP)), Vector((s * (half - 0.4), y, E - 0.2))
+        # The bottom chord where chord_z says, whichever way the roof slopes: the hung signs reach it.
+        bot0, bot1 = Vector((0, y, COLUMN_TOP)), Vector((s * (half - 0.4), y, C['EAVES'] - 0.2))
         b.beam('steel', top0, top1, 0.14, 0.12)
         b.beam('steel', bot0, bot1, 0.12, 0.1)
         n = 4
@@ -256,15 +283,29 @@ def canopy_bay(striped=False):
             c = top0.lerp(top1, t1) if k % 2 == 0 else bot0.lerp(bot1, t1)
             b.beam('steel', a, c, 0.08, 0.06)
         b.beam('steel', top1, bot1, 0.08, 0.06)
-    # Ridge cap.
-    b.box('roof', (-0.18, 0, R + C['RIB_HEIGHT']), (0.18, BAY, R + C['RIB_HEIGHT'] + 0.03))
-    # Tube lights under the ridge, hung from a longitudinal tie.
-    b.box('steel', (-0.04, 0, COLUMN_TOP - 0.02), (0.04, BAY, COLUMN_TOP + 0.06))
+    if valley or single:
+        # The gutter down the middle (along the back, for a single roof): a channel under the sheets' low edges.
+        G = C['GUTTER']
+        b.box('gutter', (-G['W'] / 2, 0, R - G['D']), (G['W'] / 2, BAY, R - G['D'] + 0.02))
+        for sx_ in (-1, 1):
+            b.box('gutter', (sx_ * G['W'] / 2 - 0.01, 0, R - G['D']), (sx_ * G['W'] / 2 + 0.01, BAY, R + 0.03))
+        # A downpipe from it down the column's side, to the platform.
+        h = L['COLUMN']['SIZE'] / 2 + 0.06
+        b.pipe('gutter', (0, BAY / 2 + h, R - G['D']), (0, BAY / 2 + h, 0.05), G['PIPE'] / 2)
+        # The tube lights: a single roof's out under the slope, hung from the truss's bottom chord.
+        tx = C['SINGLE_TUBES_AT'] * (half - 0.4) if single else 0.0
+    else:
+        # Ridge cap; the tube lights under the ridge.
+        b.box('roof', (-0.18, 0, R + C['RIB_HEIGHT']), (0.18, BAY, R + C['RIB_HEIGHT'] + 0.03))
+        tx = 0.0
+    tz = chord_z(tx)
+    # A longitudinal tie along the chord, and the tubes hung from it.
+    b.box('steel', (tx - 0.04, 0, tz - 0.02), (tx + 0.04, BAY, tz + 0.06))
     for k in range(C['TUBES']):
         cy = BAY * (k + 0.5) / C['TUBES']
         tl = C['TUBE_LENGTH'] / 2
-        b.box('steel', (-0.05, cy - tl, COLUMN_TOP - 0.12), (0.05, cy + tl, COLUMN_TOP - 0.06))
-        b.box('tube', (-0.025, cy - tl + 0.05, COLUMN_TOP - 0.16), (0.025, cy + tl - 0.05, COLUMN_TOP - 0.12))
+        b.box('steel', (tx - 0.05, cy - tl, tz - 0.12), (tx + 0.05, cy + tl, tz - 0.06))
+        b.box('tube', (tx - 0.025, cy - tl + 0.05, tz - 0.16), (tx + 0.025, cy + tl - 0.05, tz - 0.12))
     return b
 
 def canopy_board():
@@ -618,6 +659,9 @@ def clock():
 PIECES = [
     ('canopy-bay', canopy_bay),
     ('canopy-bay-striped', lambda: canopy_bay(True)),
+    ('canopy-bay-single', lambda: canopy_bay(single=True)),
+    ('canopy-bay-valley', lambda: canopy_bay(valley=True)),
+    ('canopy-bay-single-striped', lambda: canopy_bay(True, single=True)),
     ('canopy-board', canopy_board),
     ('canopy-column', canopy_column),
     ('bench-island', bench_island),
@@ -849,6 +893,24 @@ placed('clock', clock, (ax + hx, ay + 0.5 * C['BAY'], 0))
 placed('roundel', roundel, (ax, ay + C['BAY'], 0))
 placed('canopy-board', canopy_board, (ax, ay, 0), scale_x=(pw - 1.2) / C['WIDTH'])  # the roof's near end
 placed('secondary-board', secondary_board, (ax + 3.0, ay + 5 * C['BAY'] + 3, 0))
+# A side platform across a track from the island, on its -x side, the track
+# along its +x edge: the single roof, its columns under the high back edge.
+sw = 6.0
+sx0 = ax - pw / 2 - 5.3 - sw / 2   # the island's edge, a track's 5.3 m, the side platform's middle
+me = bpy.data.meshes.new('assembled:side-platform')
+bm = bmesh.new()
+bmesh.ops.create_cube(bm, size=1)
+bm.to_mesh(me); bm.free()
+side_slab = bpy.data.objects.new('assembled:side-platform', me)
+me.materials.append(slab.data.materials[0])
+side_slab.scale = (sw, 5 * C['BAY'] + 10, 0.9)
+side_slab.location = (sx0, ay + 2.5 * C['BAY'], -0.45)
+bpy.context.scene.collection.objects.link(side_slab)
+span = sw - 1.2
+for i in range(5):
+    at = (sx0 - sw / 2 + 0.6, ay + i * C['BAY'], 0)
+    placed('canopy-bay-single', lambda: canopy_bay(single=True), at, scale_x=span / (C['WIDTH'] / 2))
+    placed('canopy-column', canopy_column, at)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'kit.blend'))
 
 kit = {

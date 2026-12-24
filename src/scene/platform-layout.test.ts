@@ -54,9 +54,61 @@ describe('the platform kit on a platform', () => {
 
   it('roofs the middle share in whole bays, a column under each', () => {
     const d = dressPlatform(ISLAND, 'dadar', '4;5', KIT, FACES, BOTH)!
-    const bays = count(d, 'canopy-bay').length + count(d, 'canopy-bay-striped').length
+    const bays = d.placements.filter((p) => p.piece.startsWith('canopy-bay')).length
     expect(bays).toBe(Math.floor((d.length * 0.7) / 6))
     expect(count(d, 'canopy-column')).toHaveLength(bays)
+  })
+
+  it('roofs a platform with a track along one side with a single slope, its columns back from the track', () => {
+    for (const side of [1, -1]) {
+      const rail = new RailIndex([
+        [
+          [side * 6.7, 20],
+          [side * 6.7, -290],
+        ],
+      ])
+      const d = dressPlatform(ISLAND, 'dadar', '5', KIT, FACES, rail)!
+      const bays = [...count(d, 'canopy-bay-single'), ...count(d, 'canopy-bay-single-striped')]
+      expect(count(d, 'canopy-bay')).toHaveLength(0)
+      expect(count(d, 'canopy-board')).toHaveLength(0)
+      expect(bays.length).toBe(Math.floor((d.length * 0.7) / 6))
+      // 10 m wide, 0.6 m in from each edge: the slope reaches 5.5 m (the kit's widest) out
+      // from the columns to the eaves over the track, 4.4 m out from the middle.
+      for (const c of count(d, 'canopy-column')) expect(c.x).toBeCloseTo(side * -1.1, 5)
+      for (const b of bays) {
+        expect(b.scaleX).toBeCloseTo(5.5 / 4, 5)
+        expect(b.x).toBeCloseTo(side * -1.1, 5)
+      }
+      // Its signs hang over the track's half.
+      const hung = d.placements.filter((p) => p.piece.startsWith('indicator') || p.piece === 'number-sign')
+      expect(hung.length).toBeGreaterThan(0)
+      for (const p of hung) expect(p.x * side).toBeGreaterThan(1.5)
+    }
+  })
+
+  it("gives some Stations' islands the butterfly roof, and never a side platform", () => {
+    const stations = Array.from({ length: 30 }, (_, i) => `station${i}`)
+    const faces = { ...FACES, stations }
+    const east = new RailIndex([
+      [
+        [6.7, 20],
+        [6.7, -290],
+      ],
+    ])
+    let butterflies = 0
+    for (const st of stations) {
+      const island = dressPlatform(ISLAND, st, '4;5', KIT, faces, BOTH)!
+      const valley = count(island, 'canopy-bay-valley').length
+      if (valley) {
+        butterflies++
+        // All of it, with no roof-end board: those are the gable's outline.
+        expect(island.placements.filter((p) => p.piece.startsWith('canopy-bay')).length).toBe(valley)
+        expect(count(island, 'canopy-board')).toHaveLength(0)
+      }
+      expect(count(dressPlatform(ISLAND, st, '5', KIT, faces, east)!, 'canopy-bay-valley')).toHaveLength(0)
+    }
+    expect(butterflies).toBeGreaterThan(4)
+    expect(butterflies).toBeLessThan(20)
   })
 
   it('stands a name board at each end, across the platform', () => {
