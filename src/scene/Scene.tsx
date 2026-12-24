@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
 import { TrackKit } from './TrackKit'
 import { PlatformKit } from './PlatformKit'
+import { StopMarks } from './StopMarks'
+import { stopKey, stopMarks } from './stop-marks'
 import { Canvas } from '@react-three/fiber'
 import { MapControls } from '@react-three/drei'
 import { SkyDome } from './SkyDome'
@@ -37,8 +39,18 @@ const MAX_ZOOM_OUT = 1.2
 export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) => void }) {
   const projection = useMemo(() => createProjection(network), [])
   const railwayContext = useRailwayContext(network, projection)
-  const pointerDownAt = useRef<[number, number] | null>(null)
   const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [projection])
+  // Where each train stops at each halt, at its real platform's end; the
+  // stop marks there, and Fleet's trains pulled up to them.
+  const marks = useMemo(
+    () =>
+      railwayContext
+        ? stopMarks(network, timetables, trackLayout, centerTrack, railwayContext.platforms.map((p) => p.ring))
+        : null,
+    [railwayContext, centerTrack],
+  )
+  const stopNoses = useMemo(() => (marks ? new Map(marks.map((m) => [stopKey(m.stationId, m.lineId, m.direction), m.nose])) : null), [marks])
+  const pointerDownAt = useRef<[number, number] | null>(null)
   const controlsRef = useRef<React.ComponentRef<typeof MapControls> | null>(null)
   const daylight = useSimDaylight()
   const [heightfield, setHeightfield] = useState<Heightfield | null>(null)
@@ -137,6 +149,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
           <TrackKit heightfield={heightfield} />
+          {marks && <StopMarks marks={marks} heightfield={heightfield} />}
           {railwayContext && (
             <PlatformKit
               platforms={railwayContext.platforms}
@@ -161,6 +174,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             heightfield={heightfield}
             timetables={timetables}
             night={daylight.night}
+            stopNoses={stopNoses}
             // The train already followed stays as it is; another one is ridden the same way.
             onSelectTrain={(trainId) => {
               if (focus.mode === 'follow' && focus.trainId === trainId) return

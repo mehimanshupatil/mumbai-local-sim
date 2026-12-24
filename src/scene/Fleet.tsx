@@ -20,10 +20,12 @@ import {
   parkedNoseM,
   platformNoseOffsetM,
   roadForSlot,
+  railPoint,
 } from './rake-geometry'
 import { trackForLineAt } from '../sim/lines'
 import { MARKER_PX, RakeMarkers } from './rake-markers'
 import { simClock } from './sim-clock'
+import { stopKey } from './stop-marks'
 import { buildTrainTrack, poseAt, type TrainTrack } from './track-geometry'
 
 /** Instance capacity — plenty above the ~70 concurrent rakes at peak. */
@@ -64,26 +66,6 @@ const BOGIE_HALF_M = 7.3
 const bogieA = { x: 0, z: 0 }
 const bogieB = { x: 0, z: 0 }
 
-/**
- * Where a Line's rails are at a point along a Rake, the centreline moved out
- * to the Track's lateral there; `lineId` null for a yard road, which is
- * already offset.
- */
-function railPoint(
-  layout: TrackLayout,
-  track: TrainTrack,
-  chainageM: number,
-  alongOffset: number,
-  lineId: number | null,
-  out: { x: number; z: number },
-) {
-  const pose = poseAt(track, chainageM, alongOffset)
-  const lateral = lineId === null ? 0 : trackLateralAtChainage(layout, lineId, chainageM + alongOffset / track.scale)
-  // Same normal convention as offsetPolyline: left of travel = (-dz, dx).
-  out.x = pose.x - Math.cos(pose.angleRad) * lateral
-  out.z = pose.z + Math.sin(pose.angleRad) * lateral
-  return out
-}
 
 export function Fleet({
   network,
@@ -92,6 +74,7 @@ export function Fleet({
   heightfield,
   timetables,
   night,
+  stopNoses,
   onSelectTrain,
 }: {
   network: NetworkData
@@ -101,6 +84,8 @@ export function Fleet({
   heightfield: Heightfield
   timetables: Timetable[]
   night: number
+  /** Where the cab stops at each halt (stop-marks.ts), by stopKey; null until the platforms load. */
+  stopNoses: Map<string, number> | null
   onSelectTrain: (trainId: string) => void
 }) {
   const [fleet, setFleet] = useState<CoachFleet | null>(null)
@@ -152,6 +137,22 @@ export function Fleet({
     () => new Map(network.stations.map((s) => [s.id, s.chainageM])),
     [network],
   )
+  /** The Station at a chainage, within a few metres: where a leg began. */
+  const stationAt = useMemo(() => {
+    const byChainage = [...network.stations].sort((a, b) => a.chainageM - b.chainageM)
+    return (chainageM: number): string | undefined => {
+      let best: string | undefined
+      let bestD = 30
+      for (const s of byChainage) {
+        const d = Math.abs(s.chainageM - chainageM)
+        if (d < bestD) {
+          bestD = d
+          best = s.id
+        }
+      }
+      return best
+    }
+  }, [network])
 
   useFrame(({ camera, gl, size }) => {
     // Headlights burn day and night on the real stock; the night makes them read.
@@ -172,6 +173,13 @@ export function Fleet({
       const dirSign = state.direction === 'down' ? 1 : -1
       const nextStopChainageM = stationChainageById.get(state.nextStopId) ?? state.chainageM
       const parked = state.parkedYardId !== null
+      // Where the cab stops at the next halt and the last one: the stop marks
+      // at the real platforms' ends, ahead of the Station in travel.
+      const ahead = (stationId: string | undefined) => {
+        const n = stationId ? stopNoses?.get(stopKey(stationId, state.lineId, state.direction)) : undefined
+        return n === undefined ? undefined : dirSign * n
+      }
+      const lastStopId = stationAt(state.chainageM - dirSign * state.legDistanceM)
       return {
         state,
         dirSign,
@@ -179,7 +187,7 @@ export function Fleet({
         // Capped below, so keep the unclamped pull-up distance to hand.
         wantOffset: parked
           ? 0
-          : platformNoseOffsetM(state.chainageM, nextStopChainageM, state.legDistanceM),
+          : platformNoseOffsetM(state.chainageM, nextStopChainageM, state.legDistanceM, ahead(state.nextStopId), ahead(lastStopId)),
         refOffset: 0,
       }
     })
@@ -206,8 +214,11 @@ export function Fleet({
         const want = r.state.chainageM + sign * r.wantOffset
         // Keep a rake length between this nose and the tail ahead of it.
         const limit = aheadTail - sign * r.lengthM
-        const nose = sign > 0 ? Math.min(want, limit) : Math.max(want, limit)
-        r.refOffset = sign * Math.max(0, sign * (nose - r.state.chainageM))
+        // Held back by the train ahead, but never behind where it would stop
+        // anyway (a platform ending short of its Station stops it short).
+        const floor = sign * Math.min(sign * want, sign * r.state.chainageM)
+        const nose = sign > 0 ? Math.max(Math.min(want, limit), floor) : Math.min(Math.max(want, limit), floor)
+        r.refOffset = nose - r.state.chainageM
         aheadTail = r.state.chainageM + r.refOffset - sign * r.lengthM
       }
     }
