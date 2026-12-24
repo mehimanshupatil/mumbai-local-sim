@@ -190,8 +190,10 @@ export const PLATFORM_NOSE_OFFSET_M = PLATFORM_LENGTH_M / 2 - PLATFORM_NOSE_MARG
  */
 const PLATFORM_EDGE_BLEND_M = PLATFORM_NOSE_OFFSET_M * 2
 
-function edgeBlend(distanceM: number): number {
-  const t = Math.max(0, Math.min(1, distanceM / PLATFORM_EDGE_BLEND_M))
+function edgeBlend(distanceM: number, offsetM: number): number {
+  // Twice the offset, so the nose never backs (the smoothstep's slope peaks at 1.5x).
+  const window = Math.max(PLATFORM_EDGE_BLEND_M, 2 * Math.abs(offsetM))
+  const t = Math.max(0, Math.min(1, distanceM / window))
   return 1 - t * t * (3 - 2 * t) // smoothstep, inverted: 1 at distance 0, 0 past the blend window
 }
 
@@ -205,6 +207,11 @@ function edgeBlend(distanceM: number): number {
  * the platform. Blended continuously rather than gated on `dwelling`, which
  * would snap the whole rake forward the instant dwelling starts.
  *
+ * `approachM` and `departM` are where the cab stops at the next and the last
+ * halt, ahead of the Station's chainage in the direction of travel (negative
+ * where its platform ends short of it): stop-marks.ts finds them from the
+ * real platforms; without them, PLATFORM_NOSE_OFFSET_M.
+ *
  * Shared with CameraRig: a cab camera placed at the sim chainage sits inside
  * its own rake wherever this offset is non-zero, which is every approach to
  * and departure from a station.
@@ -213,8 +220,30 @@ export function platformNoseOffsetM(
   chainageM: number,
   nextStopChainageM: number,
   legDistanceM: number,
+  approachM = PLATFORM_NOSE_OFFSET_M,
+  departM = PLATFORM_NOSE_OFFSET_M,
 ): number {
-  const approach = edgeBlend(Math.abs(nextStopChainageM - chainageM))
-  const depart = edgeBlend(legDistanceM)
-  return PLATFORM_NOSE_OFFSET_M * Math.max(approach, depart)
+  const approach = edgeBlend(Math.abs(nextStopChainageM - chainageM), approachM)
+  const depart = edgeBlend(legDistanceM, departM)
+  return approach >= depart ? approachM * approach : departM * depart
+}
+/**
+ * Where a Line's rails are at a point along a Rake, the centreline moved out
+ * to the Track's lateral there; `lineId` null for a yard road, which is
+ * already offset.
+ */
+export function railPoint(
+  layout: TrackLayout,
+  track: TrainTrack,
+  chainageM: number,
+  alongOffset: number,
+  lineId: number | null,
+  out: { x: number; z: number },
+) {
+  const pose = poseAt(track, chainageM, alongOffset)
+  const lateral = lineId === null ? 0 : trackLateralAtChainage(layout, lineId, chainageM + alongOffset / track.scale)
+  // Same normal convention as offsetPolyline: left of travel = (-dz, dx).
+  out.x = pose.x - Math.cos(pose.angleRad) * lateral
+  out.z = pose.z + Math.sin(pose.angleRad) * lateral
+  return out
 }

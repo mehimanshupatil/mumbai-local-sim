@@ -68,6 +68,7 @@ mat('machine', '5b6b5e', 0.6, 0.2)       # point machine housing
 mat('buffer_red', 'b3261e', 0.5)
 mat('buffer_white', 'e8e4da', 0.5)
 mat('steel', '4a4c4e', 0.5, 0.6)
+mat('buffer_head', 'a7abae', 0.35, 0.8)   # a buffer's face, rubbed bright
 
 # ---------------------------------------------------------------- geometry
 
@@ -95,6 +96,18 @@ class Build:
         for i in range(4):
             j = (i + 1) % 4
             bm.faces.new((b[i], b[j], t[j], t[i]))
+
+    def cyl(self, m, x, z, y0, y1, r, seg=24):
+        """A round bar along y from y0 to y1, its axis at (x, z): capped both ends."""
+        bm = self.get(m)
+        ring = lambda y: [bm.verts.new((x + r * math.cos(2 * math.pi * k / seg), y, z + r * math.sin(2 * math.pi * k / seg))) for k in range(seg)]
+        a, b = ring(y0), ring(y1)
+        if y1 < y0:
+            a, b = b, a
+        bm.faces.new(a); bm.faces.new(b[::-1])
+        for k in range(seg):
+            j = (k + 1) % seg
+            bm.faces.new((a[k], a[j], b[j], b[k]))
 
     def sweep(self, path, profile, z0, m_body, m_top=None, top_from=None):
         """Sweep a symmetric profile [(half-width, height)] along a 2D path. The faces above
@@ -487,13 +500,18 @@ def buffer_stop():
         # Raking struts from the rails up to the beam: old rail bent up, as stops are built.
         b.box('steel', (sx * G / 2, ln - 1.1, RAIL_Z), (0.12, 2.0, 0.12))
         b.box('steel', (sx * G / 2, ln - 0.2, RAIL_Z), (0.14, 0.14, B_['HEIGHT'] + 0.1))
-    zb = RAIL_Z + RAIL['HEIGHT'] + B_['HEIGHT'] - 0.35
+    # The beam centred on the buffers' axis, which is a coach's own (AXIS_Z above rail top).
+    za = RAIL_Z + RAIL['HEIGHT'] + B_['AXIS_Z']
+    zb = za - 0.2
+    face = ln - 0.45                       # the beam's face, toward the train
     b.box('buffer_red', (0, ln - 0.3, zb), (B_['BEAM_W'], 0.3, 0.4))
     for k in range(5):  # white bands across the red beam
-        b.box('buffer_white', (-B_['BEAM_W'] / 2 + 0.26 + k * 0.52, ln - 0.46, zb + 0.02), (0.18, 0.02, 0.36))
-    for sx in (-1, 1):  # the two buffers, at buffer height
-        b.box('steel', (sx * 0.98, ln - 0.75, zb + 0.08), (0.36, 0.5, 0.24))
-        b.box('steel', (sx * 0.98, ln - 1.05, zb + 0.02), (0.44, 0.1, 0.36))
+        b.box('buffer_white', (-B_['BEAM_W'] / 2 + 0.26 + k * 0.52, face - 0.01, zb + 0.02), (0.18, 0.02, 0.36))
+    for sx in (-1, 1):  # the two buffers, round, to meet a Rake's face to face
+        x = sx * B_['CENTRES'] / 2
+        b.cyl('steel', x, za, face, face - 0.28, B_['HOUSING_D'] / 2)
+        b.cyl('steel', x, za, face - 0.28, face - 0.46, B_['STEM_D'] / 2, 16)
+        b.cyl('buffer_head', x, za, face - 0.46, face - 0.46 - B_['HEAD_T'], B_['HEAD_D'] / 2, 32)
     for k in range(int(ln / SL['PITCH'])):
         b.box('sleeper', (0, 0.3 + k * SL['PITCH'], 0), (SL['LENGTH'], SL['WIDTH_BASE'], SL['HEIGHT']), top_scale=0.8)
     KIT['pieces']['buffer-stop'] = {'kind': 'buffer', 'length': ln, 'ends': [end(0, 0, math.pi)]}
