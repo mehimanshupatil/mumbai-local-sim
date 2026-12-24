@@ -1,0 +1,384 @@
+/**
+ * Where the platform kit (`pnpm bake:platform`, scripts/platform/) stands on a
+ * real platform: from its OSM outline, a spine down its middle (its centre and
+ * width every few metres, so a curved platform is followed), which of its long
+ * sides a track runs along, and then every piece placed as the kit's
+ * measurements say: the roof over its middle share, a column under each truss,
+ * roundels on some of them, benches between them and in from the edges, name
+ * boards at its ends, the number boards, indicators, train boards and a clock
+ * hung over each side that has a track, and the floor's edge band along those
+ * sides. Pure: no three.js, scene metres (+x east, -z north), no heights.
+ *
+ * The pieces are built in their own frame (x across, glTF -z along); a piece
+ * stands at (x, z) turned by `yaw` about +y, so its -z runs along the platform
+ * where yaw = atan2(-dx, -dz) for the direction (dx, dz), and its +x points to
+ * (-dz, dx): a platform's "right", side +1.
+ */
+export type Pt = [number, number]
+
+/** The kit's measurements the layout needs (public/models/platform/kit.json). */
+export interface PlatformKitInfo {
+  bay: number
+  width: number
+  widthMin: number
+  widthMax: number
+  hangAt: number
+  benches: { island: number; side: number; row: number }
+  platform: {
+    CANOPY_SHARE: number
+    END_BOARD_IN: number
+    SIGN_EVERY: number
+    ROUNDEL_COLUMNS: number
+    BOARD_EVERY: number
+    BENCH_EVERY: number
+    SIDE_BENCH_IN: number
+  }
+}
+
+/** Which tile of the face atlases each Station and number is (faces.json). */
+export interface FaceIndex {
+  stations: string[]
+  labels: string[]
+  singles: string[]
+}
+
+export interface Placement {
+  piece: string
+  x: number
+  z: number
+  yaw: number
+  scaleX: number
+  /** Face material name → tile in its atlas. */
+  tiles?: Record<string, number>
+}
+
+/** The floor's edge band along one side: edge and inner points, distance along. */
+export interface FloorBand {
+  edge: Pt[]
+  inner: Pt[]
+  along: number[]
+  /** How much of the texture's width the band shows (narrow platforms show less). */
+  u: number
+}
+
+export interface PlatformDressing {
+  placements: Placement[]
+  floor: FloorBand[]
+  /** For tests and the debug readout. */
+  length: number
+  facing: number[]
+}
+
+interface Sample {
+  c: Pt
+  d: Pt
+  w: number
+  s: number
+}
+
+const STEP_M = 3
+/** A rail this close outside a long edge means a track runs along it. */
+const TRACK_BY_EDGE_M = 4
+/** Narrower than this, a platform is a ramp or a sliver: no roof or furniture. */
+const MIN_ROOF_W = 3.2
+/** The roof's sheet overhangs the platform by this little on each side. */
+const ROOF_INSET = 0.6
+const FLOOR_BAND_M = 2.8
+
+const yawOf = (d: Pt) => Math.atan2(-d[0], -d[1])
+const right = (d: Pt): Pt => [-d[1], d[0]]
+
+/** Where a line o + t·n crosses the ring: the least and greatest t. */
+function cross(ring: Pt[], o: Pt, n: Pt): [number, number] | null {
+  let lo = Infinity
+  let hi = -Infinity
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]
+    const b = ring[(i + 1) % ring.length]
+    const ex = b[0] - a[0]
+    const ez = b[1] - a[1]
+    const den = n[0] * ez - n[1] * ex
+    if (Math.abs(den) < 1e-9) continue
+    const t = ((a[0] - o[0]) * ez - (a[1] - o[1]) * ex) / den
+    const u = ((a[0] - o[0]) * n[1] - (a[1] - o[1]) * n[0]) / den
+    if (u < 0 || u > 1) continue
+    lo = Math.min(lo, t)
+    hi = Math.max(hi, t)
+  }
+  return lo < hi ? [lo, hi] : null
+}
+
+/** The spine: the outline's middle and width every STEP_M along its main axis. */
+export function spine(ring: Pt[]): Sample[] {
+  const n = ring.length
+  const cx = ring.reduce((s, p) => s + p[0], 0) / n
+  const cz = ring.reduce((s, p) => s + p[1], 0) / n
+  let xx = 0
+  let xz = 0
+  let zz = 0
+  for (const [x, z] of ring) {
+    xx += (x - cx) ** 2
+    xz += (x - cx) * (z - cz)
+    zz += (z - cz) ** 2
+  }
+  const ang = 0.5 * Math.atan2(2 * xz, xx - zz)
+  let a: Pt = [Math.cos(ang), Math.sin(ang)]
+  // Along the platform northward-ish, so the order is the same for every bake.
+  if (a[1] > 0 || (a[1] === 0 && a[0] < 0)) a = [-a[0], -a[1]]
+  const nrm = right(a)
+  let s0 = Infinity
+  let s1 = -Infinity
+  for (const [x, z] of ring) {
+    const s = (x - cx) * a[0] + (z - cz) * a[1]
+    s0 = Math.min(s0, s)
+    s1 = Math.max(s1, s)
+  }
+  const raw: { c: Pt; w: number }[] = []
+  for (let s = s0 + 0.5; s <= s1 - 0.5; s += STEP_M) {
+    const o: Pt = [cx + a[0] * s, cz + a[1] * s]
+    const t = cross(ring, o, nrm)
+    if (!t || t[1] - t[0] < 1.5) continue
+    const m = (t[0] + t[1]) / 2
+    raw.push({ c: [o[0] + nrm[0] * m, o[1] + nrm[1] * m], w: t[1] - t[0] })
+  }
+  const out: Sample[] = []
+  let s = 0
+  for (let i = 0; i < raw.length; i++) {
+    const p = raw[Math.max(0, i - 1)].c
+    const q = raw[Math.min(raw.length - 1, i + 1)].c
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1])
+    const d: Pt = len > 1e-6 ? [(q[0] - p[0]) / len, (q[1] - p[1]) / len] : a
+    if (i) s += Math.hypot(raw[i].c[0] - raw[i - 1].c[0], raw[i].c[1] - raw[i - 1].c[1])
+    out.push({ c: raw[i].c, d, w: raw[i].w, s })
+  }
+  return out
+}
+
+/** The spine at distance s along it, between its samples. */
+function at(sp: Sample[], s: number): Sample {
+  if (s <= sp[0].s) return sp[0]
+  for (let i = 1; i < sp.length; i++) {
+    if (sp[i].s >= s) {
+      const a = sp[i - 1]
+      const b = sp[i]
+      const f = (s - a.s) / Math.max(1e-6, b.s - a.s)
+      const dx = a.d[0] + (b.d[0] - a.d[0]) * f
+      const dz = a.d[1] + (b.d[1] - a.d[1]) * f
+      const dl = Math.hypot(dx, dz) || 1
+      return {
+        c: [a.c[0] + (b.c[0] - a.c[0]) * f, a.c[1] + (b.c[1] - a.c[1]) * f],
+        d: [dx / dl, dz / dl],
+        w: a.w + (b.w - a.w) * f,
+        s,
+      }
+    }
+  }
+  return sp[sp.length - 1]
+}
+
+/** Rails as segments in 50 m cells, to ask which run along a platform's edge. */
+export class RailIndex {
+  private cells = new Map<string, [Pt, Pt][]>()
+  constructor(rails: Pt[][], private cell = 50) {
+    for (const r of rails)
+      for (let i = 0; i < r.length - 1; i++) {
+        const a = r[i]
+        const b = r[i + 1]
+        const k0x = Math.floor(Math.min(a[0], b[0]) / cell)
+        const k1x = Math.floor(Math.max(a[0], b[0]) / cell)
+        const k0z = Math.floor(Math.min(a[1], b[1]) / cell)
+        const k1z = Math.floor(Math.max(a[1], b[1]) / cell)
+        for (let kx = k0x; kx <= k1x; kx++)
+          for (let kz = k0z; kz <= k1z; kz++) {
+            const key = `${kx},${kz}`
+            const list = this.cells.get(key) ?? []
+            list.push([a, b])
+            this.cells.set(key, list)
+          }
+      }
+  }
+  /** Distance from p to the nearest rail (Infinity beyond a cell's reach). */
+  nearest(p: Pt): number {
+    const kx = Math.floor(p[0] / this.cell)
+    const kz = Math.floor(p[1] / this.cell)
+    let best = Infinity
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (const [a, b] of this.cells.get(`${kx + dx},${kz + dz}`) ?? []) {
+          const ex = b[0] - a[0]
+          const ez = b[1] - a[1]
+          const l2 = ex * ex + ez * ez || 1
+          const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / l2))
+          best = Math.min(best, Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ez * t))
+        }
+    return best
+  }
+}
+
+/** A small stable hash, for each Station's own choice of roof and board. */
+function hash(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+/** "2;3", "4,5", "4 - 5": an island's two numbers. */
+export function platformNumbers(ref: string | undefined): string[] {
+  if (!ref) return []
+  return ref
+    .split(/\s*[;,/]\s*|\s+-\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 2)
+}
+
+export function dressPlatform(
+  ring: Pt[],
+  stationId: string | null,
+  ref: string | undefined,
+  kit: PlatformKitInfo,
+  faces: FaceIndex,
+  rails: RailIndex,
+): PlatformDressing | null {
+  const sp = spine(ring)
+  if (sp.length < 3) return null
+  const length = sp[sp.length - 1].s
+  const P = kit.platform
+  const out: Placement[] = []
+  const floor: FloorBand[] = []
+
+  // Which long sides have a track along them: most of their length a rail just outside.
+  const facing: number[] = []
+  for (const side of [-1, 1]) {
+    let hits = 0
+    const probes = 7
+    for (let k = 0; k < probes; k++) {
+      const q = at(sp, (length * (k + 0.5)) / probes)
+      const r = right(q.d)
+      const e: Pt = [q.c[0] + r[0] * side * (q.w / 2 + TRACK_BY_EDGE_M / 2), q.c[1] + r[1] * side * (q.w / 2 + TRACK_BY_EDGE_M / 2)]
+      if (rails.nearest(e) < TRACK_BY_EDGE_M / 2 + 0.3) hits++
+    }
+    if (hits >= Math.ceil(probes / 2)) facing.push(side)
+  }
+
+  // The floor's band along each side with a track.
+  for (const side of facing) {
+    const edge: Pt[] = []
+    const inner: Pt[] = []
+    const along: number[] = []
+    let u = 1
+    for (const q of sp) {
+      const r = right(q.d)
+      const band = Math.min(FLOOR_BAND_M, q.w / 2)
+      u = Math.min(u, band / FLOOR_BAND_M)
+      edge.push([q.c[0] + r[0] * side * (q.w / 2), q.c[1] + r[1] * side * (q.w / 2)])
+      inner.push([q.c[0] + r[0] * side * (q.w / 2 - band), q.c[1] + r[1] * side * (q.w / 2 - band)])
+      along.push(q.s)
+    }
+    floor.push({ edge, inner, along, u })
+  }
+
+  const station = stationId ? faces.stations.indexOf(stationId) : -1
+  const h = hash(stationId ?? `${ring[0][0].toFixed(0)},${ring[0][1].toFixed(0)}`)
+  const named = station >= 0
+  const put = (piece: string, s: number, offset: number, turn: number, scaleX = 1, tiles?: Record<string, number>) => {
+    const q = at(sp, s)
+    const r = right(q.d)
+    out.push({ piece, x: q.c[0] + r[0] * offset, z: q.c[1] + r[1] * offset, yaw: yawOf(q.d) + turn, scaleX, tiles })
+  }
+
+  // Name boards at both ends, across the platform; the newer kind or the classic one.
+  if (named && length > 2 * P.END_BOARD_IN + 10) {
+    const newer = h % 3 !== 0
+    const tiles: Record<string, number> = newer ? { board_face: station } : { classic_face: station }
+    for (const s of [P.END_BOARD_IN, length - P.END_BOARD_IN]) put(newer ? 'name-board' : 'name-board-classic', s, 0, Math.PI / 2, 1, tiles)
+  }
+
+  const minW = Math.min(...sp.map((q) => q.w))
+  const midW = at(sp, length / 2).w
+  if (midW < MIN_ROOF_W || length < 3 * kit.bay) return { placements: out, floor, length, facing }
+
+  // The roof over the middle share, a bay at a time.
+  const roofLen = Math.floor((length * P.CANOPY_SHARE) / kit.bay) * kit.bay
+  const r0 = (length - roofLen) / 2
+  const nb = Math.round(roofLen / kit.bay)
+  const striped = h % 4 === 1
+  const scaleAt = (s: number) => {
+    const w = Math.max(kit.widthMin, Math.min(kit.widthMax, at(sp, s).w - ROOF_INSET * 2))
+    return w / kit.width
+  }
+  for (let k = 0; k < nb; k++) {
+    const s = r0 + k * kit.bay
+    const sx = scaleAt(s + kit.bay / 2)
+    put(striped ? 'canopy-bay-striped' : 'canopy-bay', s, 0, 0, sx)
+    put('canopy-column', s, 0, 0)
+    if (named && k % P.ROUNDEL_COLUMNS === 1) put('roundel', s, 0, 0, 1, { roundel_face: station })
+  }
+  // The roof's ends: a board in its outline at some Stations, facing along.
+  if (named && h % 2 === 0) {
+    put('canopy-board', r0, 0, 0, scaleAt(r0 + kit.bay / 2), { canopy_face: station })
+    put('canopy-board', r0 + roofLen, 0, Math.PI, scaleAt(r0 + roofLen - kit.bay / 2), { canopy_face: station })
+  }
+
+  // Benches down the middle between the columns, the back-to-back and backless
+  // ones in turn; the two-seaters in from each edge with a track, facing it.
+  const benchEvery = Math.max(1, Math.round(P.BENCH_EVERY / kit.bay / 2))
+  for (let k = 1; k < nb; k += benchEvery) {
+    const s = r0 + k * kit.bay
+    const w = at(sp, s).w
+    if (w >= 5.5) put(k % (2 * benchEvery) === 1 ? 'bench-island' : 'bench-row', s, 0, 0)
+    else if (w >= 3.6) put('bench-row', s, 0, 0)
+  }
+  for (const side of facing)
+    for (let s = r0 + kit.bay / 2; s < r0 + roofLen; s += P.BENCH_EVERY) {
+      const w = at(sp, s).w
+      if (w / 2 < P.SIDE_BENCH_IN + 0.9) continue
+      put('bench-side', s + kit.bay / 4, side * (w / 2 - P.SIDE_BENCH_IN), side > 0 ? 0 : Math.PI)
+    }
+
+  // Hung over each side with a track, at the trusses: number boards every
+  // SIGN_EVERY, two indicators, a train board, one clock; never two at a truss.
+  const nums = platformNumbers(ref)
+  const sideNumber = new Map<number, string>()
+  if (nums.length === 2 && facing.length === 2) {
+    // An island's lower number to the west, as no tag says which side is which.
+    const west = (side: number) => {
+      const q = at(sp, length / 2)
+      return q.c[0] + right(q.d)[0] * side
+    }
+    const [a, b] = [...facing].sort((p, q) => west(p) - west(q))
+    sideNumber.set(a, nums[0])
+    sideNumber.set(b, nums[1])
+  } else if (nums.length) for (const side of facing) sideNumber.set(side, nums[0])
+  for (const [i, side] of facing.entries()) {
+    const used = new Set<number>()
+    const hang = (piece: string, k: number, tiles?: Record<string, number>) => {
+      while (used.has(k) && k < nb - 1) k++
+      if (used.has(k) || k < 0 || k >= nb) return
+      used.add(k)
+      const s = r0 + k * kit.bay + kit.bay / 2
+      const sx = scaleAt(s)
+      put(piece, s, side * kit.hangAt * sx * (kit.width / 2), side > 0 ? 0 : Math.PI, 1, tiles)
+    }
+    const n = sideNumber.get(side)
+    const single = n ? faces.singles.indexOf(n) : -1
+    const label = n ? faces.labels.indexOf(n) : -1
+    const idle = single >= 0 ? single : 0
+    hang('indicator-2', Math.round(nb * 0.3), { indicator2_face: idle, indicator2_back: idle })
+    hang('indicator-1', Math.round(nb * 0.7), { indicator1_face: idle, indicator1_back: idle })
+    if (nb >= 8) hang('train-board', Math.round(nb * 0.5), { train_board_face: 0, train_board_back: 0 })
+    if (i === 0 && nb >= 5) hang('clock', Math.round(nb * 0.15))
+    if (label >= 0)
+      for (let s = P.SIGN_EVERY / 2; s < roofLen; s += P.SIGN_EVERY) hang('number-sign', Math.floor(s / kit.bay), { sign_face: label, sign_back: label })
+  }
+
+  // Secondary boards beyond the roof, down the middle, facing the tracks.
+  if (named && minW >= 3)
+    for (const [from, to] of [
+      [P.END_BOARD_IN + 8, r0 - 6],
+      [r0 + roofLen + 6, length - P.END_BOARD_IN - 8],
+    ])
+      for (let s = from + P.BOARD_EVERY / 4; s < to; s += P.BOARD_EVERY) put('secondary-board', s, 0, 0, 1, { secondary_face: station })
+
+  return { placements: out, floor, length, facing }
+}

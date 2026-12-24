@@ -16,6 +16,10 @@ data/rake-source
 # Reference photos of the real trains (for modelling). Never committed: they
 # are the maintainer's own, and only the models made from them ship.
 data/photo-reference
+# Indian Railways documents downloaded for modelling (survey reports, signage
+# and civil manuals). Reference only, never committed: they are the
+# railways' own publications, and only what we build from them ships.
+data/doc-reference
 *.blend1
 
 # Blender keeps the previous save beside the new one

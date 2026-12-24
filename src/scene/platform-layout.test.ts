@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import { dressPlatform, platformNumbers, RailIndex, spine, type FaceIndex, type PlatformKitInfo, type Pt } from './platform-layout'
+
+const KIT: PlatformKitInfo = {
+  bay: 6,
+  width: 8,
+  widthMin: 4,
+  widthMax: 11,
+  hangAt: 0.62,
+  benches: { island: 2.8, side: 1.25, row: 2.2 },
+  platform: { CANOPY_SHARE: 0.7, END_BOARD_IN: 5, SIGN_EVERY: 100, ROUNDEL_COLUMNS: 4, BOARD_EVERY: 90, BENCH_EVERY: 24, SIDE_BENCH_IN: 2.93 },
+}
+const FACES: FaceIndex = { stations: ['dadar'], labels: ['4', '4|5', '5', '5|4'], singles: ['4', '5'] }
+
+// An island 270 m long and 10 m wide running north (-z), a track along each side.
+const ISLAND: Pt[] = [
+  [-5, 0],
+  [5, 0],
+  [5, -270],
+  [-5, -270],
+]
+const BOTH = new RailIndex([
+  [
+    [-6.7, 20],
+    [-6.7, -290],
+  ],
+  [
+    [6.7, 20],
+    [6.7, -290],
+  ],
+])
+const count = (d: ReturnType<typeof dressPlatform>, piece: string) => d!.placements.filter((p) => p.piece === piece)
+
+describe('the platform kit on a platform', () => {
+  it('follows the outline: its middle and width all along', () => {
+    const sp = spine(ISLAND)
+    expect(sp.at(-1)!.s).toBeGreaterThan(260)
+    for (const q of sp) {
+      expect(q.w).toBeCloseTo(10, 5)
+      expect(q.c[0]).toBeCloseTo(0, 5)
+    }
+  })
+
+  it('finds a track along both sides of an island, and none along a wall', () => {
+    expect(dressPlatform(ISLAND, 'dadar', '4;5', KIT, FACES, BOTH)!.facing).toEqual([-1, 1])
+    const east = new RailIndex([
+      [
+        [6.7, 20],
+        [6.7, -290],
+      ],
+    ])
+    expect(dressPlatform(ISLAND, 'dadar', '5', KIT, FACES, east)!.facing).toEqual([1])
+  })
+
+  it('roofs the middle share in whole bays, a column under each', () => {
+    const d = dressPlatform(ISLAND, 'dadar', '4;5', KIT, FACES, BOTH)!
+    const bays = count(d, 'canopy-bay').length + count(d, 'canopy-bay-striped').length
+    expect(bays).toBe(Math.floor((d.length * 0.7) / 6))
+    expect(count(d, 'canopy-column')).toHaveLength(bays)
+  })
+
+  it('stands a name board at each end, across the platform', () => {
+    const d = dressPlatform(ISLAND, 'dadar', '4;5', KIT, FACES, BOTH)!
+    const boards = [...count(d, 'name-board'), ...count(d, 'name-board-classic')]
+    expect(boards).toHaveLength(2)
+    const zs = boards.map((b) => b.z).sort((a, b) => a - b)
+    expect(zs[0]).toBeLessThan(-250)
+    expect(zs[1]).toBeGreaterThan(-20)
+  })
+
+  it("hangs each side's own number over it, the lower to the west", () => {
+    const d = dressPlatform(ISLAND, 'dadar', '4;5', KIT, FACES, BOTH)!
+    const signs = count(d, 'number-sign')
+    expect(signs.length).toBeGreaterThanOrEqual(2)
+    for (const s of signs) {
+      const n = FACES.labels[s.tiles!.sign_face]
+      expect(n).toBe(s.x < 0 ? '4' : '5')
+    }
+  })
+
+  it('hangs indicators over both sides, never two at one truss', () => {
+    const d = dressPlatform(ISLAND, 'dadar', '4;5', KIT, FACES, BOTH)!
+    const hung = d.placements.filter((p) => ['number-sign', 'indicator-1', 'indicator-2', 'train-board', 'clock'].includes(p.piece))
+    expect(hung.some((p) => p.x < 0 && p.piece.startsWith('indicator'))).toBe(true)
+    expect(hung.some((p) => p.x > 0 && p.piece.startsWith('indicator'))).toBe(true)
+    const spots = hung.map((p) => `${Math.sign(p.x)}:${p.z.toFixed(1)}`)
+    expect(new Set(spots).size).toBe(spots.length)
+  })
+
+  it('keeps the side benches inside the tactile strip, facing their track', () => {
+    const d = dressPlatform(ISLAND, 'dadar', '4;5', KIT, FACES, BOTH)!
+    const benches = count(d, 'bench-side')
+    expect(benches.length).toBeGreaterThan(0)
+    for (const b of benches) expect(Math.abs(b.x)).toBeCloseTo(5 - 2.93, 5)
+  })
+
+  it('lays the floor band along the sides with a track only', () => {
+    const east = new RailIndex([
+      [
+        [6.7, 20],
+        [6.7, -290],
+      ],
+    ])
+    const d = dressPlatform(ISLAND, 'dadar', '5', KIT, FACES, east)!
+    expect(d.floor).toHaveLength(1)
+    expect(d.floor[0].edge[0][0]).toBeCloseTo(5, 5)
+  })
+
+  it('reads an island\'s two numbers however OSM writes them', () => {
+    expect(platformNumbers('2;3')).toEqual(['2', '3'])
+    expect(platformNumbers('4,5')).toEqual(['4', '5'])
+    expect(platformNumbers('4 - 5')).toEqual(['4', '5'])
+    expect(platformNumbers('1A')).toEqual(['1A'])
+    expect(platformNumbers(undefined)).toEqual([])
+  })
+})

@@ -140,6 +140,8 @@ export interface PlatformOutline {
   ring: Point[]
   /** The Station it belongs to, if one is near enough. */
   stationId: string | null
+  /** OSM's platform number(s), "4" or an island's "4;5". */
+  ref?: string
 }
 
 const isPlatform = (p: ContextProperties) => p.railway === 'platform' || p.public_transport === 'platform'
@@ -193,7 +195,7 @@ export function platformOutlines(
           }
         }
       }
-      out.push({ ring, stationId })
+      out.push({ ring, stationId, ref: f.properties.ref })
     }
   }
   return out

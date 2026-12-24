@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
 import { TrackKit } from './TrackKit'
+import { PlatformKit } from './PlatformKit'
 import { Canvas } from '@react-three/fiber'
 import { MapControls } from '@react-three/drei'
 import { SkyDome } from './SkyDome'
@@ -136,6 +137,14 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
           <TrackKit heightfield={heightfield} />
+          {railwayContext && (
+            <PlatformKit
+              platforms={railwayContext.platforms}
+              rails={railwayContext.rails}
+              heightfield={heightfield}
+              night={daylight.night}
+            />
+          )}
           <SimClockDriver />
           <CueDriver />
           <AudioRig

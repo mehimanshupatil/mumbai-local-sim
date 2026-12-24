@@ -5,12 +5,14 @@
  */
 import type { CoachModelType } from '../scene/coach-model'
 import trackLayout from '../../scripts/track/layout.json'
+import platformLayout from '../../scripts/platform/layout.json'
 
 export type Entry =
   | { kind: 'coach'; id: string; title: string; type: CoachModelType; note: string }
   | { kind: 'rake'; id: string; title: string; cars: 12 | 15; note: string }
   | { kind: 'track'; id: string; title: string; piece: string; facts: [string, string][]; note: string }
   | { kind: 'rails'; id: string; title: string; note: string }
+  | { kind: 'platform'; id: string; title: string; piece: string | null; facts: [string, string][]; note: string }
 
 export const HOW = {
   coach:
@@ -18,6 +20,8 @@ export const HOW = {
   rake: 'Put together from the Rake Plan (src/data/western-rake-plan.json) by src/scene/rake-coaches.ts: three-coach units, cab coaches at the ends, each coach with its own door styles.',
   track:
     "Broad gauge (1676 mm) on 60 kg rail, from published standard figures: our own approximations, no drawing copied. Every crossing joined as the real ones are: point rails, wing and check rails. Baked in Blender by pnpm bake:track (scripts/track/kit.py, measurements in scripts/track/layout.json).",
+  platform:
+    "Modelled in Blender from published Indian Railways signage standards and reference photos of Western Railway platforms (both stay private; nothing from them ships). Lettering set by us in Kohinoor Devanagari and Helvetica, station names from OpenStreetMap (© OpenStreetMap contributors); the departures shown are made up. Baked by pnpm bake:platform (scripts/platform/, measurements in scripts/platform/layout.json).",
   rails:
     "Every rail of the railway, built from OpenStreetMap's track centrelines (© OpenStreetMap contributors): ways paired into routes, turnouts whose lead curve starts at the real toe, frogs, wing and check rails where rails cross. Baked by pnpm bake:rails (src/data/rail-build.ts).",
 }
@@ -35,6 +39,27 @@ const turnout = (n: '8.5' | '12', side: 'L' | 'R'): Entry => {
     note: HOW.track,
   }
 }
+
+const P = platformLayout
+const m = (v: number) => `${v} m`
+const platformPieces: [string, string, [string, string][]][] = [
+  ['canopy-bay', 'Roof bay', [['Bay', m(P.CANOPY.BAY)], ['Width', `${m(P.CANOPY.WIDTH)}, stretched ${P.CANOPY.WIDTH_MIN}–${P.CANOPY.WIDTH_MAX} m`], ['Eaves', m(P.CANOPY.EAVES)]]],
+  ['canopy-bay-striped', 'Roof bay, striped', [['Bay', m(P.CANOPY.BAY)], ['Stripes', `${m(P.CANOPY.STRIPE)} wide`]]],
+  ['canopy-column', 'Column', [['Section', `${P.COLUMN.SIZE * 1000} mm square`], ['Red base', m(P.COLUMN.RED)]]],
+  ['canopy-board', 'Roof-end board', [['Below the eaves', m(P.CANOPY_BOARD.BELOW_EAVES)], ['Tilt', `${P.CANOPY_BOARD.TILT}°`]]],
+  ['name-board', 'Name board', [['Board', `${P.NAME_BOARD.WIDTH} × ${P.NAME_BOARD.HEIGHT} m`], ['Bottom edge', m(P.NAME_BOARD.BOTTOM)]]],
+  ['name-board-classic', 'Name board, classic', [['Height', m(P.NAME_BOARD_CLASSIC.HEIGHT)]]],
+  ['secondary-board', 'Secondary board', [['Board', `${P.SECONDARY_BOARD.WIDTH} × ${P.SECONDARY_BOARD.HEIGHT} m`]]],
+  ['roundel', 'Roundel', [['Size', m(P.ROUNDEL.SIZE)], ['Centre', `${m(P.ROUNDEL.CENTRE)} up`]]],
+  ['number-sign', 'Platform number', [['Size', `${P.NUMBER_SIGN.SIZE * 1000} mm square`], ['Bottom edge', m(P.NUMBER_SIGN.BOTTOM)]]],
+  ['indicator-1', 'Indicator, one row', [['Width', m(P.INDICATOR.WIDTH)], ['Bottom edge', m(P.INDICATOR.BOTTOM)]]],
+  ['indicator-2', 'Indicator, two rows', [['Width', m(P.INDICATOR.WIDTH)], ['Rows', '2']]],
+  ['train-board', 'Train board', [['Width', m(P.TRAIN_BOARD.WIDTH)], ['Rows', String(P.TRAIN_BOARD.ROWS)]]],
+  ['clock', 'Clock', [['Case', `${P.CLOCK.WIDTH} × ${P.CLOCK.HEIGHT} m`]]],
+  ['bench-island', 'Bench, back to back', [['Length', m(P.BENCH_ISLAND.LENGTH)], ['Seat', m(P.BENCH_ISLAND.SEAT_H)]]],
+  ['bench-side', 'Bench, two-seater', [['Length', m(P.BENCH_SIDE.LENGTH)], ['Seat', m(P.BENCH_SIDE.SEAT_H)]]],
+  ['bench-row', 'Bench, backless', [['Seats', String(P.BENCH_ROW.SEATS)], ['Seat', m(P.BENCH_ROW.SEAT_H)]]],
+]
 
 export const CATALOGUE: { group: string; entries: Entry[] }[] = [
   {
@@ -94,6 +119,20 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
         facts: [['Length', `${L.BUFFER.LENGTH} m`], ['Beam height', `${L.BUFFER.HEIGHT} m`], ['Beam width', `${L.BUFFER.BEAM_W} m`]],
         note: HOW.track,
       },
+    ],
+  },
+{
+    group: 'Platform kit',
+    entries: [
+      {
+        kind: 'platform',
+        id: 'platform',
+        title: 'A platform, put together',
+        piece: null,
+        facts: [['Length', '200 m, made up'], ['Width', '10 m, an island'], ['Roof', `${P.PLATFORM.CANOPY_SHARE * 100}% of its length`]],
+        note: HOW.platform,
+      },
+      ...platformPieces.map(([piece, title, facts]): Entry => ({ kind: 'platform', id: piece, title, piece, facts, note: HOW.platform })),
     ],
   },
   { group: 'Baked rails', entries: [{ kind: 'rails', id: 'rails', title: 'Turnouts and crossings', note: HOW.rails }] },

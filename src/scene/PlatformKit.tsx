@@ -1,0 +1,397 @@
+/**
+ * The platform kit (`pnpm bake:platform`) on every real OSM platform: roofs,
+ * columns, benches, name boards, roundels, number boards, indicators, train
+ * boards, clocks and the floor's edge band, placed by platform-layout.ts.
+ *
+ * The kit is loaded once and kept for the page's life (loadPlatformKit, which
+ * the assets page shares). Each Station's platforms are one group, built the first time the camera
+ * comes within NEAR_M of it (one group a frame, so nothing stalls) and shown
+ * only while it stays near and low. In a group, every part of every piece is
+ * one InstancedMesh; a face's tile in its atlas (which Station, which number)
+ * is an instance attribute, so the whole Route's boards share one material.
+ */
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Quaternion,
+  RepeatWrapping,
+  SRGBColorSpace,
+  TextureLoader,
+  Vector3,
+  type Texture,
+} from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import type { Heightfield } from './heightfield'
+import type { PlatformOutline } from './railway-context'
+import { PLATFORM_H } from './StationDressing'
+import { dressPlatform, RailIndex, type FaceIndex, type FloorBand, type Placement, type PlatformKitInfo } from './platform-layout'
+
+const base = `${import.meta.env.BASE_URL}models/platform/`
+/** Built and shown within this of the camera, and only below SHOW_BELOW_M. */
+const NEAR_M = 1400
+const SHOW_BELOW_M = 700
+export const PIECES = [
+  'canopy-bay',
+  'canopy-bay-striped',
+  'canopy-board',
+  'canopy-column',
+  'bench-island',
+  'bench-side',
+  'bench-row',
+  'name-board',
+  'name-board-classic',
+  'secondary-board',
+  'roundel',
+  'number-sign',
+  'indicator-1',
+  'indicator-2',
+  'train-board',
+  'clock',
+] as const
+
+/** Face material → the atlas it shows (faces.json) and how much it lights itself. */
+const FACE_ATLAS: Record<string, { atlas: string; glow: number }> = {
+  board_face: { atlas: 'board', glow: 0 },
+  classic_face: { atlas: 'classic', glow: 0 },
+  canopy_face: { atlas: 'canopy', glow: 0 },
+  secondary_face: { atlas: 'secondary', glow: 0 },
+  roundel_face: { atlas: 'roundel', glow: 0 },
+  sign_face: { atlas: 'numbers', glow: 0.35 },
+  sign_back: { atlas: 'numbers', glow: 0.35 },
+  // Idle until the timetable lights them: each side's number on its plate.
+  indicator1_face: { atlas: 'indicator1Idle', glow: 0.9 },
+  indicator1_back: { atlas: 'indicator1Idle', glow: 0.9 },
+  indicator2_face: { atlas: 'indicator2Idle', glow: 0.9 },
+  indicator2_back: { atlas: 'indicator2Idle', glow: 0.9 },
+  train_board_face: { atlas: 'trainBoardIdle', glow: 0.3 },
+  train_board_back: { atlas: 'trainBoardIdle', glow: 0.3 },
+  clock_face: { atlas: 'clock', glow: 1 },
+  clock_back: { atlas: 'clock', glow: 1 },
+}
+
+interface Atlas {
+  tileW: number
+  tileH: number
+  cols: number
+  rows: number
+}
+type Faces = FaceIndex & Record<string, unknown> & { floorEdge: { band: number; repeat: number } }
+
+interface Part {
+  geometry: BufferGeometry
+  material: MeshStandardMaterial
+  /** The face material's name, when its tile is chosen per instance. */
+  face?: string
+  own: Matrix4
+}
+
+export interface Kitset {
+  kit: PlatformKitInfo
+  faces: Faces
+  pieces: Map<string, Part[]>
+  floor: MeshStandardMaterial
+  tubes: MeshStandardMaterial[]
+}
+
+/** A material showing one tile of its atlas per instance (attribute aTile). */
+function atlasMaterial(m: MeshStandardMaterial, tex: Texture, a: Atlas, glow: number): MeshStandardMaterial {
+  const out = m.clone()
+  out.map = tex
+  out.color = new Color('#ffffff')
+  out.metalness = 0
+  if (glow > 0) {
+    out.emissive = new Color('#ffffff')
+    out.emissiveMap = tex
+    out.emissiveIntensity = glow
+  }
+  out.onBeforeCompile = (shader) => {
+    shader.uniforms.uTileScale = { value: [1 / a.cols, 1 / a.rows] }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aTile;\nuniform vec2 uTileScale;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (aTile + uv) * uTileScale;\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vMapUv;\n#endif')
+  }
+  out.customProgramCacheKey = () => `atlas-${a.cols}x${a.rows}`
+  return out
+}
+
+let kitsetLoad: Promise<Kitset> | null = null
+/** The kit, loaded once and shared (the sim and the assets page). */
+export function loadPlatformKit(): Promise<Kitset> {
+  kitsetLoad ??= loadKitset()
+  return kitsetLoad
+}
+
+async function loadKitset(): Promise<Kitset> {
+  const [kit, faces] = await Promise.all([
+    fetch(`${base}kit.json`).then((r) => r.json() as Promise<PlatformKitInfo>),
+    fetch(`${base}faces.json`).then((r) => r.json() as Promise<Faces>),
+  ])
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const textures = new TextureLoader()
+  const atlasNames = [...new Set(Object.values(FACE_ATLAS).map((f) => f.atlas)), 'floor-edge']
+  const tex = new Map<string, Texture>()
+  await Promise.all(
+    atlasNames.map(async (n) => {
+      const t = await textures.loadAsync(`${base}${n}.png`)
+      t.colorSpace = SRGBColorSpace
+      t.flipY = false
+      t.anisotropy = 4
+      tex.set(n, t)
+    }),
+  )
+  const scenes = await Promise.all(PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)))
+  const shared = new Map<string, MeshStandardMaterial>()
+  const tubes: MeshStandardMaterial[] = []
+  const pieces = new Map<string, Part[]>()
+  PIECES.forEach((name, i) => {
+    const root = scenes[i].scene
+    root.updateMatrixWorld(true)
+    const parts: Part[] = []
+    root.traverse((o) => {
+      if (!(o instanceof Mesh)) return
+      const src = o.material as MeshStandardMaterial
+      const face = FACE_ATLAS[src.name]
+      let material = shared.get(src.name)
+      if (!material) {
+        if (face) material = atlasMaterial(src, tex.get(face.atlas)!, faces[face.atlas] as Atlas, face.glow)
+        else {
+          material = src.clone()
+          // No environment map to shine with: dull the steel.
+          material.metalness = Math.min(material.metalness, 0.35)
+          if (src.name === 'tube') {
+            material.emissive = new Color('#f4f8ff')
+            material.emissiveIntensity = 0
+            tubes.push(material)
+          }
+        }
+        shared.set(src.name, material)
+      }
+      parts.push({ geometry: o.geometry, material, face: face ? src.name : undefined, own: o.matrixWorld.clone() })
+    })
+    pieces.set(name, parts)
+  })
+  const floorTex = tex.get('floor-edge')!
+  floorTex.wrapT = RepeatWrapping
+  const floor = new MeshStandardMaterial({
+    map: floorTex,
+    roughness: 0.9,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    side: DoubleSide,
+  })
+  return {
+    kit,
+    faces,
+    pieces,
+    floor,
+    tubes,
+  }
+}
+
+const UP = new Vector3(0, 1, 0)
+
+/** The floor bands of a group as one ribbon: u across from the edge, v along. */
+function floorGeometry(bands: FloorBand[], y: (x: number, z: number) => number, repeat: number): BufferGeometry | null {
+  const pos: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+  for (const b of bands) {
+    const o = pos.length / 3
+    for (let i = 0; i < b.edge.length; i++) {
+      const [ex, ez] = b.edge[i]
+      const [ix, iz] = b.inner[i]
+      pos.push(ex, y(ex, ez) + 0.01, ez, ix, y(ix, iz) + 0.01, iz)
+      const v = b.along[i] / repeat
+      uv.push(0, v, b.u, v)
+      if (i) idx.push(o + 2 * i - 2, o + 2 * i - 1, o + 2 * i, o + 2 * i - 1, o + 2 * i + 1, o + 2 * i)
+    }
+  }
+  if (!idx.length) return null
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
+  return g
+}
+
+interface Station {
+  key: string
+  centre: [number, number]
+  outlines: PlatformOutline[]
+  group: Group | null
+}
+
+function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Heightfield): Group {
+  const group = new Group()
+  group.name = `platforms:${s.key}`
+  const placements: Placement[] = []
+  const bands: FloorBand[] = []
+  for (const p of s.outlines) {
+    const d = dressPlatform(p.ring, p.stationId, p.ref, k.kit, k.faces, rails)
+    if (!d) continue
+    placements.push(...d.placements)
+    bands.push(...d.floor)
+  }
+  const top = (x: number, z: number) => heightfield.railY(x, z) + PLATFORM_H
+  for (const o of placeKit(k, placements, top, bands)) group.add(o)
+  return group
+}
+
+/** Every placement as instanced meshes, standing on `top`; the floor bands as one ribbon. */
+export function placeKit(k: Kitset, placements: Placement[], top: (x: number, z: number) => number, bands: FloorBand[] = []): Mesh[] {
+  const out: Mesh[] = []
+  const byPiece = new Map<string, Placement[]>()
+  for (const p of placements) byPiece.set(p.piece, [...(byPiece.get(p.piece) ?? []), p])
+  const m = new Matrix4()
+  const q = new Quaternion()
+  const at = new Vector3()
+  const sc = new Vector3()
+  for (const [piece, list] of byPiece) {
+    for (const part of k.pieces.get(piece) ?? []) {
+      const mesh = new InstancedMesh(part.geometry, part.material, list.length)
+      const tiles = part.face ? new Float32Array(list.length * 2) : null
+      const atlas = part.face ? (k.faces[FACE_ATLAS[part.face].atlas] as Atlas) : null
+      list.forEach((p, i) => {
+        at.set(p.x, top(p.x, p.z), p.z)
+        q.setFromAxisAngle(UP, p.yaw)
+        sc.set(p.scaleX, 1, 1)
+        m.compose(at, q, sc).multiply(part.own)
+        mesh.setMatrixAt(i, m)
+        if (tiles && atlas) {
+          const t = p.tiles?.[part.face!] ?? 0
+          tiles[2 * i] = t % atlas.cols
+          tiles[2 * i + 1] = Math.floor(t / atlas.cols)
+        }
+      })
+      if (tiles) {
+        // The tiles differ per group, so a face's mesh carries its own copy.
+        mesh.geometry = part.geometry.clone()
+        mesh.geometry.setAttribute('aTile', new InstancedBufferAttribute(tiles, 2))
+      }
+      mesh.computeBoundingSphere()
+      out.push(mesh)
+    }
+  }
+  const floor = floorGeometry(bands, top, k.faces.floorEdge.repeat)
+  if (floor) out.push(new Mesh(floor, k.floor))
+  return out
+}
+
+export function PlatformKit({
+  platforms,
+  rails,
+  heightfield,
+  night,
+}: {
+  platforms: PlatformOutline[]
+  rails: [number, number][][]
+  heightfield: Heightfield
+  night: number
+}) {
+  const camera = useThree((s) => s.camera)
+  const root = useMemo(() => new Group(), [])
+  const state = useRef<{ kitset: Kitset | null; loading: boolean; index: RailIndex | null }>({ kitset: null, loading: false, index: null })
+  const stations = useMemo<Station[]>(() => {
+    const by = new Map<string, PlatformOutline[]>()
+    for (const p of platforms) {
+      const key = p.stationId ?? `@${Math.round(p.ring[0][0] / 1000)},${Math.round(p.ring[0][1] / 1000)}`
+      by.set(key, [...(by.get(key) ?? []), p])
+    }
+    return [...by.entries()].map(([key, outlines]) => {
+      const pts = outlines.flatMap((o) => o.ring)
+      return {
+        key,
+        centre: [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length] as [number, number],
+        outlines,
+        group: null,
+      }
+    })
+  }, [platforms])
+
+  useEffect(() => {
+    state.current.index = null
+    return () => {
+      for (const s of stations)
+        if (s.group) {
+          root.remove(s.group)
+          s.group.traverse((o) => {
+            if (o instanceof InstancedMesh && o.geometry.getAttribute('aTile')) o.geometry.dispose()
+            else if (o instanceof Mesh && !(o instanceof InstancedMesh)) o.geometry.dispose()
+          })
+          s.group = null
+        }
+    }
+  }, [stations, root])
+
+  useFrame(() => {
+    const s = state.current
+    const { x, y, z } = camera.position
+    const low = y < SHOW_BELOW_M
+    let near: Station | null = null
+    let nearD = Infinity
+    for (const st of stations) {
+      const d = Math.hypot(st.centre[0] - x, st.centre[1] - z)
+      if (st.group) st.group.visible = low && d < NEAR_M
+      else if (low && d < NEAR_M && d < nearD) {
+        near = st
+        nearD = d
+      }
+    }
+    if (!near) return
+    if (!s.kitset) {
+      if (!s.loading) {
+        s.loading = true
+        loadPlatformKit()
+          .then((k) => (s.kitset = k))
+          .catch((err) => console.error('platform kit failed to load, the platforms stand bare:', err))
+      }
+      return
+    }
+    s.index ??= new RailIndex(rails)
+    near.group = buildGroup(near, s.kitset, s.index, heightfield)
+    root.add(near.group)
+  })
+
+  // The roofs' tube lights, on at night.
+  useFrame(() => {
+    const k = state.current.kitset
+    if (k) for (const t of k.tubes) t.emissiveIntensity = night * 2.5
+  })
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const w = window as unknown as { platformKit?: unknown }
+    w.platformKit = {
+      get built() {
+        return stations.filter((s) => s.group).map((s) => s.key)
+      },
+      get shown() {
+        return stations.filter((s) => s.group?.visible).map((s) => s.key)
+      },
+      get instances() {
+        let n = 0
+        for (const s of stations) s.group?.traverse((o) => o instanceof InstancedMesh && (n += o.count))
+        return n
+      },
+    }
+    return () => {
+      delete w.platformKit
+    }
+  }, [stations])
+
+  return <primitive object={root} />
+}

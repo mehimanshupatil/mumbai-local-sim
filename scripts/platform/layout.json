@@ -1,0 +1,166 @@
+{
+  "_": "Our platform kit, metres. The signs follow Indian Railways' published standards (IRICEN 'Trackside Indicator Boards & Signages' 2020, sheets 24-25; 'Standard Signages at Stations on Indian Railways' 2023 with its ACS 1); the roof, columns and benches are our own approximations, read off reference photos. No drawing or model is copied. Frame: x across the platform, y along it, z up from the platform's top.",
+  "CANOPY": {
+    "_": "One bay of the platform roof: a shallow gable of corrugated sheet on cantilever trusses carried by a single row of columns down the platform's middle. WIDTH is nominal: the sim stretches a bay across to fit each platform (WIDTH_MIN to WIDTH_MAX), never the column. Some roofs are blue and white sheets, STRIPE each along the bay (canopy-bay-striped).",
+    "BAY": 6.0,
+    "WIDTH": 8.0,
+    "WIDTH_MIN": 4.0,
+    "WIDTH_MAX": 11.0,
+    "EAVES": 4.3,
+    "RIDGE": 4.85,
+    "TRUSS_DEPTH": 0.6,
+    "RIB_PITCH": 0.25,
+    "RIB_HEIGHT": 0.03,
+    "SHEET": 0.004,
+    "PURLINS": 4,
+    "FASCIA": 0.32,
+    "TUBES": 2,
+    "TUBE_LENGTH": 1.2,
+    "STRIPE": 1.0
+  },
+  "CANOPY_BOARD": {
+    "_": "The station's name on the end of the roof, at some platforms (read off reference photos): a corrugated sheet painted deep yellow, its ribs upright, in the roof's own outline (its top edges rising with the slopes to the ridge, OVER_ROOF above the sheet so the sheet lies on it), the full roof wide (stretched with the bays, as the roof is), BELOW_EAVES deep under the eaves, leaning out TILT degrees at the top so it reads from below. Its names in the rectangle under the eaves: Hindi and Marathi side by side, English under them.",
+    "OVER_ROOF": 0.04,
+    "BELOW_EAVES": 0.8,
+    "TILT": 12,
+    "DEPTH": 0.08,
+    "RIB_PITCH": 0.2,
+    "RIB_DEPTH": 0.025
+  },
+  "COLUMN": {
+    "_": "A steel column, square hollow section, painted; a red band and a white one at its foot, as WR paints them.",
+    "SIZE": 0.28,
+    "BASE": 0.5,
+    "RED": 1.0,
+    "WHITE": 0.15
+  },
+  "BENCH_ISLAND": {
+    "_": "The back-to-back bench down a platform's middle (read off a reference photo): stainless steel, an oval of round tube with a seat of perforated panels inside it either side, a shared backrest plate with upright slots on two posts, four square legs on base plates. Long along the platform.",
+    "LENGTH": 2.8,
+    "DEPTH": 1.0,
+    "SEAT_H": 0.44,
+    "BACK_TOP": 0.92,
+    "BACK_LENGTH": 2.0,
+    "TUBE": 0.022,
+    "PANELS": 4,
+    "SLOTS": 28
+  },
+  "BENCH_SIDE": {
+    "_": "The two-seater near either edge, facing the track (read off a reference photo): one perforated stainless sheet bent into seat and back, on a tube frame looped at each end.",
+    "LENGTH": 1.25,
+    "SEAT_H": 0.45,
+    "SEAT_D": 0.46,
+    "BACK_H": 0.88,
+    "TUBE": 0.016
+  },
+  "BENCH_ROW": {
+    "_": "The backless row down a platform's centre (read off a reference photo): four dished perforated stainless seats with rolled edges, raised strips between them, on two T-legs.",
+    "SEATS": 4,
+    "SEAT_L": 0.55,
+    "DEPTH": 0.5,
+    "SEAT_H": 0.44
+  },
+  "NAME_BOARD": {
+    "_": "The principal station name board, the newer kind (read off a reference photo; its sheet the standard's 2440 x 900, bottom 2 m up): framed in square posts and a beam, painted brown, under a small pitched cap; Marathi on the top line, Hindi and English side by side under it. Stands at both ends of each platform at right angles to the track, so it faces an arriving train. The sim paints its face per station, both sides.",
+    "WIDTH": 2.44,
+    "HEIGHT": 0.9,
+    "BOTTOM": 2.0,
+    "POST": 0.15,
+    "BEAM": 0.12,
+    "ABOVE": 0.06,
+    "CAP_WIDTH": 0.4,
+    "CAP_RISE": 0.1
+  },
+  "NAME_BOARD_CLASSIC": {
+    "_": "The classic principal name board (IRICEN sheet 24): a yellow sheet 2440 wide, its bottom 2 m up, on two 75 mm steel pipes with 50 mm pipe rails above and below it; 900 high in the drawing, 1200 here for the three names one above another, as the 2023 standard allows ('height of the board may be increased'). Still stands at many stations beside the newer kind.",
+    "WIDTH": 2.44,
+    "HEIGHT": 1.2,
+    "BOTTOM": 2.0,
+    "POST": 0.075,
+    "RAIL": 0.05,
+    "ABOVE": 0.15,
+    "BELOW": 0.1
+  },
+  "SECONDARY_BOARD": {
+    "_": "The secondary name board (sheet 25): 1200 x 600 on 50 mm pipes with 40 mm rails, bottom 2 m up. Along a platform, parallel to the track, named on both sides.",
+    "WIDTH": 1.2,
+    "HEIGHT": 0.6,
+    "BOTTOM": 2.0,
+    "POST": 0.05,
+    "RAIL": 0.04,
+    "ABOVE": 0.1,
+    "BELOW": 0.1
+  },
+  "ROUNDEL": {
+    "_": "The tertiary name board (2023 standard, ACS 1, type F4): a 600 mm square turned on its corner, its middle 2 m up, on the roof's columns; the sim paints the red ring, blue band and name on it. One on each side of a column, facing each track, so every coach of a standing train sees a name.",
+    "SIZE": 0.6,
+    "CENTRE": 2.0,
+    "DEPTH": 0.03
+  },
+  "NUMBER_SIGN": {
+    "_": "The platform-number board (2023 standard, type F4): 25 inch square, double sided, hung from the roof with its bottom 2.5 m clear of the platform, a lit box, medium blue, a white rule inset round it, white figures the sim paints.",
+    "SIZE": 0.635,
+    "DEPTH": 0.12,
+    "BOTTOM": 2.5
+  },
+  "INDICATOR": {
+    "_": "The train indicator hung from the roof (the 2023 standard's Platform Display board gives no sizes, so ours, read off reference photos): a box whose front is a cream plate, the platform's number in a blue block at its left (PF and the figure), blue headings in Hindi along its top over each field (destination, time, speed, minutes to go), and under them a black window of white LEDs, a train a row: destination code, time, F or S, minutes. One row or two; double sided; hung on a blue steel frame. The sim writes its faces (indicator<rows>_face facing -y, indicator<rows>_back +y).",
+    "WIDTH": 2.4,
+    "HEADER": 0.1,
+    "ROW": 0.24,
+    "MARGIN": 0.035,
+    "EDGE": 0.025,
+    "DEPTH": 0.2,
+    "BOTTOM": 2.7,
+    "PLATE": "f1eee4",
+    "INK": "1f4fb4",
+    "LED": "f2f6ff"
+  },
+  "TRAIN_BOARD": {
+    "_": "The multiline display board (the 2023 standard's MLDB; no sizes there, so ours, read off reference photos): a wide box over each side of the platform like the indicators (its bottom the standard's 2.5 m clear, its top under the truss), ROWS black LED panels each in a khaki rim, bright blue bands between and round them. The first row a train: destination, time, slow or fast, coaches, and 'will halt at'; the rows under it the stations it halts at, scrolling; in Marathi or Hindi, then English. Double sided. The sim writes its faces (train_board_face facing -y, train_board_back +y).",
+    "WIDTH": 2.9,
+    "ROWS": 4,
+    "ROW": 0.25,
+    "BAND": 0.045,
+    "DEPTH": 0.25,
+    "BOTTOM": 2.5,
+    "FRAME": "2f8fd6",
+    "PANEL": "0c0d0d",
+    "LED": "fbfbf5",
+    "RIM": "cdc4aa"
+  },
+  "CLOCK": {
+    "_": "The platform clock (read off reference photos): a black box hung from the truss over a side of the platform, double sided, big red seven-segment digits, hours and minutes. The sim sets its faces to the sim's time (clock_face facing -y, clock_back +y).",
+    "WIDTH": 1.1,
+    "HEIGHT": 0.42,
+    "DEPTH": 0.16,
+    "BOTTOM": 2.9,
+    "DIGIT": "ff2a14"
+  },
+  "FLOOR": {
+    "_": "The platform's floor in from its track edge (read off a reference photo): a yellow line along the edge, a band of grey anti-slip tiles with a raised dot texture, a plain concrete band, the yellow tactile guide strip (raised bars running along the platform), then plain worn concrete. Baked as one texture strip, BAND wide in from the edge and REPEAT long, that the sim lays along each platform edge.",
+    "EDGE_LINE": 0.1,
+    "TILES": 1.1,
+    "TILE": 0.3,
+    "PLAIN": 0.9,
+    "TACTILE": 0.3,
+    "BAND": 2.8,
+    "REPEAT": 1.2,
+    "PX_PER_M": 200,
+    "YELLOW": "e2b417",
+    "TILE_GREY": "a6a49e",
+    "CONCRETE": "8e8c87"
+  },
+  "PLATFORM": {
+    "_": "Placement, for the sim: what share of a platform's length the roof covers (its middle); principal name boards END_BOARD_IN from each end, across the platform; number boards every SIGN_EVERY (the standard's 100 m), and the train indicators and boards, hung over each side of the platform, HANG_AT of the way from its middle to the eaves, from the truss (each side's for its own track: an island has two); a roundel on every ROUNDEL_COLUMNS-th column; secondary boards every BOARD_EVERY beyond the roof; benches every BENCH_EVERY, the back-to-back and backless ones down the middle between the columns, the two-seaters SIDE_BENCH_IN from either edge facing the track (the floor's bands: FLOOR).",
+    "CANOPY_SHARE": 0.7,
+    "END_BOARD_IN": 5,
+    "SIGN_EVERY": 100,
+    "ROUNDEL_COLUMNS": 4,
+    "BOARD_EVERY": 90,
+    "BENCH_EVERY": 24,
+    "COPING": 0.3,
+    "HANG_AT": 0.62,
+    "SIDE_BENCH_IN": 2.93
+  }
+}
