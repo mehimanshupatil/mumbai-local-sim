@@ -1,7 +1,7 @@
 {
  "pieces": {
   "sleeper": {
-   "length": 0.25,
+   "length": 0.27,
    "ends": []
   },
   "turnout-8.5-L": {
@@ -313,8 +313,8 @@
     0.172
    ]
   ],
-  "foot_z": 0.22,
-  "top_z": 0.392
+  "foot_z": 0.2157,
+  "top_z": 0.3877
  },
  "sleeper": {
   "pitch": 0.6,
