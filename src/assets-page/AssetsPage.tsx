@@ -1,14 +1,15 @@
 /**
  * Our own assets, each to turn and look at (#79): the coach in its four
  * types, a 12- and a 15-coach rake, every piece of the track kit with its
- * measurements, and the baked rails round any turnout. A page of its own
+ * measurements, the baked rails round any turnout, and the platform kit,
+ * piece by piece and put together on a made-up island. A page of its own
  * (assets.html), so the sim loads none of it; it reuses the sim's loaders,
  * so what is shown is what the sim draws.
  */
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { Box3, type Group, Matrix4, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
+import { Box3, BoxGeometry, type Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { CATALOGUE, type Entry } from './catalogue'
@@ -18,6 +19,9 @@ import { loadCoachModel, type CoachModel, type CoachModelType, type CoachPartNam
 import { LAMP_UNIFORMS } from '../scene/coach-livery'
 import { TIER_PARTS } from '../scene/coach-fleet'
 import { rakeCoaches } from '../scene/rake-coaches'
+import { loadPlatformKit, placeKit } from '../scene/PlatformKit'
+import { PLATFORM_COLOR, PLATFORM_H } from '../scene/StationDressing'
+import { dressPlatform, RailIndex, type Placement as KitPlacement, type Pt } from '../scene/platform-layout'
 
 /** The track kit's GLBs, each fetched only when shown. */
 const TRACK_GLBS = import.meta.glob('../../assets/track/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
@@ -106,6 +110,53 @@ function TrackPiece({ piece }: { piece: string }) {
   return <Shown objects={scene ? [scene] : []} />
 }
 
+/** A made-up island 200 m long and 10 m wide, a track down each side. */
+const ISLAND: Pt[] = [
+  [-5, 100],
+  [5, 100],
+  [5, -100],
+  [-5, -100],
+]
+const ISLAND_RAILS = new RailIndex([-6.7, 6.7].map((x): Pt[] => [[x, 120], [x, -120]]))
+
+/**
+ * A platform piece as the sim paints it, or (piece null) a whole made-up
+ * island dressed by the sim's own layout: Dadar's names, platforms 4 and 5.
+ */
+function PlatformPiece({ piece }: { piece: string | null }) {
+  const meshes = useAsync(async () => {
+    const k = await loadPlatformKit()
+    const station = k.faces.stations.indexOf('dadar')
+    if (piece === null) {
+      const d = dressPlatform(ISLAND, 'dadar', '4;5', k.kit, k.faces, ISLAND_RAILS)
+      if (!d) return []
+      // The platform itself, its top at 0 as the kit stands on it.
+      const slab = new Mesh(new BoxGeometry(10, PLATFORM_H, 200), new MeshStandardMaterial({ color: PLATFORM_COLOR, roughness: 0.9 }))
+      slab.position.y = -PLATFORM_H / 2
+      return [slab, ...placeKit(k, d.placements, () => 0, d.floor)]
+    }
+    const label = k.faces.labels.indexOf('4|5')
+    const one: KitPlacement = {
+      piece,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      scaleX: 1,
+      tiles: {
+        board_face: station,
+        classic_face: station,
+        canopy_face: station,
+        secondary_face: station,
+        roundel_face: station,
+        sign_face: label,
+        sign_back: k.faces.labels.indexOf('5|4'),
+      },
+    }
+    return placeKit(k, [one], () => 0)
+  }, [piece])
+  return <Shown objects={meshes ?? []} upTo={piece === null ? -40 : undefined} />
+}
+
 /**
  * Objects framed by the camera as they arrive: from the side and a little
  * above, since every asset here is long and thin; `upTo` frames only the
@@ -152,6 +203,7 @@ function Viewer({ entry, level, night, doorStyles }: { entry: Entry; level: Leve
         {entry.kind === 'coach' && <Coach type={entry.type} level={level} doorStyles={doorStyles} />}
         {entry.kind === 'rake' && <Rake cars={entry.cars} level={level} />}
         {entry.kind === 'track' && <TrackPiece piece={entry.piece} />}
+        {entry.kind === 'platform' && <PlatformPiece piece={entry.piece} />}
       </Suspense>
       <OrbitControls makeDefault />
     </Canvas>
@@ -231,7 +283,7 @@ export function AssetsPage() {
               ))}
             </div>
           )}
-          {entry.kind === 'track' && (
+          {(entry.kind === 'track' || entry.kind === 'platform') && (
             <dl>
               {entry.facts.map(([k, v]) => (
                 <div key={k}>

@@ -1,0 +1,180 @@
+{
+ "_": "Written by pnpm bake:platform (scripts/platform/faces.ts). Each atlas: its tile size in px, columns and rows; tile i sits at column i % cols, row floor(i / cols), from the top left.",
+ "stations": [
+  "churchgate",
+  "marinelines",
+  "charniroad",
+  "grantroad",
+  "mumbaicentral",
+  "mahalaxmi",
+  "lowerparel",
+  "prabhadevi",
+  "dadar",
+  "matungaroad",
+  "mahimjunction",
+  "bandra",
+  "kharroad",
+  "santacruz",
+  "vileparle",
+  "andheri",
+  "jogeshwari",
+  "rammandir",
+  "goregaon",
+  "malad",
+  "kandivali",
+  "borivali",
+  "dahisar",
+  "miraroad",
+  "bhayandar",
+  "naigaon",
+  "vasairoad",
+  "nallasopara",
+  "virar",
+  "vaitarna",
+  "saphale",
+  "kelveroad",
+  "palghar",
+  "umroli",
+  "boisar",
+  "vangaon",
+  "dahanuroad"
+ ],
+ "labels": [
+  "1",
+  "1|2",
+  "1|12",
+  "1A",
+  "2",
+  "2|1",
+  "2|3",
+  "2A|3",
+  "3",
+  "3|2",
+  "3|2A",
+  "3|4",
+  "4",
+  "4|3",
+  "4|5",
+  "5",
+  "5|4",
+  "5|6",
+  "6",
+  "6|5",
+  "6|7",
+  "7",
+  "7|6",
+  "7|8",
+  "8",
+  "8|7",
+  "8|9",
+  "9",
+  "9|8",
+  "9|9A",
+  "9A|9",
+  "10",
+  "10|11",
+  "11|10",
+  "12",
+  "12|1",
+  "13|14",
+  "14|13"
+ ],
+ "singles": [
+  "1",
+  "1A",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "12"
+ ],
+ "board": {
+  "tileW": 512,
+  "tileH": 189,
+  "cols": 4,
+  "rows": 10
+ },
+ "classic": {
+  "tileW": 512,
+  "tileH": 252,
+  "cols": 4,
+  "rows": 10
+ },
+ "canopy": {
+  "tileW": 1024,
+  "tileH": 186,
+  "cols": 2,
+  "rows": 19
+ },
+ "secondary": {
+  "tileW": 256,
+  "tileH": 128,
+  "cols": 8,
+  "rows": 5
+ },
+ "roundel": {
+  "tileW": 256,
+  "tileH": 256,
+  "cols": 8,
+  "rows": 5
+ },
+ "numbers": {
+  "tileW": 128,
+  "tileH": 128,
+  "cols": 8,
+  "rows": 5
+ },
+ "clock": {
+  "tileW": 512,
+  "tileH": 177,
+  "cols": 1,
+  "rows": 1
+ },
+ "indicator1Idle": {
+  "tileW": 512,
+  "tileH": 89,
+  "cols": 4,
+  "rows": 3
+ },
+ "indicator2Idle": {
+  "tileW": 512,
+  "tileH": 142,
+  "cols": 4,
+  "rows": 3
+ },
+ "trainBoardIdle": {
+  "tileW": 512,
+  "tileH": 216,
+  "cols": 1,
+  "rows": 1
+ },
+ "trainBoard": {
+  "tileW": 1024,
+  "tileH": 433,
+  "cols": 2,
+  "rows": 1
+ },
+ "indicator1": {
+  "tileW": 1024,
+  "tileH": 179,
+  "cols": 2,
+  "rows": 1
+ },
+ "indicator2": {
+  "tileW": 1024,
+  "tileH": 283,
+  "cols": 2,
+  "rows": 1
+ },
+ "floorEdge": {
+  "w": 560,
+  "h": 240,
+  "band": 2.8,
+  "repeat": 1.2
+ }
+}

@@ -1,0 +1,33 @@
+{
+ "_": "Written by pnpm bake:platform from scripts/platform/layout.json: what the sim places the pieces by. Frame: x across, y along, z up from the platform top (glTF: x, y up, -z along).",
+ "bay": 6.0,
+ "width": 8.0,
+ "widthMin": 4.0,
+ "widthMax": 11.0,
+ "eaves": 4.3,
+ "columnTop": 3.6999999999999997,
+ "hangAt": 0.62,
+ "indicatorHeight": {
+  "1": 0.45999999999999996,
+  "2": 0.7
+ },
+ "benches": {
+  "island": 2.8,
+  "side": 1.25,
+  "row": 2.2
+ },
+ "boardWidth": 2.44,
+ "classicWidth": 2.44,
+ "secondaryWidth": 1.2,
+ "platform": {
+  "CANOPY_SHARE": 0.7,
+  "END_BOARD_IN": 5,
+  "SIGN_EVERY": 100,
+  "ROUNDEL_COLUMNS": 4,
+  "BOARD_EVERY": 90,
+  "BENCH_EVERY": 24,
+  "COPING": 0.3,
+  "HANG_AT": 0.62,
+  "SIDE_BENCH_IN": 2.93
+ }
+}

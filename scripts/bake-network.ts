@@ -35,7 +35,7 @@ const WR_RELATION_ID = 11511060
 /**
  * The 37 Western line stations Churchgate → Dahanu Road. OSM is ground truth
  * for positions and names; this list pins order, expected count, fast-halt
- * flags, and a Marathi fallback for nodes missing name:mr.
+ * flags, and a Marathi fallback for nodes missing name:mr (and name:hi).
  *
  * Fast halts (south of Borivali): the real WR fast pattern. North of
  * Borivali every service stops everywhere, so fastHalt is true there.
@@ -573,6 +573,9 @@ async function main() {
       lat: pick.c.lat,
       lon: pick.c.lon,
       nameMr: pick.c.tags?.['name:mr'] ?? s.nameMr,
+      // Hindi, for the third line of the station boards; where OSM has none the
+      // Devanagari is spelled the same as the Marathi, as on most WR boards.
+      nameHi: pick.c.tags?.['name:hi'] ?? pick.c.tags?.['name:mr'] ?? s.nameMr,
       chainageM: pick.proj.chainageM,
     }
   })
@@ -587,6 +590,7 @@ async function main() {
     id: normalize(s.name),
     name: s.name,
     nameMr: s.nameMr,
+    nameHi: s.nameHi,
     lat: Number(s.lat.toFixed(6)),
     lon: Number(s.lon.toFixed(6)),
     chainageM: i === 0 ? 0 : i === rawStations.length - 1 ? lengthM : Math.round(s.chainageM - startM),

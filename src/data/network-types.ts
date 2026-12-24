@@ -13,6 +13,8 @@ export interface StationRecord {
   id: string
   name: string
   nameMr: string
+  /** Hindi, as OSM spells it; the Marathi where OSM has none. */
+  nameHi: string
   lat: number
   lon: number
   /** Distance along the corridor centerline from the origin terminus. */

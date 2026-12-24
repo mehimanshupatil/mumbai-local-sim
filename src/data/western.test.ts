@@ -80,10 +80,11 @@ describe('stations', () => {
     expect(network.stations.map((s) => s.name)).toEqual(EXPECTED_STATIONS)
   })
 
-  it('gives every station an English and a Marathi (Devanagari) name', () => {
+  it('gives every station an English, a Marathi and a Hindi (Devanagari) name', () => {
     for (const s of network.stations) {
       expect(s.name).not.toBe('')
       expect(s.nameMr, `${s.name} nameMr`).toMatch(/[ऀ-ॿ]/)
+      expect(s.nameHi, `${s.name} nameHi`).toMatch(/[ऀ-ॿ]/)
     }
   })
 
