@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRails, type Built, type P, type Way } from './rail-build'
+import { buildRails, withAddedRails, type Built, type P, type Way } from './rail-build'
 
 const profile = { gauge: 1.676, headHalf: 0.036, flangeway: 0.044 }
 const line = (a: P, b: P, n = 10): P[] => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n])
@@ -141,5 +141,22 @@ describe('rails built from the OSM centrelines', () => {
       [24, -80],
       [36, -80],
     ])
+  })
+
+  // A crossover of our own (src/data/added-rails.ts), laid between two
+  // parallel running lines OSM maps no crossover between: its ends land on
+  // them as vertices, so the build joins it with two turnouts, as OSM's own.
+  it('a crossover of our own is joined to the lines it lands on, a turnout at each end', () => {
+    const lines: Way[] = [{ points: line([0, 200], [0, -200], 4) }, { points: line([5, 200], [5, -200], 4) }]
+    const ways = withAddedRails(lines, [{ service: 'crossover', points: [[0.2, 30], [4.9, -30]] }])
+    expect(ways).toHaveLength(3)
+    expect(ways[2].points[0]).toEqual([0, 30]) // snapped onto the line, as one of its vertices
+    expect(ways[0].points).toContainEqual([0, 30])
+    expect(ways[1].points).toContainEqual([5, -30])
+    expect(lines[0].points).not.toContainEqual([0, 30]) // the ways it was given are left as they were
+    const b = buildRails(ways, profile)
+    expect(b.turnouts).toHaveLength(2)
+    expect(unexplainedEnds(b, [[0, 200], [0, -200], [5, 200], [5, -200]])).toEqual([])
+    expect(() => withAddedRails(lines, [{ service: 'crossover', points: [[2, 30], [5, -30]] }])).toThrow(/on no running line/)
   })
 })

@@ -73,6 +73,9 @@ export interface TrainState {
    * crosses to its own Line on the real crossovers); null otherwise.
    */
   turnedFrom: { stationId: string; lineId: number } | null
+  /** The road it leaves from at its first stop and arrives at at its last, at termini that have roads of their own (src/sim/terminal-roads.ts); null elsewhere. */
+  fromRoad: string | null
+  toRoad: string | null
 }
 
 /** A single scheduled run. The synthetic scheduler emits these (ticket #6). */

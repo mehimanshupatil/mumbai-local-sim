@@ -90,6 +90,8 @@ export interface Timetable {
   endT: SimTime
   /** The turnback chain (linkTimetables): set only where the Rake carries on or came from another run. */
   chain?: TurnbackChain
+  /** The roads it leaves from and arrives at, at termini that have them (src/sim/terminal-roads.ts). */
+  roads?: { from: string | null; to: string | null }
 }
 
 /** How a Timetable's Rake links to the runs before and after it (src/sim/turnback.ts). */
@@ -276,6 +278,8 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
     rakeId: chain?.rakeId ?? def.id,
     turning: false,
     turnedFrom: chain && chain.fromLineId !== null ? { stationId: stops[0].id, lineId: chain.fromLineId } : null,
+    fromRoad: tt.roads?.from ?? null,
+    toRoad: tt.roads?.to ?? null,
   }
   if (simTime < stops[0].arriveT) {
     // A Rake turned round here stands at the platform as its last run until now.

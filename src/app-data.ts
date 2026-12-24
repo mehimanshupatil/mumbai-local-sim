@@ -12,6 +12,8 @@ import { syntheticScheduler } from './sim/scheduler'
 import { faceTracksByStation } from './sim/platforms'
 import { buildTimetable, type Timetable } from './sim/simulate'
 import { buildRealDay, type RealService } from './sim/turnback'
+import { terminiOf } from './sim/terminal-roads'
+import { TERMINAL_ROADS } from './data/terminal-roads'
 
 export const network = westernJson as NetworkData
 /** Where each Track really is along the Route (`pnpm bake:tracks`, #51). */
@@ -27,8 +29,11 @@ export const trackLayout = westernTracksJson as unknown as TrackLayout
 // Each terminating Rake turned round onto the run it works next (src/sim/turnback.ts),
 // where the real rails take it across: a turnback path was baked (pnpm bake:tracks).
 const turns = new Set((trackLayout.turnbacks ?? []).map((t) => `${t.station}:${t.from}:${t.to}:${t.cars}`))
-const realTimetables: Timetable[] = buildRealDay(network, (realTimetableJson as { services: RealService[] }).services, (station, from, to, cars) =>
-  turns.has(`${station}:${from}:${to}:${cars}`),
+const realTimetables: Timetable[] = buildRealDay(
+  network,
+  (realTimetableJson as { services: RealService[] }).services,
+  (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`),
+  terminiOf(TERMINAL_ROADS, trackLayout.roads ?? []),
 )
 const syntheticExpresses: Timetable[] = syntheticScheduler(network)
   .filter((def) => def.serviceType === 'express')

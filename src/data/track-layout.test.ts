@@ -198,6 +198,15 @@ describe('baked track layout', () => {
       expect(shared / n).toBeLessThan(0.2)
     })
 
+    // Slow Down runs into Borivali on its own rail, past platform 3, as OSM
+    // has it. The Section's four Tracks were picked one road over through the
+    // station (platform 4's road, a loop, was taken for a Track), and Slow
+    // Down crossed 5 m of open ground at 32.9 km to follow.
+    it('runs Slow Down through Borivali on its own rail, past platform 3: no crossing over', () => {
+      const at = (m: number) => trackLateralAtChainage(layout, 0, m)
+      for (let m = 32_500; m <= 34_400; m += 5) expect(Math.abs(at(m) - at(32_500)), `${m} m`).toBeLessThan(2)
+    })
+
     it('moves sideways no faster than a crossover', () => {
       for (const path of layout.lines)
         for (let i = 1; i < path.length; i++) expect(Math.abs(path[i] - path[i - 1])).toBeLessThan(MAX_LINE_STEP_M + 0.01)
@@ -233,6 +242,25 @@ describe('baked track layout', () => {
         expect(Math.min(...road.map((p) => m(p, [yard.lon, yard.lat])))).toBeLessThan(1500)
       }
     }
+  })
+
+  // Each terminal road (src/data/terminal-roads.ts) beside its platform, with
+  // a path in from every Line its trains arrive on and out onto every Line
+  // they leave on, for a 12-coach Rake: Borivali's bays leave for Churchgate
+  // over the two crossovers of our own (src/data/added-rails.ts); OSM has none.
+  it('bakes the terminal roads, each with its ways in and out for a 12-coach Rake', () => {
+    const roads = layout.roads ?? []
+    const ways = (station: string, road: string) =>
+      roads
+        .find((r) => r.station === station && r.road === road)
+        ?.paths.filter((p) => p.cars === 12)
+        .map((p) => `${p.way} ${p.line}`)
+        .sort()
+    for (const road of ['1', '2', '3', '4']) expect(ways('churchgate', road), `Churchgate ${road}`).toEqual(['in 1', 'in 3', 'out 0', 'out 2'])
+    for (const road of ['1', '2', '4']) expect(ways('borivali', road), `Borivali ${road}`).toEqual(['in 0', 'out 1'])
+    // Where each stands: Churchgate's short of their buffer stops, Borivali's bays short of theirs.
+    for (const r of roads) expect(r.lengthM, `${r.station} ${r.road}`).toBeGreaterThan(260)
+    for (const r of roads.filter((r) => r.station === 'churchgate')) expect(r.noseM).toBeLessThan(-120)
   })
 
   it('crosses Vasai Creek on two bridges, a pair of Tracks on each', () => {

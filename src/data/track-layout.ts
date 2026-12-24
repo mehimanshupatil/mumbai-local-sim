@@ -59,6 +59,21 @@ export interface TrackLayout {
    * travel it is on `from`, beyond it on `to`.
    */
   turnbacks?: TurnbackPath[]
+  /**
+   * Each terminal road (src/data/terminal-roads.ts): where a train running in
+   * stops (`noseM`, the chainage its cab reaches), how long a Rake it takes,
+   * and its paths in from a Line and out onto one along the real rails, as
+   * `turnbacks` has them (way `in` from Line `line`, `out` onto it).
+   */
+  roads?: TerminalRoad[]
+}
+
+export interface TerminalRoad {
+  station: string
+  road: string
+  noseM: number
+  lengthM: number
+  paths: { way: 'in' | 'out'; line: number; cars: number; fromK: number; cm: number[] }[]
 }
 
 export interface TurnbackPath {
