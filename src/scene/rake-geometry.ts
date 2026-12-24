@@ -105,30 +105,39 @@ const TRACK_SHIFT_M = 400
  * boundary instead leaves a dwelling Rake parked half a Track off the one it
  * is supposed to be standing on at all nine of those stations.
  */
-const detailed = new WeakMap<TrackLayout, ({ stepM: number; path: Float32Array } | null)[]>()
+const detailed = new WeakMap<TrackLayout, ({ stepM: number; origin: number; path: Float32Array } | null)[]>()
 
-/** A Line's path at its detail step: the STEP_M path filled in, the baked detail laid over it. Built once per layout. */
-function detailedLine(layout: TrackLayout, line: number): { stepM: number; path: Float32Array } | null {
+/**
+ * A Line's path at its detail step: the STEP_M path filled in, the baked
+ * detail laid over it, which runs on past both ends of the Route (a
+ * terminus's rails to its buffers). Sample k is chainage (k + origin) * stepM.
+ * Built once per layout.
+ */
+function detailedLine(layout: TrackLayout, line: number): { stepM: number; origin: number; path: Float32Array } | null {
   let all = detailed.get(layout)
   if (!all) {
     const d = layout.lineDetail
     all = layout.lines.map((coarse, l) => {
       if (!d || coarse.length < 2) return null
       const per = Math.round(layout.stepM / d.stepM)
-      const path = new Float32Array((coarse.length - 1) * per + 1)
-      for (let k = 0; k < path.length; k++) {
-        const i = Math.min(coarse.length - 2, Math.floor(k / per))
-        path[k] = coarse[i] + (coarse[i + 1] - coarse[i]) * (k / per - i)
+      const n = (coarse.length - 1) * per + 1
+      const mine = d.patches.filter((p) => p.line === l)
+      const origin = Math.min(0, ...mine.map((p) => p.from))
+      const end = Math.max(n, ...mine.map((p) => p.from + p.cm.length))
+      const path = new Float32Array(end - origin)
+      for (let k = origin; k < end; k++) {
+        const c = Math.max(0, Math.min(n - 1, k))
+        const i = Math.min(coarse.length - 2, Math.floor(c / per))
+        path[k - origin] = coarse[i] + (coarse[i + 1] - coarse[i]) * (c / per - i)
       }
-      for (const p of d.patches) {
-        if (p.line !== l) continue
+      for (const p of mine) {
         let cm = 0
         p.cm.forEach((step, j) => {
           cm += step
-          if (p.from + j < path.length) path[p.from + j] = cm / 100
+          path[p.from + j - origin] = cm / 100
         })
       }
-      return { stepM: d.stepM, path }
+      return { stepM: d.stepM, origin, path }
     })
     detailed.set(layout, all)
   }
@@ -141,7 +150,7 @@ export function trackLateralAtChainage(layout: TrackLayout, line: number, chaina
   // easing below is what the bake asks of it, and the fallback without one.
   const fine = detailedLine(layout, line)
   if (fine) {
-    const f = Math.max(0, Math.min(fine.path.length - 1, chainageM / fine.stepM))
+    const f = Math.max(0, Math.min(fine.path.length - 1, chainageM / fine.stepM - fine.origin))
     const i = Math.min(fine.path.length - 2, Math.floor(f))
     return fine.path[i] + (fine.path[i + 1] - fine.path[i]) * (f - i)
   }
@@ -241,7 +250,8 @@ export function railPoint(
   out: { x: number; z: number },
 ) {
   const pose = poseAt(track, chainageM, alongOffset)
-  const lateral = lineId === null ? 0 : trackLateralAtChainage(layout, lineId, chainageM + alongOffset / track.scale)
+  const at = chainageM + alongOffset / track.scale
+  const lateral = lineId === null ? 0 : trackLateralAtChainage(layout, lineId, at)
   // Same normal convention as offsetPolyline: left of travel = (-dz, dx).
   out.x = pose.x - Math.cos(pose.angleRad) * lateral
   out.z = pose.z + Math.sin(pose.angleRad) * lateral

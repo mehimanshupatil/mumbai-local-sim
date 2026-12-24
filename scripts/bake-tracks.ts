@@ -117,6 +117,12 @@ const LEAP_COST = 2000
  */
 const TAKEN_RAIL_COST = 8
 /**
+ * How far each Line's path runs on past both ends of the Route: a train
+ * standing at Churchgate reaches 140 m past chainage 0, on rails that curve
+ * to their buffers (stored as detail, from below 0: TrackLayout.lineDetail).
+ */
+const LINE_END_M = 300
+/**
  * Passing through a Line running the other way, between two samples: never,
  * if there is any other way. Moving onto its rail (within SAME_RAIL_M / 2)
  * costs half, and off it half, so crossing it by sharing its rail a while
@@ -510,6 +516,54 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
 }
 
 /**
+ * A path along `rows` (rail crossings, one cut each, in order) from offset
+ * `start` just before the first: on whichever rails it can follow there
+ * without stepping sideways more than a turnout does, off them only where no
+ * rail will do. How a Line's path runs on past an end of the Route.
+ */
+function followRails(rows: number[][], start: number): number[] {
+  if (!rows.length) return []
+  const states = rows.map((row) => [...row.map((o) => ({ o, cost: 0 })), { o: NaN, cost: OFF_RAIL_COST }])
+  let cost = states[0].map((st) => (Number.isNaN(st.o) ? st.cost : STEP_WEIGHT * (st.o - start) ** 2 + (Math.abs(st.o - start) > FINE_MAX_STEP_M ? LEAP_COST : 0)))
+  let held = states[0].map((st) => (Number.isNaN(st.o) ? start : st.o))
+  const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
+  for (let k = 1; k < rows.length; k++) {
+    const back = new Int32Array(states[k].length)
+    const nextHeld: number[] = []
+    cost = states[k].map((st, b) => {
+      let best = Infinity
+      let at = -1
+      for (let a = 0; a < cost.length; a++) {
+        const o = Number.isNaN(st.o) ? held[a] : st.o
+        const d = Math.abs(o - held[a])
+        const c = cost[a] + STEP_WEIGHT * d * d + (d > FINE_MAX_STEP_M ? LEAP_COST : 0)
+        if (c < best) [best, at] = [c, a]
+      }
+      back[b] = at
+      nextHeld[b] = Number.isNaN(st.o) ? held[at] : st.o
+      return best + st.cost
+    })
+    held = nextHeld
+    from.push(back)
+  }
+  // Walk back, then fill each off-rail sample with the rail it held.
+  const pick: number[] = new Array(rows.length)
+  let b = cost.indexOf(Math.min(...cost))
+  for (let k = rows.length - 1; k >= 0; k--) {
+    pick[k] = b
+    b = from[k][b]
+  }
+  const out: number[] = []
+  let last = start
+  pick.forEach((b, k) => {
+    const o = states[k][b].o
+    last = Number.isNaN(o) ? last : o
+    out.push(last)
+  })
+  return out
+}
+
+/**
  * Each Line's path: its offset from the centreline every LINE_DETAIL_STEP_M,
  * as a train is drawn on it, along the baked rails (`pnpm bake:rails`) and
  * toward its Section's Track (`trackLateralAtChainage` without `lines`).
@@ -528,10 +582,15 @@ function linePaths(
   const per = STEP_M / LINE_DETAIL_STEP_M
   const coarseN = Math.floor(network.lengthM / STEP_M) + 1
   const n = (coarseN - 1) * per + 1
+  // And on past both ends, where a terminus's rails run on to its buffers:
+  // row r is chainage (r - END_K) * LINE_DETAIL_STEP_M.
+  const END_K = Math.round(LINE_END_M / LINE_DETAIL_STEP_M)
+  const N = n + 2 * END_K
+  const mOf = (r: number) => (r - END_K) * LINE_DETAIL_STEP_M
   // Every baked rail, however close: a turnout's two roads part from 0 m.
   const rows: number[][] = []
-  for (let k = 0; k < n; k++) {
-    const pose = poseAt(centre, k * LINE_DETAIL_STEP_M)
+  for (let r = 0; r < N; r++) {
+    const pose = poseAt(centre, mOf(r))
     rows.push(
       crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M, 0.02),
     )
@@ -545,7 +604,7 @@ function linePaths(
   for (const line of [...LINE_IDS, ...LINE_IDS]) {
     const opp = done.filter((d) => d.line % 2 !== line % 2).map((d) => d.path)
     const taken = (k: number, o: number) => (opp.some((p) => Math.abs(p[k] - o) < SAME_RAIL_M) ? TAKEN_RAIL_COST : 0)
-    const states = rows.map((row, k) => {
+    const states = rows.slice(END_K, END_K + n).map((row, k) => {
       const target = trackLateralAtChainage(bySections, line, k * LINE_DETAIL_STEP_M)
       return [
         ...row.map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) + taken(k, o) })),
@@ -589,7 +648,12 @@ function linePaths(
     else done.push({ line, path })
   }
   done.sort((a, b) => a.line - b.line)
-  const paths = done.map((d) => Array.from(d.path))
+  // Then on past each end from where the path stops there, along the rails.
+  const paths = done.map((d) => {
+    const head = followRails(rows.slice(0, END_K).reverse(), d.path[0]).reverse()
+    const tail = followRails(rows.slice(END_K + n), d.path[n - 1])
+    return [...head, ...Array.from(d.path), ...tail]
+  })
   // Rails closer than two coaches can pass are eased apart, as the Tracks
   // are; Lines sharing a rail (within SAME_RAIL_M) move with it. Between Lines
   // running the same way, only where it lasts (EASE_MIN_RUN_M: rails OSM
@@ -605,19 +669,19 @@ function linePaths(
     return false
   }
   const runMin = EASE_MIN_RUN_M / LINE_DETAIL_STEP_M
-  const ease = new Uint8Array(n)
-  for (let k = 0; k < n; k++) if (close(k, true)) ease[k] = 1
-  for (let k = 0; k < n; ) {
+  const ease = new Uint8Array(N)
+  for (let k = 0; k < N; k++) if (close(k, true)) ease[k] = 1
+  for (let k = 0; k < N; ) {
     if (!close(k, false)) {
       k++
       continue
     }
     let end = k
-    while (end < n && close(end, false)) end++
+    while (end < N && close(end, false)) end++
     if (end - k >= runMin) ease.fill(1, k, end)
     k = end
   }
-  for (let q = 0; q < n; q++) {
+  for (let q = 0; q < N; q++) {
     if (!ease[q]) continue
     const rails: { at: number; lines: number[] }[] = []
     for (const [line, path] of paths.entries()) {
@@ -633,22 +697,26 @@ function linePaths(
   }
   // Light smoothing: round where a path leaves the rails or is eased apart.
   const fine = paths.map((p) => smoothed(p, FINE_SMOOTH_PASSES))
-  const lines = fine.map((p) => Array.from({ length: coarseN }, (_, i) => Math.round(p[i * per] * 100) / 100))
+  const lines = fine.map((p) => Array.from({ length: coarseN }, (_, i) => Math.round(p[i * per + END_K] * 100) / 100))
   const coarseAt = (path: number[], k: number) => {
     const i = Math.min(path.length - 2, Math.floor(k / per))
     return path[i] + (path[i + 1] - path[i]) * (k / per - i)
   }
   const refined = fine.map((out, line) =>
-    out.map((o, k) => (Math.abs(o - coarseAt(lines[line], k)) > DETAIL_MIN_M ? Math.round(o * 100) / 100 : null)),
+    // Past the ends there is no coarse path: all of it is detail.
+    out.map((o, r) => {
+      const k = r - END_K
+      return k < 0 || k >= n || Math.abs(o - coarseAt(lines[line], k)) > DETAIL_MIN_M ? Math.round(o * 100) / 100 : null
+    }),
   )
   const patches: NonNullable<TrackLayout['lineDetail']>['patches'] = []
   refined.forEach((row, line) => {
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < N; k++) {
       if (row[k] === null) continue
-      const from = k
+      const from = k - END_K
       const offsets: number[] = []
       let prev = 0
-      while (k < n && row[k] !== null) {
+      while (k < N && row[k] !== null) {
         const cm = Math.round(row[k++]! * 100)
         offsets.push(cm - prev)
         prev = cm

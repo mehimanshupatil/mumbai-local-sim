@@ -36,9 +36,11 @@ export interface TrackLayout {
   lines: number[][]
   /**
    * Where `lines` runs off the baked rails between its samples (a turnout's
-   * lead, a curve): the path every `stepM` there, as runs of samples from
-   * chainage `from * stepM`, in centimetres, each the change from the one
-   * before (the first from 0). Elsewhere `lines` is right.
+   * lead, a curve), and past both ends of the Route (a terminus's rails run
+   * on to its buffers: `from` below 0, or runs beyond the last sample): the
+   * path every `stepM` there, as runs of samples from chainage
+   * `from * stepM`, in centimetres, each the change from the one before (the
+   * first from 0). Elsewhere `lines` is right.
    */
   lineDetail?: { stepM: number; patches: { line: number; from: number; cm: number[] }[] }
   /**
