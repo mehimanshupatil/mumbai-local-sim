@@ -93,4 +93,32 @@ describe('rails built from the OSM centrelines', () => {
     const b = buildRails([{ points: line([0, 0], [0, -80]), service: 'siding' }, { points: line([20, 0], [20, -80]) }], profile)
     expect(b.buffers.map((s) => Math.round(s.x))).toEqual([0, 0])
   })
+
+  it("a running line ending beside a platform is a terminus's, and gets one there only", () => {
+    // Running north into a platform 10 m long beside its end (-80); its south end (0) is the map's edge.
+    const platform: P[] = [
+      [2, -60],
+      [8, -60],
+      [8, -82],
+      [2, -82],
+    ]
+    const b = buildRails([{ points: line([0, 0], [0, -80]) }], profile, { platforms: [platform] })
+    expect(b.buffers.map((s) => [Math.round(s.x), Math.round(s.z)])).toEqual([[0, -80]])
+  })
+
+  it('a running line ending where OSM maps a buffer stop gets one', () => {
+    const b = buildRails([{ points: line([0, 0], [0, -80]) }], profile, { stops: [[0.5, -81]] })
+    expect(b.buffers.map((s) => Math.round(s.z))).toEqual([-80])
+  })
+
+  it('a gap in the map beside a platform is not a buffer stop: another track carries on just beyond', () => {
+    const platform: P[] = [
+      [2, -60],
+      [8, -60],
+      [8, -100],
+      [2, -100],
+    ]
+    const b = buildRails([{ points: line([0, 0], [0, -80]) }, { points: line([0, -88], [0, -200]) }], profile, { platforms: [platform] })
+    expect(b.buffers).toEqual([])
+  })
 })

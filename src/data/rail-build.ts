@@ -297,7 +297,36 @@ interface Branch {
   step: 1 | -1
 }
 
-export function buildRails(ways: Way[], profile: RailProfile): Built {
+/** Where else the railway ends: OSM's own buffer stops, and the platforms a terminal road runs into. */
+export interface Ends {
+  /** OSM's railway=buffer_stop points. */
+  stops?: P[]
+  /** Platform outlines. */
+  platforms?: P[][]
+}
+
+/** An OSM buffer stop this close to a dead end is that end's. */
+const STOP_AT_END_M = 6
+/** A dead end this close to a platform is a terminal road's. */
+const END_BY_PLATFORM_M = 12
+/** Another track's end this close is a gap in the map, not the railway ending. */
+const GAP_END_M = 15
+
+function nearRing(q: P, rings: P[][], m: number): boolean {
+  for (const ring of rings)
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]
+      const b = ring[(i + 1) % ring.length]
+      const ex = b[0] - a[0]
+      const ez = b[1] - a[1]
+      const l2 = ex * ex + ez * ez || 1
+      const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ez) / l2))
+      if (Math.hypot(q[0] - a[0] - ex * t, q[1] - a[1] - ez * t) < m) return true
+    }
+  return false
+}
+
+export function buildRails(ways: Way[], profile: RailProfile, ends: Ends = {}): Built {
   const G = profile.gauge
   const key = (p: P) => `${Math.round(p[0] * NODE_CM)},${Math.round(p[1] * NODE_CM)}`
   const bid = (b: Branch) => `${b.way}:${b.at}:${b.step}`
@@ -586,18 +615,31 @@ export function buildRails(ways: Way[], profile: RailProfile): Built {
     built[t.div].skip.push(t.atStart ? [0, sep] : [total - sep, total])
   }
 
-  // Buffer stops at the dead ends of sidings, yards and spurs.
+  // Buffer stops at dead ends: a siding's, yard's or spur's; where OSM maps
+  // one; and where a running line ends beside a platform (a terminus, a bay),
+  // unless another track starts just beyond (a gap in the map). Elsewhere a
+  // dead end is where the map stops.
   const buffers: Built['buffers'] = []
+  const deadEnds: { i: number; a: P; b: P }[] = []
   routes.forEach((r, i) => {
-    if (!BUFFER_SERVICES.has(r.service ?? '')) return
     for (const end of ['start', 'end'] as const) {
       const k = end === 'start' ? r.startKey : r.endKey
       if ((branches.get(k)?.length ?? 0) !== 1) continue
       const pts = smooth[i]
       const [a, b] = end === 'start' ? [pts[1], pts[0]] : [pts[pts.length - 2], pts[pts.length - 1]]
-      buffers.push({ x: b[0], z: b[1], heading: unit(sub(b, a)) })
+      deadEnds.push({ i, a, b })
     }
   })
+  const stops = ends.stops ?? []
+  const platforms = ends.platforms ?? []
+  for (const { i, a, b } of deadEnds) {
+    const siding = BUFFER_SERVICES.has(routes[i].service ?? '')
+    const mapped = stops.some((q) => Math.hypot(q[0] - b[0], q[1] - b[1]) < STOP_AT_END_M)
+    const terminal =
+      nearRing(b, platforms, END_BY_PLATFORM_M) &&
+      !deadEnds.some((e) => e.b !== b && Math.hypot(e.b[0] - b[0], e.b[1] - b[1]) < GAP_END_M)
+    if (siding || mapped || terminal) buffers.push({ x: b[0], z: b[1], heading: unit(sub(b, a)) })
+  }
 
   return { routes: built, rails: out.map((r) => simplify(r)), turnouts, buffers, crossings, toeInfo }
 }
