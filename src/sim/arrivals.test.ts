@@ -30,12 +30,13 @@ describe('nextArrivals', () => {
     expect(state.nextStopId).toBe(dadar)
   })
 
-  it('carries service type, direction, and terminus for the card', () => {
+  it('carries service type, direction, terminus and coaches for the board', () => {
     const arrivals = nextArrivals(timetables, dadar, 9 * 3600, 8)
     for (const a of arrivals) {
       expect(['slow', 'fast', 'ac', 'express']).toContain(a.serviceType)
       expect(['up', 'down']).toContain(a.direction)
       expect(network.stations.some((s) => s.id === a.terminusId)).toBe(true)
+      expect([12, 15]).toContain(a.cars)
     }
     // Peak Dadar sees both directions within a handful of arrivals.
     expect(new Set(arrivals.map((a) => a.direction)).size).toBe(2)

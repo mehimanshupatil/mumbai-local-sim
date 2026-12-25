@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Toggle } from '@base-ui/react/toggle'
+import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { FOLLOW_VIEWS, network, timetables, type FollowView } from './app-data'
 import { SERVICE_TYPE_LABEL } from './service-labels'
 import { etaMinutes, formatSimTime } from './sim/clock'
@@ -80,6 +82,22 @@ function ticketLines(trainId: string): TicketLine[] | null {
  * again as the next stop and the minutes change; and on the machine, the
  * camera views (also on the C key, see App) and the way off the train.
  */
+
+/** The machine's display: the next stop and the minutes to it, as an LED board says it. */
+function nextStopLed(trainId: string): string {
+  const tt = timetables.find((t) => t.def.id === trainId)
+  if (!tt) return ''
+  const t = simClock.t
+  const next = tt.stops.find((s) => s.arriveT > t)
+  if (!next) return 'ARRIVED'
+  const mins = etaMinutes(next.arriveT, t)
+  return `${(station(next.id)?.name ?? '').toUpperCase()} ${mins === 0 ? 'NOW' : `${mins}M`}`
+}
+
+/** A physical key: raised on a shadow that it presses into. */
+const KEY =
+  'focus-ring press h-10 rounded-board text-[11.5px] font-bold tracking-wide uppercase shadow-[0_3px_0_var(--key-edge)] active:translate-y-[2px] active:shadow-[0_1px_0_var(--key-edge)] focus-visible:ring-led focus-visible:ring-offset-[#1d1f24] pointer-coarse:h-11'
+
 /** The roll's pre-printed stock number for the train's ticket. */
 function stockNumber(trainId: string, epochDay: number): string {
   const h = ticketHash(trainId, epochDay, 6)
@@ -102,6 +120,7 @@ export function FollowTicket({
   const bandRef = useRef<HTMLDivElement>(null)
   const printRef = useRef<HTMLDivElement>(null)
   const [label, setLabel] = useState('')
+  const [led, setLed] = useState(() => nextStopLed(trainId))
 
   // A new ticket each time a train is followed; a change of view keeps the one already out.
   useEffect(() => {
@@ -112,11 +131,13 @@ export function FollowTicket({
     if (!ticket || !band || !print || !lines) return
     const printer: Printer = printTicket(ticket, band, print, lines)
     setLabel(lines.map((l) => l.text.replace(/ {2,}/g, ' ')).join(', '))
+    setLed(nextStopLed(trainId))
     const id = setInterval(() => {
       const now = ticketLines(trainId)
       if (!now) return
       printer.update(now)
       setLabel(now.map((l) => l.text.replace(/ {2,}/g, ' ')).join(', '))
+      setLed(nextStopLed(trainId))
     }, 1000)
     return () => {
       clearInterval(id)
@@ -125,7 +146,10 @@ export function FollowTicket({
   }, [trainId])
 
   return (
-    <section className="follow-ticket" aria-label={`Following train ${trainId}`}>
+    <section
+      className="absolute right-6 bottom-5 z-20 flex w-[448px] flex-col items-center narrow:right-auto narrow:bottom-2.5 narrow:left-1/2 narrow:-translate-x-1/2 max-[470px]:[zoom:0.84] max-[390px]:[zoom:0.76]"
+      aria-label={`Following train ${trainId}`}
+    >
       <div className="ticket-chute">
         <div className="ticket" ref={ticketRef} role="img" aria-label={label} style={{ backgroundImage: WATERMARK }}>
           {/* Pre-printed on the roll: the band, the series box, the stock
@@ -147,27 +171,47 @@ export function FollowTicket({
           <div className="ticket-print" ref={printRef} />
         </div>
       </div>
-      <div className="ticket-machine">
+      <div className="relative z-[1] -mt-0.5 w-full rounded-[6px] bg-linear-to-b from-[#3a3d44] to-[#1d1f24] px-3 pt-2.5 pb-3 font-sans shadow-[0_2px_0_rgb(0_0_0/0.4),0_20px_50px_-16px_rgb(0_0_0/0.6)] ring-1 ring-black">
         <div className="ticket-slot" aria-hidden="true" />
-        <div className="ticket-machine-top">
-          <span>UTS · VIEW</span>
-          <span className="ticket-lamp" aria-hidden="true" />
+        <div
+          role="status"
+          className="mb-2 flex items-center justify-between gap-3 rounded-key bg-board px-2.5 py-1.5 font-dot text-[15px] font-bold text-led [text-shadow:0_0_6px_rgb(255_178_26/0.55)]"
+        >
+          <span className="shrink-0">FOLLOWING {trainId}</span>
+          <span className="truncate" aria-label={`Next stop ${led}`}>
+            {led}
+          </span>
         </div>
-        <div className="ticket-keys">
-          {FOLLOW_VIEWS.map((v) => (
-            <button key={v.id} className="ticket-key" aria-pressed={v.id === view} onClick={() => onView(v.id)}>
-              {v.label}
+        <div className="grid grid-cols-4 gap-1.5">
+          <ToggleGroup
+            aria-label="Camera view"
+            value={[view]}
+            onValueChange={(v) => v[0] && onView(v[0] as FollowView)}
+            className="contents"
+          >
+            {FOLLOW_VIEWS.map((v) => (
+              <Toggle
+                key={v.id}
+                value={v.id}
+                className={`${KEY} bg-linear-to-b from-[#f4f2ec] to-[#d9d6cd] text-[#1b1b1b] [--key-edge:#8d8a82] data-pressed:from-sign data-pressed:to-[#e6b800] data-pressed:[--key-edge:#9a7a00]`}
+              >
+                {v.label}
+              </Toggle>
+            ))}
+          </ToggleGroup>
+          <button
+              type="button"
+              onClick={onRelease}
+              className={`${KEY} bg-linear-to-b from-[#d84a35] to-[#a8301f] text-white [--key-edge:#6e1d12]`}
+            >
+              Stop
             </button>
-          ))}
-          <button className="ticket-key ticket-key-stop" onClick={onRelease}>
-            Stop following
-          </button>
         </div>
         {/* Name the gestures this device actually has: a phone has no C key and
             no Esc, but the keys above are the cycle and the last one stops
             following. The views that put the viewer somewhere look around under
             a drag (CameraRig). */}
-        <div className="ticket-hint">
+        <div className="mt-2 text-center text-[11px] text-[#9aa4b5]">
           {[LOOK_VIEWS.has(view) && 'drag to look around', !IS_COARSE_POINTER && 'C to cycle view · Esc to stop']
             .filter(Boolean)
             .join(' · ')}

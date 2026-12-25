@@ -6,17 +6,22 @@ declare global {
     setFocus?: (f: Focus) => void
   }
 }
-import { ClockControls } from './ClockControls'
 import { FollowTicket } from './FollowTicket'
+import { Header } from './header/Header'
+import { RoutePanel } from './route/RoutePanel'
+import { StationBoard } from './station/StationBoard'
 import { Scene } from './scene/Scene'
-import { StationCard } from './StationCard'
-import { StripMap } from './StripMap'
+import { useApplyTheme } from './ui/theme'
 
 export function App() {
   const [focus, setFocus] = useState<Focus>({ mode: 'free' })
+  useApplyTheme()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Keys inside a popup (the settings menu) are the popup's: Esc closes it
+      // without also dropping the followed train.
+      if (e.target instanceof Element && e.target.closest('[role="menu"], [role="dialog"]')) return
       if (e.key === 'Escape') setFocus({ mode: 'free' })
       if (e.key === 'c' || e.key === 'C') {
         setFocus((f) => {
@@ -38,18 +43,11 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="header">
-        <h1>Mumbai Local</h1>
-        <span className="line-badge">Western Line</span>
-        <a className="assets-link" href={`${import.meta.env.BASE_URL}assets.html`} title="The coach, track kit and rails we built">
-          Assets
-        </a>
-        <ClockControls />
-      </header>
+      <Header onFocus={setFocus} />
       <Scene focus={focus} onFocus={setFocus} />
-      <StripMap focus={focus} onFocus={setFocus} />
+      <RoutePanel focus={focus} onFocus={setFocus} />
       {focus.mode === 'station' && (
-        <StationCard stationId={focus.stationId} onClose={() => setFocus({ mode: 'free' })} />
+        <StationBoard key={focus.stationId} stationId={focus.stationId} onFocus={setFocus} />
       )}
       {focus.mode === 'follow' && (
         <FollowTicket

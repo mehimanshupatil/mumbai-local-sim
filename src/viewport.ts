@@ -6,10 +6,10 @@
  * open to begin with. A phone that lands with the line diagram covering half
  * the scene has a responsive stylesheet and an unresponsive app.
  *
- * Keep NARROW_MAX_PX in step with the `max-width` in styles.css — CSS cannot
- * read a TS constant, so this is stated twice and commented on both sides.
+ * Keep NARROW_MAX_PX in step with the `narrow` variant in src/ui/theme.css and
+ * the `max-width` in styles.css — CSS cannot read a TS constant.
  */
-import { useEffect, useState } from 'react'
+import { useMediaQuery } from '@mantine/hooks'
 
 /** Phones and small tablets in portrait. */
 export const NARROW_MAX_PX = 720
@@ -20,19 +20,6 @@ export function isNarrowViewport(): boolean {
   return typeof matchMedia !== 'undefined' && matchMedia(QUERY).matches
 }
 
-/**
- * Narrow now, and again whenever it changes — a phone rotated into landscape
- * is a different layout, and so is a desktop window dragged narrow.
- */
-export function useIsNarrow(): boolean {
-  const [narrow, setNarrow] = useState(isNarrowViewport)
-  useEffect(() => {
-    if (typeof matchMedia === 'undefined') return
-    const mq = matchMedia(QUERY)
-    const onChange = () => setNarrow(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return narrow
-}
+/** Narrow now, and again whenever it changes — a phone rotated into landscape
+ * is a different layout, and so is a desktop window dragged narrow. */
+export const useIsNarrow = (): boolean => useMediaQuery(QUERY, isNarrowViewport())
