@@ -7,7 +7,7 @@ declare global {
   }
 }
 import { ClockControls } from './ClockControls'
-import { FollowHint } from './FollowHint'
+import { FollowTicket } from './FollowTicket'
 import { Scene } from './scene/Scene'
 import { StationCard } from './StationCard'
 import { StripMap } from './StripMap'
@@ -52,7 +52,7 @@ export function App() {
         <StationCard stationId={focus.stationId} onClose={() => setFocus({ mode: 'free' })} />
       )}
       {focus.mode === 'follow' && (
-        <FollowHint
+        <FollowTicket
           trainId={focus.trainId}
           view={focus.view ?? 'chase'}
           onView={(view) => setFocus({ mode: 'follow', trainId: focus.trainId, view })}
