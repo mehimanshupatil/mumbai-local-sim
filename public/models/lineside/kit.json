@@ -1,0 +1,44 @@
+{
+ "pieces": {
+  "relay-hut": {
+   "length": 4.2,
+   "width": 3.0
+  },
+  "location-box": {
+   "length": 0.8,
+   "width": 0.5
+  },
+  "trough": {
+   "length": 2.0
+  },
+  "wall-precast": {
+   "length": 3.0,
+   "height": 2.4
+  },
+  "wall-brick": {
+   "length": 3.0,
+   "height": 2.1
+  },
+  "fence": {
+   "length": 3.0,
+   "height": 1.8
+  }
+ },
+ "place": {
+  "TROUGH_GAP": 3.3,
+  "TROUGH_CLEAR": 3.0,
+  "BOX_CLEAR": 2.4,
+  "HUT_GAP": 5.0,
+  "HUT_CLEAR": 4.0,
+  "HUT_FROM_STATION": 220,
+  "WALL_GAP": 5.0,
+  "WALL_CLEAR": 4.0,
+  "WALL_STEP": 3.0,
+  "STATION_GAP": 250
+ },
+ "trough": {
+  "w": 0.45,
+  "h": 0.3,
+  "sunk": 0.0
+ }
+}

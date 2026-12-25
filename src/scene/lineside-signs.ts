@@ -11,12 +11,10 @@
  * cannot get clear.
  */
 import type { NetworkData } from '../data/network-types'
-import { spanAt, type TrackLayout } from '../data/track-layout'
+import type { TrackLayout } from '../data/track-layout'
+import { AreaIndex, BED_REACH_M, frameAt, type Pt } from './lineside-place'
 import { RailIndex } from './platform-layout'
-import { BALLAST_DEPTH_M, BALLAST_STRIP_W } from './StationDressing'
-import { poseAt, type TrainTrack } from './track-geometry'
-
-type Pt = [number, number]
+import type { TrainTrack } from './track-geometry'
 
 export type SignPiece = 'km-post' | 'half-post' | 'warning-board'
 
@@ -31,14 +29,9 @@ export interface SignPlace {
   tile: number
   /** The station a warning board announces. */
   stationId?: string
-  /** On the ballast bed (else on the ground beyond it, an embankment's height lower). */
+  /** On the ballast bed (else on the ground beyond it). */
   onBed: boolean
 }
-
-/** The ballast bed under every rail (RailwayContext's strip): its top this far below rail level… */
-export const BED_DEPTH_M = BALLAST_DEPTH_M
-/** …reaching this far from the rail. */
-const BED_REACH_M = BALLAST_STRIP_W / 2 - 0.3
 
 export interface SignPlaceOptions {
   /** Metres from the outermost Track's centre to the sign (kit.json `place.CLEAR`). */
@@ -58,16 +51,6 @@ export const RAIL_CLEAR_M = 2.6
 /** How far outward a sign may move to get clear before it is left out. */
 const MAX_PUSH_M = 12
 
-function inRing([x, z]: Pt, ring: Pt[]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
-  }
-  return inside
-}
-
 export function linesideSigns(network: NetworkData, layout: TrackLayout, track: TrainTrack, o: SignPlaceOptions): SignPlace[] {
   const end = Math.max(...network.stations.map((s) => s.chainageM))
   const rails = o.rails ? new RailIndex(o.rails) : null
@@ -77,28 +60,16 @@ export function linesideSigns(network: NetworkData, layout: TrackLayout, track: 
    * Beside the line at a chainage, on the left of a train going `dir` (+1
    * down, -1 up), or null where no clear spot is found.
    */
+  const platforms = new AreaIndex(o.platforms ?? [])
   const beside = (c: number, dir: 1 | -1): { x: number; z: number; heading: number; onBed: boolean } | null => {
-    const p = poseAt(track, c)
-    const q = poseAt(track, c + 1)
-    const dx = (q.x - p.x) * dir
-    const dz = (q.z - p.z) * dir
-    const n = Math.hypot(dx, dz) || 1
-    // Left of travel, seen from above with +x east and +z south.
-    const lx = dz / n
-    const lz = -dx / n
-    // Which way a positive Track offset points (railPoint's convention), so the
-    // outermost Track on the left is the right end of the span.
-    const px = -Math.cos(p.angleRad)
-    const pz = Math.sin(p.angleRad)
-    const span = spanAt(layout, c)
-    const leftIsPositive = px * lx + pz * lz > 0
-    const outer = leftIsPositive ? Math.max(...span) : -Math.min(...span)
-    for (let d = outer + o.clear; d <= outer + o.clear + MAX_PUSH_M; d += 1) {
-      const at: Pt = [p.x + lx * d, p.z + lz * d]
-      if (o.platforms?.some((r) => inRing(at, r))) return null
+    const f = frameAt(track, layout, c, dir)
+    for (let d = f.outer + o.clear; d <= f.outer + o.clear + MAX_PUSH_M; d += 1) {
+      const at: Pt = [f.x + f.lx * d, f.z + f.lz * d]
+      if (platforms.contains(at)) return null
       const near = rails ? rails.nearest(at) : d
       if (near < RAIL_CLEAR_M) continue
-      return { x: at[0], z: at[1], heading: Math.atan2(-dx, -dz), onBed: near <= BED_REACH_M }
+      // Facing back along the line, toward the train coming.
+      return { x: at[0], z: at[1], heading: Math.atan2(-f.tx, -f.tz), onBed: near <= BED_REACH_M }
     }
     return null
   }

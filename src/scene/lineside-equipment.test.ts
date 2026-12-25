@@ -1,0 +1,91 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { network, trackLayout } from '../app-data'
+import { decodeContext } from '../data/context'
+import { areaRings, roadWidth } from './city-geometry'
+import { linesideEquipment, type EquipmentPlace } from './lineside-equipment'
+import { AreaIndex, StripIndex, type Pt } from './lineside-place'
+import { RailIndex } from './platform-layout'
+import { createProjection } from './projection'
+import { corridorLocator, crossings, osmRails, platformOutlines } from './railway-context'
+import { buildTrainTrack, poseAt } from './track-geometry'
+
+const ctx = (name: string) => decodeContext(readFileSync(join(__dirname, `../../public/context/${name}.pbf`)))
+const projection = createProjection(network)
+const track = buildTrainTrack(network, projection, 0)
+const railway = ctx('railway')
+const rails = osmRails(railway, projection)
+const locate = corridorLocator(track)
+const platforms = platformOutlines(railway, projection, locate, network).map((p) => p.ring)
+const roads = ctx('roads')
+  .features.filter((f) => f.geometry.type === 'LineString' && f.properties.bridge !== 'yes' && f.properties.tunnel !== 'yes' && !(Number(f.properties.layer) < 0))
+  .map((f) => ({
+    points: (f.geometry as { coordinates: number[][] }).coordinates.map((q) => projection.toScene([q[0], q[1]]) as Pt),
+    pad: roadWidth(f.properties) / 2 + 1.5,
+  }))
+const buildings = ctx('buildings').features.flatMap((f) => areaRings(f.geometry, projection).map((r) => r[0] as Pt[]))
+const kit = JSON.parse(readFileSync(join(__dirname, '../../public/models/lineside/kit.json'), 'utf8'))
+const index = JSON.parse(readFileSync(join(__dirname, '../../public/context/rails/index.json'), 'utf8'))
+const P = kit.place as EquipmentPlace
+const eq = linesideEquipment(network, trackLayout, track, {
+  place: P,
+  rails,
+  platforms,
+  roads,
+  buildings,
+  turnouts: index.turnouts,
+  crossings: crossings(railway, ctx('water'), projection, locate),
+  fenceFrom: 'virar',
+})
+const end = Math.max(...network.stations.map((s) => s.chainageM))
+const railIndex = new RailIndex(rails)
+const road = new StripIndex(roads)
+const built = new AreaIndex(buildings)
+function len(run: Pt[]) {
+  return run.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - run[i][0], p[1] - run[i][1]), 0)
+}
+
+// Each checks tens of thousands of pieces against the whole Route's rails, roads and buildings.
+describe('lineside equipment', { timeout: 60_000 }, () => {
+  it('runs cable troughs along most of both cesses, every bit clear of the rails', () => {
+    expect(eq.troughs.reduce((s, r) => s + len(r), 0) / (2 * end)).toBeGreaterThan(0.6)
+    for (const run of eq.troughs) for (const p of run) expect(railIndex.nearest(p)).toBeGreaterThanOrEqual(P.TROUGH_CLEAR)
+  })
+
+  it('stands a location box beside most turnouts, clear of the rails', () => {
+    const near = index.turnouts.filter((t: { x: number; z: number }) => eq.boxes.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < 20))
+    expect(near.length / index.turnouts.length).toBeGreaterThan(0.6)
+    for (const b of eq.boxes) expect(railIndex.nearest([b.x, b.z])).toBeGreaterThanOrEqual(P.BOX_CLEAR)
+  })
+
+  it('has a relay hut at nearly every station, near it and off its platforms', () => {
+    expect(eq.huts.length / network.stations.length).toBeGreaterThan(0.85)
+    const plat = new AreaIndex(platforms)
+    for (const h of eq.huts) {
+      const s = network.stations.find((s) => s.id === h.stationId)!
+      const at = poseAt(track, s.chainageM)
+      expect(Math.hypot(h.x - at.x, h.z - at.z), h.stationId).toBeLessThan(P.HUT_FROM_STATION + 60)
+      expect(railIndex.nearest([h.x, h.z]), h.stationId).toBeGreaterThanOrEqual(P.HUT_CLEAR)
+      expect(plat.contains([h.x, h.z])).toBe(false)
+    }
+  })
+
+  it('walls the city stretch and fences the rest, clear of rails, roads and buildings', () => {
+    const walls = eq.bays.filter((b) => b.style !== 'fence')
+    const fence = eq.bays.filter((b) => b.style === 'fence')
+    const virar = network.stations.find((s) => s.id === 'virar')!.chainageM
+    const total = (bs: typeof eq.bays) => bs.reduce((s, b) => s + Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]), 0)
+    // A real share of both sides of the city stretch is walled; the rest is gaps.
+    expect(total(walls) / (2 * virar)).toBeGreaterThan(0.3)
+    expect(total(fence)).toBeGreaterThan(0)
+    for (const b of eq.bays) {
+      expect(Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1])).toBeLessThan(P.WALL_STEP * 1.25)
+      for (const p of [b.a, b.b]) {
+        expect(railIndex.nearest(p)).toBeGreaterThanOrEqual(P.WALL_CLEAR)
+        expect(road.covers(p)).toBe(false)
+        expect(built.contains(p)).toBe(false)
+      }
+    }
+  })
+})
