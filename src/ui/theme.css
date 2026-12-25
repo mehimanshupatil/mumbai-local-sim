@@ -1,0 +1,92 @@
+/*
+ * The overlay's design tokens and Tailwind (#119). By day the UI is enamel
+ * station signage (white boards, black lettering, signal yellow); by night,
+ * with the `dark` class on <html>, it is an LED board (black, amber).
+ *
+ * styles.css comes in as the `legacy` layer, after Tailwind's preflight and
+ * before its utilities: it still beats the reset, but a utility always beats
+ * it, which unlayered CSS would not. It shrinks ticket by ticket (#133-#137).
+ */
+@layer theme, base, legacy, components, utilities;
+@import 'tailwindcss';
+@import '../styles.css' layer(legacy);
+@import '@fontsource-variable/inter';
+@import '@fontsource/doto/700.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
+  /* LED boards and displays. The paper ticket keeps its own printer font. */
+  --font-dot: 'Doto', ui-monospace, monospace;
+
+  /* The same in both themes: these are painted things. */
+  --color-sign: #ffcc00;
+  --color-sign-ink: #101010;
+  --color-led: #ffb21a;
+  --color-board: #0b0b0b;
+
+  --radius-board: 4px;
+  --radius-key: 3px;
+  --shadow-board: 0 2px 0 rgb(0 0 0 / 0.25), 0 10px 30px -14px rgb(0 0 0 / 0.5);
+  --shadow-pop: 0 2px 0 rgb(0 0 0 / 0.25), 0 20px 50px -16px rgb(0 0 0 / 0.5);
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Theme-dependent colours, switched by the `dark` class below. */
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-slow: var(--slow);
+  --color-fast: var(--fast);
+  --color-ac: var(--ac);
+}
+
+:root {
+  color-scheme: light;
+  --surface: #ffffff;
+  --surface-2: #f3f3f1;
+  --ink: #101010;
+  --muted: #5b5b58;
+  --line: #dcdcd8;
+  --slow: #2b63c9;
+  --fast: #c9341f;
+  --ac: #0a8276;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --surface: #0c0c0c;
+  --surface-2: #1a1a1a;
+  --ink: #f2efe6;
+  --muted: #a29e94;
+  --line: #2e2e2e;
+  --slow: #86a8f2;
+  --fast: #f3826f;
+  --ac: #50d6c4;
+}
+
+@layer components {
+  .focus-ring {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
+  }
+  /* A press that answers at once and settles; off for reduced motion. */
+  .press {
+    transition:
+      transform 160ms var(--ease-out-strong),
+      background-color 150ms ease-out,
+      color 150ms ease-out;
+    &:active {
+      transform: scale(0.97);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+      &:active {
+        transform: none;
+      }
+    }
+  }
+}

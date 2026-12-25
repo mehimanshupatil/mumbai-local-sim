@@ -17,6 +17,9 @@ body,
 
 body {
   font-family: system-ui, -apple-system, sans-serif;
+  /* The browser's own, as before Tailwind's reset (1.5): the panels not yet
+     restyled (#134-#137) are laid out on it. */
+  line-height: normal;
   background: #0b0e14;
   color: #e8e8e8;
 }
@@ -30,91 +33,6 @@ body {
   display: block;
 }
 
-.header {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  background: linear-gradient(rgba(11, 14, 20, 0.75), transparent);
-  pointer-events: none;
-}
-
-.header h1 {
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.line-badge {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: #7b1fa2;
-  color: #fff;
-}
-
-.assets-link {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  color: #fff;
-  text-decoration: none;
-}
-.assets-link:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.clock-controls {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  pointer-events: auto;
-}
-
-.clock-time {
-  font-variant-numeric: tabular-nums;
-  font-size: 16px;
-  font-weight: 700;
-  margin-right: 6px;
-}
-
-.speed-btn {
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: #e8e8e8;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 6px;
-  padding: 3px 9px;
-  cursor: pointer;
-  transition:
-    background 140ms ease,
-    border-color 140ms ease,
-    transform 140ms ease;
-}
-
-.speed-btn:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.speed-btn:active {
-  transform: translateY(1px);
-}
-
-.speed-btn.active {
-  background: #7b1fa2;
-  border-color: #7b1fa2;
-}
-
 :focus-visible {
   outline: 2px solid #c98ae0;
   outline-offset: 2px;
@@ -122,7 +40,7 @@ body {
 
 .station-card {
   position: absolute;
-  top: 64px;
+  top: 96px;
   right: 16px;
   z-index: 20;
   width: 300px;
@@ -150,6 +68,7 @@ body {
 
 .station-card h2 {
   font-size: 17px;
+  font-weight: 700;
   flex: 1;
 }
 
@@ -277,7 +196,7 @@ body {
 /* --- live line diagram (StripMap) --- */
 .strip {
   position: absolute;
-  top: 64px;
+  top: 96px;
   bottom: 16px;
   left: 16px;
   z-index: 10;
@@ -327,7 +246,7 @@ body {
 
 .strip-toggle-closed {
   position: absolute;
-  top: 64px;
+  top: 96px;
   left: 16px;
   z-index: 10;
   font-size: 11px;
@@ -804,40 +723,11 @@ body {
  * either fits beside it or gets out of its way.
  */
 @media (max-width: 720px) {
-  .header {
-    padding: 8px 10px;
-    gap: 8px;
-    /* Wrap rather than clip. Unwrapped, the clock controls ran ~90px past the
-       right edge of a 393px screen and the sound and time-zone buttons could
-       not be tapped at all. */
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-
-  .header h1 {
-    font-size: 15px;
-  }
-
-  /* The corridor is named in the line diagram; the header does not need to. */
-  .line-badge {
-    display: none;
-  }
-
-  .clock-controls {
-    gap: 4px;
-  }
-
-  .clock-time {
-    font-size: 14px;
-    margin-right: 2px;
-  }
-
   /* A drawer over the scene rather than a column beside it: at this width
      there is no beside. */
-  /* Below the header, which wraps to two rows at this width — at the desktop
-     offset the drawer and the collapsed chip both sat across the clock. */
+  /* Below the header's clock board. */
   .strip {
-    top: 84px;
+    top: 102px;
     bottom: 10px;
     left: 10px;
     width: min(72vw, 280px);
@@ -861,7 +751,7 @@ body {
   }
 
   .strip-toggle-closed {
-    top: 84px;
+    top: 102px;
     left: 10px;
     font-size: 13px;
     padding: 10px 14px;
@@ -908,7 +798,6 @@ body {
  * mouse, while a narrow desktop window has one.
  */
 @media (pointer: coarse) {
-  .speed-btn,
   .ticket-key,
   .strip-toggle,
   .card-close {
