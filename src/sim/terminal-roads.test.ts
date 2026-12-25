@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import { network, timetables, trackLayout } from '../app-data'
+import { trainStates } from './simulate'
+import { planTermini, type TerminusRoads } from './terminal-roads'
+import type { TurnbackRun } from './turnback'
+import type { ServiceType } from './types'
+
+const H = 3600
+/** A run into or out of the made-up terminus 'end', on Line 1 in and Line 0 out. */
+const run = (id: string, way: 'in' | 'out', t: number, serviceType: ServiceType = 'slow'): TurnbackRun =>
+  way === 'in'
+    ? { id, serviceType, direction: 'up', lineId: 1, cars: 12, first: { stationId: 'far', t: t - H }, last: { stationId: 'end', t } }
+    : { id, serviceType, direction: 'down', lineId: 0, cars: 12, first: { stationId: 'end', t }, last: { stationId: 'far', t: t + H } }
+const both = { ins: new Set(['1:12']), outs: new Set(['0:12']) }
+const terminus = (over: Partial<TerminusRoads> = {}): TerminusRoads => ({
+  stationId: 'end',
+  arriveDirection: 'up',
+  arriveLines: [1],
+  leaveLines: [0],
+  roads: ['1', '2'],
+  spare: 0,
+  ownLine: false,
+  ways: [
+    { road: '1', ...both },
+    { road: '2', ...both },
+  ],
+  ...over,
+})
+const any = () => true
+
+describe('the roads at a terminus', () => {
+  it('turns a Rake round only onto a road free for its whole stay; with every road taken, it goes to the car shed', () => {
+    const plan = planTermini(
+      [run('a', 'in', 8 * H), run('b', 'in', 8 * H + 60), run('c', 'in', 8 * H + 120), run('a2', 'out', 8 * H + 900), run('b2', 'out', 8 * H + 960), run('c2', 'out', 8 * H + 1020)],
+      any,
+      [terminus()],
+    )
+    expect([...plan.next]).toEqual([
+      ['a', 'a2'],
+      ['b', 'b2'],
+    ])
+    expect([plan.toRoad.get('a'), plan.toRoad.get('b')]).toEqual(['1', '2'])
+    expect([plan.fromRoad.get('a2'), plan.fromRoad.get('b2')]).toEqual(['1', '2']) // it leaves from where it stood
+  })
+
+  it('keeps its spare roads free of turning Rakes, for the trains that only call', () => {
+    const plan = planTermini([run('a', 'in', 8 * H), run('b', 'in', 8 * H + 60), run('a2', 'out', 8 * H + 900), run('b2', 'out', 8 * H + 960)], any, [terminus({ spare: 1 })])
+    expect([...plan.next]).toEqual([['a', 'a2']])
+    expect(plan.toRoad.get('b')).toBe('2') // b only calls: in, and off to the car shed
+    expect(plan.fromRoad.get('b2')).toBe('2') // and b2's Rake comes out from there onto the free road
+  })
+
+  it('uses a road only the ways its rails go: in from the Line, and out onto the next run’s', () => {
+    const t = terminus({ ways: [{ road: '1', ins: new Set(['1:12']), outs: new Set() }, { road: '2', ...both }] })
+    const plan = planTermini([run('a', 'in', 8 * H), run('a2', 'out', 8 * H + 900)], any, [t])
+    expect(plan.toRoad.get('a')).toBe('2')
+  })
+
+  it('turns a Rake off the roads, on its own Line’s platform and one at a time, only where the terminus allows it', () => {
+    const runs = [run('a', 'in', 8 * H), run('b', 'in', 8 * H + 60), run('c', 'in', 8 * H + 120), run('a2', 'out', 8 * H + 900), run('b2', 'out', 8 * H + 960), run('c2', 'out', 8 * H + 1020)]
+    const one = terminus({ roads: ['1'], ways: [{ road: '1', ...both }] })
+    expect(planTermini(runs, any, [one]).next.size).toBe(1)
+    const plan = planTermini(runs, any, [{ ...one, ownLine: true }])
+    expect(plan.next.size).toBe(2)
+    expect(plan.toRoad.get('b')).toBeUndefined() // b turns on its own Line
+  })
+
+  it('gives its roads only to the kinds of Service they are for', () => {
+    const plan = planTermini([run('fast', 'in', 8 * H, 'fast'), run('back', 'out', 8 * H + 900, 'fast')], any, [terminus({ serviceTypes: ['slow'] })])
+    expect(plan.toRoad.size + plan.fromRoad.size).toBe(0)
+    expect(plan.next.get('fast')).toBe('back') // turned as anywhere else, on its own Line
+  })
+})
+
+describe('the real day at the termini with roads', () => {
+  const byId = new Map(timetables.map((tt) => [tt.def.id, tt]))
+  // Sampled every 30 s through the day: what stands where.
+  const samples = (stationId: string) => {
+    const c = network.stations.find((s) => s.id === stationId)!.chainageM
+    const out: { t: number; road: string | null; lineId: number; turning: boolean; id: string; serviceType: string; direction: string }[][] = []
+    for (let t = 4 * H; t < 25 * H; t += 30)
+      out.push(
+        trainStates(timetables, t)
+          .filter((s) => Math.abs(s.chainageM - c) < 1 && s.dwelling && s.parkedYardId === null)
+          .map((s) => {
+            // A road is the one at this Station: arrived at here, or left from here.
+            const tt = byId.get(s.id)!
+            const road = tt.stops[tt.stops.length - 1].id === stationId && s.toRoad ? s.toRoad : tt.stops[0].id === stationId ? s.fromRoad : null
+            return { t, road, lineId: s.lineId, turning: s.turning, id: s.id, serviceType: s.serviceType, direction: s.direction }
+          }),
+      )
+    return out
+  }
+
+  it('never has two trains at once on one of Churchgate’s roads, and stands at most three Rakes there turning round', () => {
+    for (const here of samples('churchgate')) {
+      const roads = here.flatMap((s) => (s.road ? [s.road] : []))
+      expect(new Set(roads).size, `${here[0]?.t}: ${roads}`).toBe(roads.length)
+      expect(here.filter((s) => s.turning).length).toBeLessThanOrEqual(3)
+    }
+  }, 60_000)
+
+  it('runs most of Borivali’s slow trains from Churchgate into the bays, platforms 1 and 2, and never two at once on one road', () => {
+    const into = timetables.filter((tt) => tt.stops[tt.stops.length - 1].id === 'borivali' && tt.def.serviceType === 'slow' && tt.def.direction === 'down' && tt.def.lineId === 0)
+    const bays = into.filter((tt) => tt.roads?.to === '1' || tt.roads?.to === '2').length
+    expect(bays / into.length).toBeGreaterThan(0.5)
+    expect(into.some((tt) => tt.roads?.to === '4')).toBe(true) // platform 4 when both are taken
+    for (const here of samples('borivali')) {
+      const roads = here.flatMap((s) => (s.road && s.serviceType === 'slow' ? [s.road] : []))
+      expect(new Set(roads).size).toBe(roads.length)
+    }
+    // Only slow trains use them, and each road has its baked ways in and out.
+    expect(timetables.some((tt) => tt.def.serviceType !== 'slow' && (tt.roads?.to && tt.stops[tt.stops.length - 1].id === 'borivali'))).toBe(false)
+    expect((trackLayout.roads ?? []).filter((r) => r.station === 'borivali').map((r) => r.road)).toEqual(['1', '2', '4'])
+  }, 60_000)
+})

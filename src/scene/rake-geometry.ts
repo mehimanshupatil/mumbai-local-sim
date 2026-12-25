@@ -5,7 +5,7 @@
  * ballast can never drift from where it's actually rendered (ticket #17).
  */
 import type { NetworkData } from '../data/network-types'
-import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout, type TurnbackPath } from '../data/track-layout'
+import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout } from '../data/track-layout'
 import { trackForLine } from '../sim/lines'
 import { PLATFORM_LENGTH_M } from './config'
 import type { Projection } from './projection'
@@ -177,32 +177,77 @@ export function trackLateralAtChainage(layout: TrackLayout, line: number, chaina
   return here + smoothstep(intoShift / shift) * (there - here)
 }
 
-const turnbackIndex = new WeakMap<TrackLayout, Map<string, { tb: TurnbackPath; path: Float32Array }>>()
+/**
+ * A stretch where a train is drawn along a baked path of its own, not its
+ * Line's: from cut `fromK`, every 5 m (`path`, the lateral in metres). Below
+ * the path's chainage it is drawn on Line `below`, above it on `above`.
+ */
+export interface PathPiece {
+  fromK: number
+  path: Float32Array
+  below: number
+  above: number
+}
 
-/** The baked path of a Rake turned round at `stationId` from Line `from` onto `to` (TrackLayout.turnbacks), if any. */
-export function turnbackPath(layout: TrackLayout, stationId: string, from: number, to: number, cars: number): { tb: TurnbackPath; path: Float32Array } | null {
-  let index = turnbackIndex.get(layout)
+const pieceIndex = new WeakMap<TrackLayout, Map<string, PathPiece>>()
+const unrolled = (cm: number[]) => {
+  let at = 0
+  return Float32Array.from(cm, (d) => (at += d) / 100)
+}
+function pieces(layout: TrackLayout): Map<string, PathPiece> {
+  let index = pieceIndex.get(layout)
   if (!index) {
     index = new Map()
     for (const tb of layout.turnbacks ?? []) {
-      let cm = 0
-      index.set(`${tb.station}:${tb.from}:${tb.to}:${tb.cars}`, { tb, path: Float32Array.from(tb.cm, (d) => (cm += d) / 100) })
+      const down = tb.to % 2 === 0 // down Lines are even, and run up the chainage
+      index.set(`turn:${tb.station}:${tb.from}:${tb.to}:${tb.cars}`, { fromK: tb.fromK, path: unrolled(tb.cm), below: down ? tb.from : tb.to, above: down ? tb.to : tb.from })
     }
-    turnbackIndex.set(layout, index)
+    for (const r of layout.roads ?? [])
+      for (const p of r.paths) index.set(`road:${r.station}:${r.road}:${p.way}:${p.line}:${p.cars}`, { fromK: p.fromK, path: unrolled(p.cm), below: p.line, above: p.line })
+    pieceIndex.set(layout, index)
   }
-  return index.get(`${stationId}:${from}:${to}:${cars}`) ?? null
+  return index
 }
 
-/** Where a turned Rake is drawn: on its path where it has one, before it (in travel) on the Line it arrived on, beyond it on its own. */
-export function turnbackLateral(layout: TrackLayout, turn: { tb: TurnbackPath; path: Float32Array }, chainageM: number): number {
-  const { tb, path } = turn
-  const f = chainageM / (layout.lineDetail?.stepM ?? 5) - tb.fromK
-  const down = tb.to % 2 === 0 // down Lines are even, and run up the chainage
-  if (f < 0) return trackLateralAtChainage(layout, down ? tb.from : tb.to, chainageM)
-  if (f > path.length - 1) return trackLateralAtChainage(layout, down ? tb.to : tb.from, chainageM)
-  const i = Math.min(path.length - 2, Math.floor(f))
-  return path[i] + (path[i + 1] - path[i]) * (f - i)
+/** A Rake turned round at a Station off its terminal roads: from the Line it came in on onto `to`, over the crossovers (TrackLayout.turnbacks). */
+export function turnbackPiece(layout: TrackLayout, stationId: string, from: number, to: number, cars: number): PathPiece | null {
+  return pieces(layout).get(`turn:${stationId}:${from}:${to}:${cars}`) ?? null
 }
+
+/** A train running into a terminal road from Line `line`, or out of it onto `line` (TrackLayout.roads). */
+export function roadPiece(layout: TrackLayout, stationId: string, road: string, way: 'in' | 'out', line: number, cars: number): PathPiece | null {
+  return pieces(layout).get(`road:${stationId}:${road}:${way}:${line}:${cars}`) ?? null
+}
+
+/** Where a terminal road's train stands with its cab: the road's nose, by chainage (TrackLayout.roads). */
+export function roadNoseM(layout: TrackLayout, stationId: string, road: string): number | null {
+  return (layout.roads ?? []).find((r) => r.station === stationId && r.road === road)?.noseM ?? null
+}
+
+/**
+ * Where a train is drawn across the corridor: on whichever of its path pieces
+ * runs there; past a piece, within PIECE_REACH_M of it, on the Line that
+ * piece says; otherwise on its own Line.
+ */
+export function pathLateral(layout: TrackLayout, lineId: number, own: PathPiece[] | null, chainageM: number): number {
+  if (!own || !own.length) return trackLateralAtChainage(layout, lineId, chainageM)
+  const stepM = layout.lineDetail?.stepM ?? 5
+  let nearest: { piece: PathPiece; below: boolean; d: number } | null = null
+  for (const piece of own) {
+    const f = chainageM / stepM - piece.fromK
+    const last = piece.path.length - 1
+    if (f >= 0 && f <= last) {
+      const i = Math.min(last - 1, Math.floor(f))
+      return piece.path[i] + (piece.path[i + 1] - piece.path[i]) * (f - i)
+    }
+    const d = (f < 0 ? -f : f - last) * stepM
+    if (!nearest || d < nearest.d) nearest = { piece, below: f < 0, d }
+  }
+  if (nearest && nearest.d <= PIECE_REACH_M) return trackLateralAtChainage(layout, nearest.below ? nearest.piece.below : nearest.piece.above, chainageM)
+  return trackLateralAtChainage(layout, lineId, chainageM)
+}
+/** How far past a path piece its Lines hold: further than any Rake stands beyond one. */
+const PIECE_REACH_M = 1000
 
 /** How far a cab's nose runs out past its half of the coach pitch, in the model. */
 export const NOSE_L = 0.65
@@ -275,11 +320,11 @@ export function railPoint(
   alongOffset: number,
   lineId: number | null,
   out: { x: number; z: number },
-  turn: { tb: TurnbackPath; path: Float32Array } | null = null,
+  own: PathPiece[] | null = null,
 ) {
   const pose = poseAt(track, chainageM, alongOffset)
   const at = chainageM + alongOffset / track.scale
-  const lateral = lineId === null ? 0 : turn ? turnbackLateral(layout, turn, at) : trackLateralAtChainage(layout, lineId, at)
+  const lateral = lineId === null ? 0 : pathLateral(layout, lineId, own, at)
   // Same normal convention as offsetPolyline: left of travel = (-dz, dx).
   out.x = pose.x - Math.cos(pose.angleRad) * lateral
   out.z = pose.z + Math.sin(pose.angleRad) * lateral

@@ -22,8 +22,11 @@ import {
   platformNoseOffsetM,
   roadForSlot,
   railPoint,
-  turnbackLateral,
-  turnbackPath,
+  pathLateral,
+  roadNoseM,
+  roadPiece,
+  turnbackPiece,
+  type PathPiece,
 } from './rake-geometry'
 import { trackForLineAt } from '../sim/lines'
 import { MARKER_PX, RakeMarkers } from './rake-markers'
@@ -102,6 +105,8 @@ export function Fleet({
       }),
     )
   }, [network, timetables])
+  /** Where each Service starts and ends: the Stations its terminal roads are at. */
+  const endsOf = useMemo(() => new Map(timetables.map((tt) => [tt.def.id, { first: tt.stops[0].id, last: tt.stops[tt.stops.length - 1].id }])), [timetables])
   const displayCell = useRef(new Map<string, number>())
   useEffect(() => {
     let cancelled = false
@@ -177,14 +182,29 @@ export function Fleet({
       const nextStopChainageM = stationChainageById.get(state.nextStopId) ?? state.chainageM
       const parked = state.parkedYardId !== null
       const lengthM = rakeLengthM(state.cars)
-      // A Rake turned round at its first stop leaves from where it stood, on
-      // the Line it came in on, and crosses to its own (TrackLayout.turnbacks).
+      const ends = endsOf.get(state.id)
+      // Where it is drawn off its Line: out of the terminal road it leaves
+      // from, or (a Rake turned round at its first stop) from where it stood on
+      // the Line it came in on, across to its own (TrackLayout.turnbacks); and
+      // into the terminal road it arrives at (TrackLayout.roads).
       const turned = state.turnedFrom
-      const turn = turned && !parked ? turnbackPath(layout, turned.stationId, turned.lineId, state.lineId, state.cars) : null
+      const out = parked || !ends || !state.fromRoad ? null : roadPiece(layout, ends.first, state.fromRoad, 'out', state.lineId, state.cars)
+      const turnPiece = parked || out || !turned ? null : turnbackPiece(layout, turned.stationId, turned.lineId, state.lineId, state.cars)
+      const into = parked || !ends || !state.toRoad ? null : roadPiece(layout, ends.last, state.toRoad, 'in', state.lineId, state.cars)
+      const own = [out, turnPiece, into].filter((p): p is PathPiece => p !== null)
+      const turn = own.length ? own : null
+      const fromNose = out && ends && state.fromRoad ? roadNoseM(layout, ends.first, state.fromRoad) : null
+      const toNose = into && ends && state.toRoad ? roadNoseM(layout, ends.last, state.toRoad) : null
       // Where the cab stops at the next halt and the last one: the stop marks
-      // at the real platforms' ends, ahead of the Station in travel.
+      // at the real platforms' ends, ahead of the Station in travel; at a
+      // terminal road, its nose.
       const ahead = (stationId: string | undefined) => {
-        if (turn && turned && stationId === turned.stationId) {
+        const c = stationId ? stationChainageById.get(stationId) : undefined
+        // (All ahead of the Station in travel: a stop mark's nose is by chainage.)
+        if (c !== undefined && ends && stationId === ends.last && toNose !== null) return dirSign * (toNose - c)
+        // Leaving a road, it stood with its nose at the road's: its new front is a Rake length back.
+        if (c !== undefined && ends && stationId === ends.first && fromNose !== null) return dirSign * (fromNose + dirSign * lengthM - c)
+        if (turnPiece && turned && stationId === turned.stationId) {
           // It came in the other way and stood with its nose there; its new
           // front is a Rake length back (as scripts/bake-tracks.ts has it).
           const n = stopNoses?.get(stopKey(stationId, turned.lineId, state.direction === 'down' ? 'up' : 'down')) ?? PLATFORM_NOSE_OFFSET_M
@@ -194,10 +214,18 @@ export function Fleet({
         return n === undefined ? undefined : dirSign * n
       }
       const lastStopId = stationAt(state.chainageM - dirSign * state.legDistanceM)
+      // On a terminal road, it queues behind no other train: each road holds one.
+      const road =
+        ends && state.toRoad && state.nextStopId === ends.last
+          ? `${ends.last}#${state.toRoad}`
+          : ends && state.fromRoad && (state.nextStopId === ends.first || lastStopId === ends.first)
+            ? `${ends.first}#${state.fromRoad}`
+            : null
       return {
         state,
         dirSign,
         turn,
+        road,
         lengthM,
         // Capped below, so keep the unclamped pull-up distance to hand.
         wantOffset: parked
@@ -216,7 +244,7 @@ export function Fleet({
     const lines = new Map<string, typeof rakes>()
     for (const r of rakes) {
       if (r.state.parkedYardId !== null) continue
-      const key = `${trackForLineAt(sections, r.state.lineId, r.state.chainageM)}:${r.state.direction}`
+      const key = r.road ?? `${trackForLineAt(sections, r.state.lineId, r.state.chainageM)}:${r.state.direction}`
       const line = lines.get(key)
       if (line) line.push(r)
       else lines.set(key, [r])
@@ -294,7 +322,7 @@ export function Fleet({
       }
       // The far view: a cab marker at the middle of the rake.
       const mid = poseAt(track, trackChainageM, refOffset - (dirSign * lengthM) / 2)
-      const midLateral = yardTrack ? 0 : turn ? turnbackLateral(layout, turn, state.chainageM) : trackLateralAtChainage(layout, state.lineId, state.chainageM)
+      const midLateral = yardTrack ? 0 : turn ? pathLateral(layout, state.lineId, turn, state.chainageM) : trackLateralAtChainage(layout, state.lineId, state.chainageM)
       const mx = mid.x + -Math.cos(mid.angleRad) * midLateral
       const mz = mid.z + Math.sin(mid.angleRad) * midLateral
       const my = heightfield.railY(mx, mz) + MARKER_Y

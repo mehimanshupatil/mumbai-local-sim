@@ -14,7 +14,8 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeContext } from '../src/data/context'
 import type { NetworkData } from '../src/data/network-types'
-import { buildRails, cumulative, type P } from '../src/data/rail-build'
+import { ADDED_RAILS } from '../src/data/added-rails'
+import { buildRails, cumulative, withAddedRails, type P } from '../src/data/rail-build'
 import { encodeBlock, BLOCK_M, CHUNK_M, type RailsIndex, type Block } from '../src/data/rails-blocks'
 import { createProjection } from '../src/scene/projection'
 import { corridorLocator, osmRailWays, platformOutlines } from '../src/scene/railway-context'
@@ -29,7 +30,11 @@ const headHalf = Math.max(...(kit.rail.profile as [number, number][]).filter(([,
 const network = JSON.parse(readFileSync(resolve(ROOT, 'src/data/western.json'), 'utf8')) as NetworkData
 const projection = createProjection(network)
 const railway = decodeContext(readFileSync(resolve(ROOT, 'public/context/railway.pbf')))
-const ways = osmRailWays(railway, projection)
+// OSM's rails, and the few of our own (src/data/added-rails.ts) laid in among them.
+const ways = withAddedRails(
+  osmRailWays(railway, projection),
+  ADDED_RAILS.map((r) => ({ service: r.service, points: r.points.map((q) => projection.toScene(q) as P) })),
+)
 // Where the railway ends besides its sidings: OSM's buffer stops, and the platforms a terminal road runs into.
 const stops = decodeContext(readFileSync(resolve(ROOT, 'public/context/buffers.pbf'))).features.flatMap((f) =>
   f.geometry.type === 'Point' ? [projection.toScene(f.geometry.coordinates as [number, number]) as P] : [],

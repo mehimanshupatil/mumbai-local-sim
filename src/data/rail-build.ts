@@ -331,6 +331,42 @@ function nearRing(q: P, rings: P[][], m: number): boolean {
   return false
 }
 
+/** How near an added rail's end must lie to the line it joins. */
+const ADDED_SNAP_M = 0.5
+
+/**
+ * The ways with rails of our own laid in (src/data/added-rails.ts): each end
+ * put onto the nearest running line within ADDED_SNAP_M as a vertex of it,
+ * so the build joins them there as it joins OSM's own, with a turnout.
+ */
+export function withAddedRails(ways: Way[], added: { points: P[]; service: string }[]): Way[] {
+  const out = ways.map((w) => ({ ...w, points: w.points.slice() }))
+  for (const rail of added) {
+    const ends = [rail.points[0], rail.points[rail.points.length - 1]].map((q) => {
+      let best: { way: number; at: number; p: P; d: number } | null = null
+      for (let way = 0; way < out.length; way++) {
+        const w = out[way]
+        if (w.service) continue
+        for (let i = 1; i < w.points.length; i++) {
+          const a = w.points[i - 1], b = w.points[i]
+          const ab = sub(b, a)
+          const t = Math.max(0, Math.min(1, dot(sub(q, a), ab) / dot(ab, ab)))
+          const p: P = [a[0] + ab[0] * t, a[1] + ab[1] * t]
+          const d = dist(p, q)
+          if (!best || d < best.d) best = { way, at: i, p, d }
+        }
+      }
+      if (!best || best.d > ADDED_SNAP_M) throw new Error(`an added rail's end, at ${q.map((v) => v.toFixed(1))}, is on no running line`)
+      const { way, at, p } = best
+      const pts = out[way].points
+      if (dist(pts[at - 1], p) > 0.01 && dist(pts[at], p) > 0.01) pts.splice(at, 0, p)
+      return dist(pts[at - 1], p) <= 0.01 ? pts[at - 1] : pts[at]
+    })
+    out.push({ points: [ends[0], ...rail.points.slice(1, -1), ends[1]], service: rail.service })
+  }
+  return out
+}
+
 export function buildRails(ways: Way[], profile: RailProfile, ends: Ends = {}): Built {
   const G = profile.gauge
   const key = (p: P) => `${Math.round(p[0] * NODE_CM)},${Math.round(p[1] * NODE_CM)}`

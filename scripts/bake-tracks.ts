@@ -28,11 +28,12 @@ import { fileURLToPath } from 'node:url'
 import { decodeContext } from '../src/data/context'
 import { decodeBlock, type RailsIndex } from '../src/data/rails-blocks'
 import type { NetworkData } from '../src/data/network-types'
-import { type TrackLayout, type TrackLayoutSection, type TurnbackPath } from '../src/data/track-layout'
+import type { TerminalRoad, TrackLayout, TrackLayoutSection, TurnbackPath } from '../src/data/track-layout'
 import { createProjection } from '../src/scene/projection'
 import { PLATFORM_NOSE_OFFSET_M, trackLateralAtChainage } from '../src/scene/rake-geometry'
 import { rakeLengthM } from '../src/scene/rake-coaches'
-import { corridorLocator, platformOutlines } from '../src/scene/railway-context'
+import { corridorLocator, platformOutlines, type PlatformOutline } from '../src/scene/railway-context'
+import { TERMINAL_ROADS } from '../src/data/terminal-roads'
 import { stopKey, stopMarks } from '../src/scene/stop-marks'
 import { buildRealDay, possibleTurns, type RealService } from '../src/sim/turnback'
 import { buildTrainTrack, poseAt, type TrainTrack } from '../src/scene/track-geometry'
@@ -58,6 +59,14 @@ const CUT_HALF_M = 45
 export const SECTION_MARGIN_M = 500
 /** Crossings closer than this are one track mapped twice. */
 const SAME_TRACK_M = 1.5
+/**
+ * What a Section's Track run pays, each 25 m, for each rail it passes over
+ * between its Tracks, and how many it may: enough that a loop beside them is
+ * passed over where it saves the Tracks a jump, never so cheap that a run
+ * skips a running line it could take.
+ */
+const SKIP_COST = 0.2
+const MAX_SKIPPED = 1
 /** Crossings closer than this are not two neighbouring running tracks. */
 const MIN_SPACING_M = 3.4
 /**
@@ -280,6 +289,27 @@ function crossings(
   return out.filter((v, i) => i === 0 || v - out[i - 1] > sameM)
 }
 
+/**
+ * Every choice of n of a cut's crossings, in order and sensibly spaced, that
+ * passes over at most MAX_SKIPPED rails between its first and last.
+ */
+function runsOf(c: number[], n: number): number[][] {
+  const out: number[][] = []
+  const pick = (from: number, run: number[], skipped: number) => {
+    if (run.length === n) {
+      if (evenlySpaced(run)) out.push(run)
+      return
+    }
+    for (let i = from; i < c.length; i++) {
+      const more = run.length ? skipped + (i - from) : skipped
+      if (more > MAX_SKIPPED) break
+      pick(i + 1, [...run, c[i]], more)
+    }
+  }
+  pick(0, [], 0)
+  return out
+}
+
 function evenlySpaced(o: number[]): boolean {
   for (let i = 1; i < o.length; i++) if (o[i] - o[i - 1] < MIN_SPACING_M) return false
   return true
@@ -432,14 +462,11 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
     // switching to another set of rails costs a jump. Choosing cut by cut
     // could not see that, and slid the Tracks from one rail to the next
     // wherever a station adds a platform line, as at Borivali.
-    const candidates = cuts.map((c) => {
-      const out: number[][] = []
-      for (let s0 = 0; s0 + n <= c.length; s0++) {
-        const run = c.slice(s0, s0 + n)
-        if (evenlySpaced(run)) out.push(run)
-      }
-      return out
-    })
+    // A run may pass over a rail between its Tracks, at SKIP_COST a cut: a
+    // loop at a station, as at Borivali, where platform 4's road ends at
+    // crossovers and the Tracks run on either side of it.
+    const candidates = cuts.map((c) => runsOf(c, n))
+    const skipped = candidates.map((runs, i) => runs.map((run) => cuts[i].indexOf(run[n - 1]) - cuts[i].indexOf(run[0]) + 1 - n))
     const usable = candidates.map((c, i) => (c.length ? i : -1)).filter((i) => i >= 0)
     const exact = usable.filter((i) => inSection(i) && cuts[i].length === n).length
     const step = (a: number[], b: number[]) => a.reduce((e, v, t) => e + (v - b[t]) ** 2, 0) / n
@@ -453,7 +480,7 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
       candidates[i].forEach((run, k) => {
         let best = Infinity
         prev.forEach((p, a) => {
-          const c = cost[u - 1][a] + step(p, run)
+          const c = cost[u - 1][a] + step(p, run) + SKIP_COST * skipped[i][k]
           if (c < best) {
             best = c
             from[u][k] = a
@@ -533,7 +560,10 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
   const paths = linePaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout)
   layout.lines = paths.lines
   layout.lineDetail = paths.detail
-  layout.turnbacks = turnbackPaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout, projection)
+  const bakedRails = { segments: baked, near: indexSegments(baked, 50) }
+  const outlines = platformOutlines(decodeContext(readFileSync(RAILWAY)), projection, corridorLocator(centre), network)
+  layout.turnbacks = turnbackPaths(network, centre, bakedRails, layout, outlines)
+  layout.roads = terminalRoads(network, centre, bakedRails, layout, outlines)
   return { layout, report }
 }
 
@@ -564,20 +594,18 @@ const TURNBACK_MAX_STEP_M = 1.6
 function turnbackPaths(
   network: NetworkData,
   centre: TrainTrack,
-  baked: { segments: Segment[]; near: ReturnType<typeof indexSegments> },
+  baked: BakedRails,
   layout: TrackLayout,
-  projection: ReturnType<typeof createProjection>,
+  outlines: PlatformOutline[],
 ): TurnbackPath[] {
   const services = (JSON.parse(readFileSync(TIMETABLE, 'utf8')) as { services: RealService[] }).services
   const day = buildRealDay(network, services)
-  const railway = decodeContext(readFileSync(RAILWAY))
-  const platforms = platformOutlines(railway, projection, corridorLocator(centre), network).map((p) => p.ring)
+  const platforms = outlines.map((p) => p.ring)
   const noses = new Map(stopMarks(network, day, layout, centre, platforms).map((m) => [stopKey(m.stationId, m.lineId, m.direction), m.nose]))
   const chainage = new Map(network.stations.map((s) => [s.id, s.chainageM]))
   // Every turn the timetable could ask for (down Lines are even: src/sim/types.ts).
   const wanted = possibleTurns(services).map((t) => ({ station: t.stationId, from: t.from, to: t.to, cars: t.cars, d: t.to % 2 === 0 ? (1 as const) : (-1 as const) }))
-  const lastK = Math.floor(network.lengthM / LINE_DETAIL_STEP_M)
-  const endK = Math.round(LINE_END_M / LINE_DETAIL_STEP_M)
+  const kOf = cutIndex(network)
   const out: TurnbackPath[] = []
   const barred: string[] = []
   for (const w of wanted) {
@@ -586,70 +614,275 @@ function turnbackPaths(
     // reaches back from it, so its new front is a Rake length the other side.
     const arrNose = st - w.d * (noses.get(stopKey(w.station, w.from, w.d > 0 ? 'up' : 'down')) ?? PLATFORM_NOSE_OFFSET_M)
     const depNose = arrNose + w.d * rakeLengthM(w.cars === 15 ? 15 : 12)
-    const kOf = (m: number) => Math.max(-endK, Math.min(lastK + endK, Math.round(m / LINE_DETAIL_STEP_M)))
-    const k0 = kOf(arrNose - w.d * TURNBACK_REAR_M)
     const kHeld = kOf(depNose + w.d * TURNBACK_FRONT_M)
-    const kEnd = kOf(depNose + w.d * TURNBACK_REACH_M)
-    const ks: number[] = []
-    for (let k = k0; w.d > 0 ? k <= kEnd : k >= kEnd; k += w.d) ks.push(k)
-    const held = (k: number) => (w.d > 0 ? k <= kHeld : k >= kHeld)
-    const landed = (i: number) => (ks.length - 1 - i) * LINE_DETAIL_STEP_M <= TURNBACK_LAND_M
-    const states = ks.map((k, i) => {
-      const m = k * LINE_DETAIL_STEP_M
-      if (held(k)) return [{ o: trackLateralAtChainage(layout, w.from, m), cost: 0 }]
-      const target = trackLateralAtChainage(layout, w.to, m)
-      if (landed(i)) return [{ o: target, cost: 0 }]
-      const pose = poseAt(centre, m)
-      const row = crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M, 0.02)
-      return [...row.map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) })), { o: target, cost: OFF_RAIL_COST }]
-    })
-    let cost = states[0].map((s) => s.cost)
-    const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
-    for (let i = 1; i < states.length; i++) {
-      const prev = states[i - 1]
-      const back = new Int32Array(states[i].length)
-      cost = states[i].map((s, b) => {
-        let best = Infinity
-        let at = -1
-        for (let a = 0; a < prev.length; a++) {
-          const d = Math.abs(prev[a].o - s.o)
-          const c = cost[a] + STEP_WEIGHT * d * d + (d > FINE_MAX_STEP_M ? LEAP_COST : 0)
-          if (c < best) [best, at] = [c, a]
-        }
-        back[b] = at
-        return best + s.cost
-      })
-      from.push(back)
-    }
-    const path = new Array<number>(states.length)
-    let b = cost.indexOf(Math.min(...cost))
-    for (let i = states.length - 1; i >= 0; i--) {
-      path[i] = states[i][b].o
-      b = from[i][b]
-    }
+    const path = railPath(
+      centre,
+      baked,
+      cuts(kOf(arrNose - w.d * TURNBACK_REAR_M), kOf(depNose + w.d * TURNBACK_REACH_M)),
+      (k, left) => {
+        const m = k * LINE_DETAIL_STEP_M
+        if (w.d > 0 ? k <= kHeld : k >= kHeld) return trackLateralAtChainage(layout, w.from, m)
+        return left <= TURNBACK_LAND_M ? trackLateralAtChainage(layout, w.to, m) : null
+      },
+      (k) => trackLateralAtChainage(layout, w.to, k * LINE_DETAIL_STEP_M),
+    )
     // No crossover takes it across within reach: no turn here (src/sim/turnback.ts CanTurn).
-    if (path.some((o, i) => i > 0 && Math.abs(o - path[i - 1]) > TURNBACK_MAX_STEP_M)) {
-      barred.push(`${w.station} ${w.from}->${w.to} (${w.cars})`)
-      continue
-    }
-    // Up the chainage, lightly smoothed as the Lines are.
-    const up = smoothed(w.d > 0 ? path : [...path].reverse(), FINE_SMOOTH_PASSES)
-    let prevCm = 0
-    out.push({
-      station: w.station,
-      from: w.from,
-      to: w.to,
-      cars: w.cars,
-      fromK: Math.min(k0, kEnd),
-      cm: up.map((o) => {
-        const cm = Math.round(o * 100)
-        const step = cm - prevCm
-        prevCm = cm
-        return step
-      }),
-    })
+    if (!path) barred.push(`${w.station} ${w.from}->${w.to} (${w.cars})`)
+    else out.push({ station: w.station, from: w.from, to: w.to, cars: w.cars, ...path })
   }
   console.log(`turnbacks: ${out.length} paths; no crossover within ${TURNBACK_REACH_M} m for ${barred.length}: ${barred.join(', ')}`)
+  return out
+}
+
+type BakedRails = { segments: Segment[]; near: ReturnType<typeof indexSegments> }
+
+/** The detail cut at a chainage, within the Line paths' reach past both ends. */
+function cutIndex(network: NetworkData): (m: number) => number {
+  const lastK = Math.floor(network.lengthM / LINE_DETAIL_STEP_M)
+  const endK = Math.round(LINE_END_M / LINE_DETAIL_STEP_M)
+  return (m) => Math.max(-endK, Math.min(lastK + endK, Math.round(m / LINE_DETAIL_STEP_M)))
+}
+
+/** Every cut from `k0` to `k1`, in that order. */
+function cuts(k0: number, k1: number): number[] {
+  const out: number[] = []
+  for (let k = k0; k0 <= k1 ? k <= k1 : k >= k1; k += k0 <= k1 ? 1 : -1) out.push(k)
+  return out
+}
+
+/** The baked rails across the corridor at a detail cut. */
+function railsAt(centre: TrainTrack, baked: BakedRails, k: number): number[] {
+  const pose = poseAt(centre, k * LINE_DETAIL_STEP_M)
+  return crossings(baked.segments, baked.near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M, 0.02)
+}
+
+/**
+ * A train's path over cuts `ks`, in the order it runs: held to `fixed(k,
+ * left)` where that gives an offset (`left`, the metres to the last cut);
+ * elsewhere on whichever baked rail, wanting `target(k)`, moving only as a
+ * train through a turnout can (the Viterbi of linePaths). Null where no
+ * crossover takes it across (a step over TURNBACK_MAX_STEP_M). Returned up
+ * the chainage, lightly smoothed as the Lines are, in centimetres from cut
+ * `fromK`, each the change from the one before.
+ */
+function railPath(
+  centre: TrainTrack,
+  baked: BakedRails,
+  ks: number[],
+  fixed: (k: number, left: number) => number | null,
+  target: (k: number) => number,
+): { fromK: number; cm: number[] } | null {
+  const states = ks.map((k, i) => {
+    const held = fixed(k, (ks.length - 1 - i) * LINE_DETAIL_STEP_M)
+    if (held !== null) return [{ o: held, cost: 0 }]
+    const want = target(k)
+    return [...railsAt(centre, baked, k).map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - want) ** 2, TARGET_CAP_M ** 2) })), { o: want, cost: OFF_RAIL_COST }]
+  })
+  let cost = states[0].map((s) => s.cost)
+  const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
+  for (let i = 1; i < states.length; i++) {
+    const prev = states[i - 1]
+    const back = new Int32Array(states[i].length)
+    cost = states[i].map((s, b) => {
+      let best = Infinity
+      let at = -1
+      for (let a = 0; a < prev.length; a++) {
+        const d = Math.abs(prev[a].o - s.o)
+        const c = cost[a] + STEP_WEIGHT * d * d + (d > FINE_MAX_STEP_M ? LEAP_COST : 0)
+        if (c < best) [best, at] = [c, a]
+      }
+      back[b] = at
+      return best + s.cost
+    })
+    from.push(back)
+  }
+  const path = new Array<number>(states.length)
+  let b = cost.indexOf(Math.min(...cost))
+  for (let i = states.length - 1; i >= 0; i--) {
+    path[i] = states[i][b].o
+    b = from[i][b]
+  }
+  if (path.some((o, i) => i > 0 && Math.abs(o - path[i - 1]) > TURNBACK_MAX_STEP_M)) return null
+  const upward = ks.length < 2 || ks[1] > ks[0]
+  const up = smoothed(upward ? path : [...path].reverse(), FINE_SMOOTH_PASSES)
+  let prevCm = 0
+  return {
+    fromK: Math.min(ks[0], ks[ks.length - 1]),
+    cm: up.map((o) => {
+      const cm = Math.round(o * 100)
+      const step = cm - prevCm
+      prevCm = cm
+      return step
+    }),
+  }
+}
+
+/** A terminal road's cab stops this far short of its platform's far end. */
+const ROAD_NOSE_SHORT_M = 10
+/** ...and this far short of the end of its rails (a buffer stop). */
+const ROAD_BUFFER_SHORT_M = 8
+/** How far back along a road its path in starts from where the cab stops, its rails followed for it. */
+const ROAD_REACH_M = 3000
+/** How far past its new front a train leaving a road may run before it is on its own Line. */
+const ROAD_OUT_REACH_M = 2500
+/** A road beside a platform runs within this of its edge. */
+const ROAD_BESIDE_M = 6
+/** A point of the road within this of the platform's outline is beside it. */
+const ROAD_ALONG_M = 6
+/** ...and a platform runs on past a gap no longer than this, where its outline narrows away from the road. */
+const ROAD_ALONG_GAP_M = 30
+/** A platform with no Station of its own counts as this one's within this of it (Borivali's platform 1, 650 m south). */
+const ROAD_PLATFORM_REACH_M = 1500
+/** ...and none further off the centreline than this is the Route's (a metro's, a goods yard's). */
+const ROAD_OFF_CORRIDOR_M = 80
+
+/**
+ * Each terminal road (src/data/terminal-roads.ts, TrackLayout.roads): the
+ * track beside its OSM platform (on an island `a;b`, road a on its lower-offset
+ * side), followed along the baked rails; where a train running in stops,
+ * ROAD_NOSE_SHORT_M short of the platform's far end or ROAD_BUFFER_SHORT_M
+ * short of the rails' end, whichever comes first; and its paths, as
+ * turnbackPaths makes them: in from each arriving Line, held to the road
+ * along the whole Rake standing there, and out onto each leaving Line from
+ * where it stands. A path no crossover makes is left out, and the road is
+ * not used that way.
+ */
+function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRails, layout: TrackLayout, outlines: PlatformOutline[]): TerminalRoad[] {
+  const kOf = cutIndex(network)
+  const out: TerminalRoad[] = []
+  const pointAt = (k: number, o: number): Point => {
+    const pose = poseAt(centre, k * LINE_DETAIL_STEP_M)
+    return [pose.x - Math.cos(pose.angleRad) * o, pose.z + Math.sin(pose.angleRad) * o]
+  }
+  const toRing = (q: Point, ring: Point[]) => {
+    let best = Infinity
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length]
+      const sx = b[0] - a[0], sz = b[1] - a[1]
+      const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * sx + (q[1] - a[1]) * sz) / (sx * sx + sz * sz || 1)))
+      best = Math.min(best, Math.hypot(q[0] - a[0] - t * sx, q[1] - a[1] - t * sz))
+    }
+    return best
+  }
+  // Where a point lies along the centreline and off it: stepped along from
+  // `fromM`, past the Route's ends too (poseAt carries straight on), where the
+  // corridor locator stops at chainage 0 and Churchgate's platforms run on.
+  const place = (q: Point, fromM: number) => {
+    let m = fromM
+    let lateralM = 0
+    for (let i = 0; i < 8; i++) {
+      const pose = poseAt(centre, m)
+      const dx = q[0] - pose.x, dz = q[1] - pose.z
+      const step = dx * Math.sin(pose.angleRad) + dz * Math.cos(pose.angleRad)
+      lateralM = -dx * Math.cos(pose.angleRad) + dz * Math.sin(pose.angleRad)
+      m += step
+      if (Math.abs(step) < 0.01) break
+    }
+    return { chainageM: m, lateralM }
+  }
+  for (const at of TERMINAL_ROADS) {
+    const d = at.arriveDirection === 'down' ? 1 : -1
+    const stationM = network.stations.find((s) => s.id === at.stationId)!.chainageM
+    for (const road of at.roads) {
+      // Its platforms: an island's ref names both its roads.
+      const platforms = outlines.flatMap((p) => {
+        const refs = (p.ref ?? '').split(';')
+        if (!refs.includes(road)) return []
+        const spots = p.ring.map((q) => place(q, stationM))
+        const midM = spots.reduce((s, l) => s + l.chainageM, 0) / spots.length
+        if (spots.some((l) => Math.abs(l.lateralM) > ROAD_OFF_CORRIDOR_M) || Math.abs(midM - stationM) > ROAD_PLATFORM_REACH_M) return []
+        if (p.stationId !== at.stationId && p.stationId !== null) return []
+        const side = refs.length === 2 ? (refs[0] === road ? -1 : 1) : 0
+        return [{ ring: p.ring, midM, side }]
+      })
+      if (!platforms.length) throw new Error(`no platform ${road} at ${at.stationId} in OSM`)
+      const midK = kOf(platforms.reduce((s, p) => s + p.midM, 0) / platforms.length)
+      // The track beside each platform there, on the side its ref says; for a
+      // road between two platforms, the one beside both.
+      const rails = railsAt(centre, baked, midK)
+      const beside = rails.filter((o) =>
+        platforms.every((p) => {
+          if (toRing(pointAt(midK, o), p.ring) > ROAD_BESIDE_M) return false
+          if (p.side === 0) return true
+          const inside = [-1, 1].map((s) => toRing(pointAt(midK, o + s * 3), p.ring))
+          return p.side < 0 ? inside[1] < inside[0] : inside[0] < inside[1]
+        }),
+      )
+      if (!beside.length) throw new Error(`no track beside platform ${road} at ${at.stationId}`)
+      const seed = beside.reduce((a, o) => (Math.min(...platforms.map((p) => toRing(pointAt(midK, o), p.ring))) < Math.min(...platforms.map((p) => toRing(pointAt(midK, a), p.ring))) ? o : a))
+      // Followed both ways from there, along its rails.
+      const back = cuts(midK, kOf(midK * LINE_DETAIL_STEP_M - d * (ROAD_REACH_M + 500)))
+      const ahead = cuts(midK, kOf(midK * LINE_DETAIL_STEP_M + d * 600))
+      const lateral = new Map<number, number>([[midK, seed]])
+      followRails(back.slice(1).map((k) => railsAt(centre, baked, k)), seed).forEach((o, i) => lateral.set(back[i + 1], o))
+      followRails(ahead.slice(1).map((k) => railsAt(centre, baked, k)), seed).forEach((o, i) => lateral.set(ahead[i + 1], o))
+      const onRoad = (k: number) => lateral.get(k) ?? seed
+      // Its platform's two ends along it, and where its rails end ahead.
+      const along = (ks: number[]) => {
+        let last = ks[0]
+        for (const k of ks) {
+          if (platforms.some((p) => toRing(pointAt(k, onRoad(k)), p.ring) < ROAD_ALONG_M)) last = k
+          else if (Math.abs(k - last) * LINE_DETAIL_STEP_M > ROAD_ALONG_GAP_M) break
+        }
+        return last * LINE_DETAIL_STEP_M
+      }
+      const far = along(ahead)
+      const near = along(back)
+      let railEnd = Infinity * d
+      for (const k of ahead) {
+        if (!railsAt(centre, baked, k).some((o) => Math.abs(o - onRoad(k)) < 0.3)) {
+          railEnd = k * LINE_DETAIL_STEP_M
+          break
+        }
+      }
+      const noseM = d > 0 ? Math.min(far - ROAD_NOSE_SHORT_M, railEnd - ROAD_BUFFER_SHORT_M) : Math.max(far + ROAD_NOSE_SHORT_M, railEnd + ROAD_BUFFER_SHORT_M)
+      const lengthM = d * (noseM - near)
+      const paths: TerminalRoad['paths'] = []
+      const barred: string[] = []
+      for (const cars of [12, 15] as const) {
+        const len = rakeLengthM(cars)
+        if (len > lengthM) continue
+        const tail = noseM - d * len
+        for (const line of at.arriveLines) {
+          // In: from the Line ROAD_REACH_M back, onto the road by the Rake's tail.
+          const kTail = kOf(tail - d * TURNBACK_REAR_M)
+          const path = railPath(
+            centre,
+            baked,
+            cuts(kOf(noseM - d * ROAD_REACH_M), kOf(noseM + d * TURNBACK_FRONT_M)),
+            (k, left) => {
+              if (d > 0 ? k >= kTail : k <= kTail) return onRoad(k)
+              return ROAD_REACH_M - left <= TURNBACK_LAND_M ? trackLateralAtChainage(layout, line, k * LINE_DETAIL_STEP_M) : null
+            },
+            onRoad,
+          )
+          if (path) paths.push({ way: 'in', line, cars, ...path })
+          else barred.push(`in from ${line} (${cars})`)
+        }
+        for (const line of at.leaveLines) {
+          // Out: the other way, from behind where the Rake stands, off the road past its new front.
+          const kFront = kOf(tail - d * TURNBACK_FRONT_M)
+          const path = railPath(
+            centre,
+            baked,
+            cuts(kOf(noseM + d * TURNBACK_REAR_M), kOf(tail - d * ROAD_OUT_REACH_M)),
+            (k, left) => {
+              if (d > 0 ? k >= kFront : k <= kFront) return onRoad(k)
+              return left <= TURNBACK_LAND_M ? trackLateralAtChainage(layout, line, k * LINE_DETAIL_STEP_M) : null
+            },
+            (k) => trackLateralAtChainage(layout, line, k * LINE_DETAIL_STEP_M),
+          )
+          if (path) paths.push({ way: 'out', line, cars, ...path })
+          else barred.push(`out to ${line} (${cars})`)
+        }
+      }
+      out.push({ station: at.stationId, road, noseM: Math.round(noseM * 10) / 10, lengthM: Math.round(lengthM), paths })
+      console.log(
+        `road ${at.stationId} ${road}: beside ${seed.toFixed(1)} m, nose ${noseM.toFixed(0)}, ${Math.round(lengthM)} m, ${paths.length} paths` +
+          (barred.length ? `; no crossover for ${barred.join(', ')}` : ''),
+      )
+    }
+  }
   return out
 }
 
