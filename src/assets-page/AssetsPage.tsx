@@ -2,29 +2,37 @@
  * Our own assets, each to turn and look at (#79): the coach in its four
  * types, a 12- and a 15-coach rake, every piece of the track kit with its
  * measurements, the baked rails round any turnout, and the platform kit,
- * piece by piece and put together on a made-up island. A page of its own
+ * piece by piece and put together on a made-up island, and the signs,
+ * equipment and overhead kits beside the line. A page of its own
  * (assets.html), so the sim loads none of it; it reuses the sim's loaders,
  * so what is shown is what the sim draws.
  */
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { Box3, BoxGeometry, type Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { CATALOGUE, type Assembly, type Entry } from './catalogue'
+import { CATALOGUE, type Assembly, type Entry, type Kit } from './catalogue'
+import oheLayout from '../../scripts/ohe/layout.json'
 import { coachMeshes, type Placement } from './coach-meshes'
 import { RailsPlan } from './RailsPlan'
 import { loadCoachModel, type CoachModel, type CoachModelType, type CoachPartName } from '../scene/coach-model'
 import { LAMP_UNIFORMS } from '../scene/coach-livery'
 import { TIER_PARTS } from '../scene/coach-fleet'
 import { rakeCoaches } from '../scene/rake-coaches'
-import { loadPlatformKit, placeKit } from '../scene/PlatformKit'
+import { atlasMaterial, loadPlatformKit, placeKit } from '../scene/PlatformKit'
 import { PLATFORM_COLOR, PLATFORM_H } from '../scene/StationDressing'
 import { dressPlatform, RailIndex, type Placement as KitPlacement, type Pt } from '../scene/platform-layout'
 
 /** The track kit's GLBs, each fetched only when shown. */
 const TRACK_GLBS = import.meta.glob('../../assets/track/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
+/** The signs, lineside and overhead kits' GLBs, likewise. */
+const KIT_GLBS = import.meta.glob('../../assets/{signs,lineside,ohe}/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
+const kitGlb = async (kit: Kit, piece: string) => {
+  const url = await KIT_GLBS[`../../assets/${kit}/${piece}.glb`]()
+  return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)).scene as Group
+}
 
 type Level = 'near' | 'saloon' | 'far'
 const LEVEL_PARTS: Record<Level, CoachPartName[]> = {
@@ -108,6 +116,106 @@ function TrackPiece({ piece }: { piece: string }) {
     return gltf.scene as Group
   }, [piece])
   return <Shown objects={scene ? [scene] : []} />
+}
+
+/** The kilometre a post's plate shows here. */
+const SHOWN_KM = 12
+
+/**
+ * A piece of the signs, lineside or overhead kit; a kilometre post's plate
+ * painted from the sim's atlas, as the sim paints it.
+ */
+function KitPiece({ kit, piece }: { kit: Kit; piece: string }) {
+  const scene = useAsync(async () => {
+    const g = await kitGlb(kit, piece)
+    if (kit === 'signs' && piece !== 'warning-board') {
+      const base = `${import.meta.env.BASE_URL}models/signs/`
+      const [faces, atlas] = await Promise.all([
+        fetch(`${base}faces.json`).then((r) => r.json() as Promise<{ tileW: number; tileH: number; cols: number; rows: number; half: number }>),
+        new TextureLoader().loadAsync(`${base}km.png`),
+      ])
+      atlas.colorSpace = SRGBColorSpace
+      atlas.flipY = false
+      const tile = piece === 'km-post' ? SHOWN_KM : faces.half
+      g.traverse((o) => {
+        const m = o as Mesh
+        if (!m.isMesh || (m.material as MeshStandardMaterial).name !== 'face') return
+        m.material = atlasMaterial(m.material as MeshStandardMaterial, atlas, faces, 0)
+        const n = m.geometry.getAttribute('position').count
+        const at = new Float32Array(n * 2)
+        for (let i = 0; i < n; i++) at.set([tile % faces.cols, Math.floor(tile / faces.cols)], 2 * i)
+        m.geometry.setAttribute('aTile', new BufferAttribute(at, 2))
+      })
+    }
+    return g
+  }, [kit, piece])
+  return <Shown objects={scene ? [scene] : []} />
+}
+
+/**
+ * The overhead pieces put together as the sim puts them, on the ballast bed
+ * at 0: a track carried by a mast and its arm, and 27 m on a portal across
+ * three tracks, the wires running along all three and, at their near end,
+ * down to anchor masts.
+ */
+function OheTogether() {
+  const O = oheLayout
+  const objects = useAsync(async () => {
+    const [mast, arm, boom, drop, anchor] = await Promise.all(['mast', 'cantilever', 'portal-boom', 'drop', 'anchor'].map((p) => kitGlb('ohe', p)))
+    const tracks = [0, -4.5, -9]
+    const gap = O.PLACE.MAST_GAP
+    const put = (src: Group, x: number, z: number, sx = 1) => {
+      const o = src.clone()
+      o.position.set(x, 0, z)
+      o.scale.x = sx
+      return o
+    }
+    const wires: number[] = []
+    const left = tracks[2] - gap
+    const right = tracks[0] + gap
+    // Each track's wires end at z 20 and run on down to an anchor mast beyond, to one side.
+    const END = 20
+    const R = O.ANCHOR.RUN
+    const anchors: [number, number, number][] = [
+      [tracks[0], right, END + R],
+      [tracks[1], left, END + R + 10],
+      [tracks[2], left, END + R],
+    ]
+    const anchorObjs = anchors.map(([x, ax, az]) => {
+      const dx = ax - x
+      const dz = az - END
+      const l = Math.hypot(dx, dz)
+      const o = anchor.clone()
+      o.position.set(ax, 0, az)
+      o.rotation.y = Math.atan2(-dz / l, dx / l)
+      const ix = ax - (dx / l) * 0.8
+      const iz = az - (dz / l) * 0.8
+      wires.push(x, O.BED + O.WIRE.CONTACT, END, ix, O.BED + O.ANCHOR.CONTACT_AT, iz)
+      wires.push(x, O.BED + O.WIRE.CATENARY, END, ix, O.BED + O.ANCHOR.CATENARY_AT, iz)
+      return o
+    })
+    for (const x of tracks) {
+      for (const h of [O.WIRE.CONTACT, O.WIRE.CATENARY]) wires.push(x, O.BED + h, END, x, O.BED + h, -50)
+      for (let z = END - O.WIRE.DROPPER; z >= -50; z -= O.WIRE.DROPPER) wires.push(x, O.BED + O.WIRE.CONTACT, z, x, O.BED + O.WIRE.CATENARY, z)
+    }
+    const geo = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(wires), 3))
+    // Turned a quarter so the page's camera, from the side, sees the arm and boom broadside.
+    const all = new Group()
+    all.rotation.y = Math.PI / 2
+    all.add(
+      put(mast, right, 0),
+      put(arm, right, 0, gap / O.CANTILEVER.REACH),
+      put(mast, right, -27),
+      put(mast, left, -27),
+      put(boom, left, -27, right - left),
+      ...tracks.map((x) => put(drop, x, -27)),
+      ...anchorObjs,
+      new LineSegments(geo, new LineBasicMaterial({ color: '#2b2a28' })),
+    )
+    all.updateMatrixWorld(true)
+    return [all]
+  }, [])
+  return <Shown objects={objects ?? []} />
 }
 
 /** A made-up island 200 m long and 10 m wide, a track down each side. */
@@ -224,6 +332,7 @@ function Viewer({ entry, level, night, doorStyles }: { entry: Entry; level: Leve
         {entry.kind === 'rake' && <Rake cars={entry.cars} level={level} />}
         {entry.kind === 'track' && <TrackPiece piece={entry.piece} />}
         {entry.kind === 'platform' && <PlatformPiece piece={entry.piece} assembly={entry.assembly} />}
+        {entry.kind === 'kit' && (entry.piece ? <KitPiece kit={entry.kit} piece={entry.piece} /> : <OheTogether />)}
       </Suspense>
       <OrbitControls makeDefault />
     </Canvas>
@@ -303,7 +412,7 @@ export function AssetsPage() {
               ))}
             </div>
           )}
-          {(entry.kind === 'track' || entry.kind === 'platform') && (
+          {(entry.kind === 'track' || entry.kind === 'platform' || entry.kind === 'kit') && (
             <dl>
               {entry.facts.map(([k, v]) => (
                 <div key={k}>
