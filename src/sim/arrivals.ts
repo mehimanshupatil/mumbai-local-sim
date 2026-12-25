@@ -5,7 +5,7 @@
  */
 import type { SimTime } from './clock'
 import type { Timetable } from './simulate'
-import type { Direction, ServiceType } from './types'
+import type { Direction, RakeLength, ServiceType } from './types'
 
 export interface Arrival {
   serviceId: string
@@ -15,6 +15,8 @@ export interface Arrival {
   departT: SimTime
   /** Final stop of the service, for the "towards X" line. */
   terminusId: string
+  /** Coaches in the Rake, which a platform board shows. */
+  cars: RakeLength
 }
 
 export function nextArrivals(
@@ -36,6 +38,7 @@ export function nextArrivals(
       arriveT: stop.arriveT,
       departT: stop.departT,
       terminusId: tt.stops[tt.stops.length - 1].id,
+      cars: tt.def.cars ?? 12,
     })
   }
   return out.sort((a, b) => a.arriveT - b.arriveT).slice(0, count)
