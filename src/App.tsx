@@ -8,9 +8,9 @@ declare global {
 }
 import { FollowTicket } from './FollowTicket'
 import { Header } from './header/Header'
+import { RoutePanel } from './route/RoutePanel'
 import { Scene } from './scene/Scene'
 import { StationCard } from './StationCard'
-import { StripMap } from './StripMap'
 import { useApplyTheme } from './ui/theme'
 
 export function App() {
@@ -45,7 +45,7 @@ export function App() {
     <div className="app">
       <Header />
       <Scene focus={focus} onFocus={setFocus} />
-      <StripMap focus={focus} onFocus={setFocus} />
+      <RoutePanel focus={focus} onFocus={setFocus} />
       {focus.mode === 'station' && (
         <StationCard stationId={focus.stationId} onClose={() => setFocus({ mode: 'free' })} />
       )}

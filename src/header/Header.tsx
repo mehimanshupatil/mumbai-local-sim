@@ -14,9 +14,9 @@ export function Header() {
     <header className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start gap-3 font-sans text-ink">
       <div className="pointer-events-auto flex items-stretch overflow-hidden rounded-board bg-surface shadow-board ring-1 ring-line">
         <div className="flex items-center gap-3 px-3 py-2">
-          <StationClock t={t} className="size-[52px] max-sm:size-11" />
+          <StationClock t={t} className="size-[52px] narrow:size-11" />
           <div className="leading-none">
-            <div className="text-[26px] font-bold tracking-tight tabular-nums max-sm:text-[22px]" aria-label={`Time ${formatSimTime(t)}`}>
+            <div className="text-[26px] font-bold tracking-tight tabular-nums narrow:text-[22px]" aria-label={`Time ${formatSimTime(t)}`}>
               {formatSimTime(t)}
             </div>
             <div className="mt-1.5">
@@ -24,7 +24,7 @@ export function Header() {
             </div>
           </div>
         </div>
-        <div className="flex flex-col justify-center bg-sign px-3 text-sign-ink max-sm:hidden">
+        <div className="flex flex-col justify-center bg-sign px-3 text-sign-ink narrow:hidden">
           <h1 className="text-[15px] leading-tight font-extrabold tracking-wide uppercase">Mumbai Local</h1>
           <div lang="mr" className="text-[13px] leading-tight font-semibold">
             मुंबई लोकल · पश्चिम मार्ग

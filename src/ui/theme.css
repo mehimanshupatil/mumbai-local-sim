@@ -14,6 +14,9 @@
 @import '@fontsource/doto/700.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Phones and small tablets: NARROW_MAX_PX in src/viewport.ts, which CSS cannot
+   read, so it is stated here too. Change both together. */
+@custom-variant narrow (@media (max-width: 720px));
 
 @theme {
   --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
@@ -43,6 +46,7 @@
   --color-slow: var(--slow);
   --color-fast: var(--fast);
   --color-ac: var(--ac);
+  --color-express: var(--express);
 }
 
 :root {
@@ -55,6 +59,7 @@
   --slow: #2b63c9;
   --fast: #c9341f;
   --ac: #0a8276;
+  --express: #8a4f1f;
 }
 
 :root.dark {
@@ -67,6 +72,7 @@
   --slow: #86a8f2;
   --fast: #f3826f;
   --ac: #50d6c4;
+  --express: #e0a36b;
 }
 
 @layer components {
