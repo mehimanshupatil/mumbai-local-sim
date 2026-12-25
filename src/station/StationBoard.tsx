@@ -57,7 +57,7 @@ function DepartureRow({ a, now, running, onFollow }: { a: Arrival; now: SimTime;
           type="button"
           onClick={() => onFollow(a.serviceId)}
           aria-label={`Follow ${a.serviceType} train ${a.serviceId} to ${destination}, ${a.cars} coaches, ${eta === 0 ? 'due now' : `in ${eta} minutes`}`}
-          className={`focus-ring press hover:bg-white/5 ${row}`}
+          className={`focus-ring press hover:bg-white/5 focus-visible:ring-led focus-visible:ring-offset-board ${row}`}
         >
           {cells}
         </button>

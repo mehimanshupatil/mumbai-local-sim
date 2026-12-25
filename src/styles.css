@@ -1,9 +1,3 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
 html,
 body,
 #root {
@@ -15,13 +9,9 @@ body,
   overflow: hidden;
 }
 
+/* Behind the scene while it loads. */
 body {
-  font-family: system-ui, -apple-system, sans-serif;
-  /* The browser's own, as before Tailwind's reset (1.5): the panels not yet
-     restyled (#134-#137) are laid out on it. */
-  line-height: normal;
   background: #0b0e14;
-  color: #e8e8e8;
 }
 
 .app {
@@ -31,11 +21,6 @@ body {
 
 .app canvas {
   display: block;
-}
-
-:focus-visible {
-  outline: 2px solid #c98ae0;
-  outline-offset: 2px;
 }
 
 /* --- follow ticket (FollowTicket.tsx, printed by ticket-printer.ts) ---
@@ -49,20 +34,6 @@ body {
   --ticket-form: #7a4a2c;
   --ticket-band: #7d4527;
   --ticket-band-ink: #fbf1e2;
-  --machine-top: #2a2f3a;
-  --machine-bottom: #1b1f27;
-  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.follow-ticket {
-  position: absolute;
-  right: 24px;
-  bottom: 20px;
-  z-index: 20;
-  width: 448px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
 }
 
 /* The ticket overlays the scene like a caption: drags pass through it to the
@@ -214,17 +185,6 @@ body {
   clip-path: none;
 }
 
-.ticket-machine {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  margin-top: -2px;
-  padding: 10px 12px 12px;
-  border-radius: 10px 10px 12px 12px;
-  background: linear-gradient(var(--machine-top), var(--machine-bottom));
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 10px 28px rgba(0, 0, 0, 0.4);
-}
-
 .ticket-slot {
   position: relative;
   height: 8px;
@@ -248,79 +208,6 @@ body {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.5));
 }
 
-.ticket-machine-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #9aa4b5;
-}
-
-.ticket-lamp {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #4cd07a;
-  box-shadow: 0 0 6px #4cd07a;
-}
-
-.ticket-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.ticket-key {
-  flex: 1 0 auto;
-  padding: 7px 6px;
-  border: 0;
-  border-radius: 5px;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  color: #d8dde6;
-  background: linear-gradient(#3a404d, #30353f);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 2px 0 #12151b;
-  cursor: pointer;
-  transition: color 150ms ease-out, transform 160ms var(--ease-out-strong);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ticket-key:hover {
-    color: #fff;
-  }
-}
-
-.ticket-key:active {
-  transform: translateY(1px);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 1px 0 #12151b;
-}
-
-.ticket-key:focus-visible {
-  outline: 2px solid #c79be0;
-  outline-offset: 2px;
-}
-
-.ticket-key[aria-pressed='true'] {
-  background: linear-gradient(#8b3fb0, #7b1fa2);
-  color: #fff;
-}
-
-.ticket-key-stop {
-  background: linear-gradient(#5a2a2a, #4a2222);
-}
-
-.ticket-hint {
-  margin-top: 8px;
-  font-size: 11px;
-  text-align: center;
-  color: #9aa4b5;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ticket {
     transform: none !important;
@@ -330,48 +217,3 @@ body {
     clip-path: none;
   }
 }
-
-/* --- phones and small tablets -----------------------------------------
- * The breakpoint is NARROW_MAX_PX in src/viewport.ts, stated twice because
- * CSS cannot read a TS constant — change one and change the other.
- *
- * The rule the whole section follows: the scene is the app. Everything here
- * either fits beside it or gets out of its way.
- */
-@media (max-width: 720px) {
-  /* The machine is 448px wide: on a phone it sits centred, scaled to fit. */
-  .follow-ticket {
-    right: auto;
-    left: 50%;
-    bottom: 10px;
-    transform: translateX(-50%);
-  }
-}
-
-/* Narrower than the 448px machine: shrink it, layout and all, to fit. */
-@media (max-width: 470px) {
-  .follow-ticket {
-    zoom: 0.84;
-  }
-}
-
-@media (max-width: 390px) {
-  .follow-ticket {
-    zoom: 0.76;
-  }
-}
-
-/* --- touch ------------------------------------------------------------
- * Sized for a fingertip rather than a cursor, and keyed on the pointer
- * rather than the width: a touchscreen laptop is wide and still has no
- * mouse, while a narrow desktop window has one.
- */
-@media (pointer: coarse) {
-  .ticket-key {
-    padding: 8px 12px;
-    /* A fingertip, not a cursor: the buttons were 31px tall with padding
-       alone. */
-    min-height: 40px;
-  }
-}
-
