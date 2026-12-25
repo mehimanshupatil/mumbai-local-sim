@@ -1,0 +1,43 @@
+{
+  "_": "Lineside signs, metres. Our own approximations of the posts and boards seen along Indian Railways lines; no drawing is copied, and the wording on the boards is our own. z up from the ballast top beside the track.",
+  "POST": {
+    "_": "Kilometre post: a concrete post with a painted plate standing on top of it, the plate across the line so a train reads it head on, the kilometre on both faces.",
+    "SECTION": 0.16,
+    "HEIGHT": 1.0,
+    "PLATE_W": 0.5,
+    "PLATE_H": 0.36,
+    "PLATE_T": 0.04,
+    "RIM": 0.025
+  },
+  "HALF_POST": {
+    "_": "Half-kilometre post: the same, lower and with a smaller plate.",
+    "SECTION": 0.12,
+    "HEIGHT": 0.7,
+    "PLATE_W": 0.3,
+    "PLATE_H": 0.24,
+    "PLATE_T": 0.035,
+    "RIM": 0.02
+  },
+  "WARNING": {
+    "_": "Warning board on the approach to a station: a yellow board banded black, on two steel posts, facing the trains coming in.",
+    "BOARD_W": 1.1,
+    "BOARD_H": 0.8,
+    "BOARD_T": 0.04,
+    "BOARD_Z": 1.9,
+    "BANDS": 2,
+    "BAND_H": 0.14,
+    "POST_D": 0.08,
+    "POST_GAP": 0.8
+  },
+  "PLACE": {
+    "_": "Where the sim stands them (src/scene/lineside-signs.ts reads these from kit.json): the gap from the outermost Track's centre to the sign, and how far before a station its warning board stands.",
+    "CLEAR": 3.2,
+    "WARNING_BEFORE": 900
+  },
+  "FACE": {
+    "_": "The kilometre plates' atlas (faces.ts): one tile per kilometre, then the half-kilometre tile.",
+    "TILE_W": 192,
+    "TILE_H": 138,
+    "COLS": 16
+  }
+}

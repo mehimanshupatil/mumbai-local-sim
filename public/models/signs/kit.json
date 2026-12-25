@@ -1,0 +1,28 @@
+{
+ "pieces": {
+  "km-post": {
+   "kind": "post",
+   "height": 1.3599999999999999,
+   "plate": [
+    0.5,
+    0.36
+   ]
+  },
+  "half-post": {
+   "kind": "post",
+   "height": 0.94,
+   "plate": [
+    0.3,
+    0.24
+   ]
+  },
+  "warning-board": {
+   "kind": "board",
+   "height": 2.7
+  }
+ },
+ "place": {
+  "CLEAR": 3.2,
+  "WARNING_BEFORE": 900
+ }
+}

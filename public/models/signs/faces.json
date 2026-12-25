@@ -1,0 +1,9 @@
+{
+ "_": "Written by pnpm bake:signs (scripts/signs/faces.ts). Tile k is kilometre k; the last tile is the half-kilometre plate. Tile i sits at column i % cols, row floor(i / cols), from the top left.",
+ "tileW": 192,
+ "tileH": 138,
+ "cols": 16,
+ "rows": 8,
+ "kms": 124,
+ "half": 125
+}
