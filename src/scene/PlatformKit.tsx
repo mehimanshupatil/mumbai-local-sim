@@ -108,7 +108,7 @@ export interface Kitset {
 }
 
 /** A material showing one tile of its atlas per instance (attribute aTile). */
-function atlasMaterial(m: MeshStandardMaterial, tex: Texture, a: Atlas, glow: number): MeshStandardMaterial {
+export function atlasMaterial(m: MeshStandardMaterial, tex: Texture, a: Atlas, glow: number): MeshStandardMaterial {
   const out = m.clone()
   out.map = tex
   out.color = new Color('#ffffff')

@@ -18,6 +18,7 @@
     "bake:coach": "tsx scripts/bake-coach.ts",
     "bake:track": "tsx scripts/bake-track.ts",
     "bake:platform": "tsx scripts/bake-platform.ts",
+    "bake:signs": "tsx scripts/bake-signs.ts",
     "bake:rails": "tsx scripts/bake-rails.ts"
   },
   "dependencies": {

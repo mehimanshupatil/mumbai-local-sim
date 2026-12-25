@@ -4,6 +4,7 @@ import { City } from './City'
 import { TrackKit } from './TrackKit'
 import { PlatformKit } from './PlatformKit'
 import { StopMarks } from './StopMarks'
+import { LinesideSigns } from './LinesideSigns'
 import { stopKey, stopMarks } from './stop-marks'
 import { Canvas } from '@react-three/fiber'
 import { MapControls } from '@react-three/drei'
@@ -41,6 +42,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   const projection = useMemo(() => createProjection(network), [])
   const railwayContext = useRailwayContext(network, projection)
   const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [projection])
+  // OSM's platform outlines, which the lineside signs keep off.
+  const platformRings = useMemo(() => railwayContext?.platforms.map((p) => p.ring) ?? [], [railwayContext])
   // Where each train stops at each halt, at its real platform's end; the
   // stop marks there, and Fleet's trains pulled up to them.
   const marks = useMemo(
@@ -152,6 +155,14 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           <TrackKit heightfield={heightfield} />
           {railwayContext && <City rails={railwayContext.rails} heightfield={heightfield} projection={projection} />}
           {marks && <StopMarks marks={marks} heightfield={heightfield} />}
+          {railwayContext && (
+            <LinesideSigns
+              track={centerTrack}
+              rails={railwayContext.rails}
+              platforms={platformRings}
+              heightfield={heightfield}
+            />
+          )}
           {railwayContext && (
             <PlatformKit
               platforms={railwayContext.platforms}
