@@ -302,7 +302,7 @@ function resample(points: XZ[], step: number): XZ[] {
 }
 
 /** A GeoJSON area's rings in scene metres: outer ring first, open; null if it is no area. */
-function areaRings(geometry: Geometry, projection: Projection): XZ[][][] {
+export function areaRings(geometry: Geometry, projection: Projection): XZ[][][] {
   const ring = (r: Position[]) => {
     const pts = r.map((q) => projection.toScene([q[0], q[1]]))
     const [f, l] = [pts[0], pts[pts.length - 1]]

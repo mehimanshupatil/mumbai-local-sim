@@ -1,0 +1,185 @@
+/**
+ * Where the lineside equipment stands (#126):
+ *
+ * - cable troughs along both cesses, on the ballast bed just beyond the
+ *   outermost Track, broken wherever a rail, a platform or a bridge leaves
+ *   no room;
+ * - a location box beside each turnout's toe, on whichever side is clear,
+ *   always on the bed;
+ * - a relay hut at each station, a little way off its platforms' ends;
+ * - boundary walls along the railway's edge through the city, south of
+ *   Virar, and a fence beyond, broken at stations, bridges, roads and
+ *   buildings, never closer than WALL_CLEAR to any rail.
+ *
+ * Troughs and boxes stand on the ballast bed, huts and walls on the ground.
+ * Pieces are posed by `away`, the unit vector from the track outward: the
+ * kit's pieces have the track on their -x side.
+ */
+import type { NetworkData } from '../data/network-types'
+import type { TrackLayout } from '../data/track-layout'
+import { AreaIndex, BED_REACH_M, frameAt, StripIndex, type Pt } from './lineside-place'
+import { RailIndex } from './platform-layout'
+import type { TrainTrack } from './track-geometry'
+
+export interface EquipmentPlace {
+  TROUGH_GAP: number
+  TROUGH_CLEAR: number
+  BOX_CLEAR: number
+  HUT_GAP: number
+  HUT_CLEAR: number
+  HUT_FROM_STATION: number
+  WALL_GAP: number
+  WALL_CLEAR: number
+  WALL_STEP: number
+  STATION_GAP: number
+}
+
+export type WallStyle = 'wall-precast' | 'wall-brick' | 'fence'
+
+/** A piece's spot: its centre on the ground, and the way out from the track. */
+export interface Spot {
+  x: number
+  z: number
+  away: Pt
+}
+
+/** One bay of a wall or fence, from `a` to `b`, `away` from the track. */
+export interface Bay {
+  style: WallStyle
+  a: Pt
+  b: Pt
+  away: Pt
+}
+
+export interface Equipment {
+  troughs: Pt[][]
+  boxes: Spot[]
+  huts: (Spot & { stationId: string })[]
+  bays: Bay[]
+}
+
+export interface EquipmentInput {
+  place: EquipmentPlace
+  rails: Pt[][]
+  platforms: Pt[][]
+  /** Roads at ground level, each with how far from its centre counts as on it. */
+  roads: { points: Pt[]; pad: number }[]
+  buildings: Pt[][]
+  turnouts: { x: number; z: number; heading: [number, number] }[]
+  /** Bridges over water, by chainage. */
+  crossings: { fromM: number; toM: number }[]
+  /** The station walls give way to a fence beyond (Virar). */
+  fenceFrom: string
+}
+
+const TROUGH_STEP_M = 10
+const BOX_MERGE_M = 12
+const HUT_PUSH_M = 20
+const WALL_PUSH_M = 25
+/** A bridge's ends: no trough or wall within this of one. */
+const BRIDGE_MARGIN_M = 20
+
+/** Consecutive samples further apart than this are not joined. */
+const joinable = (a: Pt, b: Pt, step: number) => Math.hypot(b[0] - a[0], b[1] - a[1]) < step * 1.25
+
+export function linesideEquipment(network: NetworkData, layout: TrackLayout, track: TrainTrack, input: EquipmentInput): Equipment {
+  const P = input.place
+  const end = Math.max(...network.stations.map((s) => s.chainageM))
+  const rails = new RailIndex(input.rails)
+  const platforms = new AreaIndex(input.platforms)
+  const buildings = new AreaIndex(input.buildings)
+  const roads = new StripIndex(input.roads)
+  const onBridge = (c: number) => input.crossings.some((x) => c > x.fromM - BRIDGE_MARGIN_M && c < x.toM + BRIDGE_MARGIN_M)
+  const stations = [...network.stations].sort((a, b) => a.chainageM - b.chainageM)
+  const atStation = (c: number) => stations.some((s) => Math.abs(s.chainageM - c) < P.STATION_GAP)
+  const fenceFrom = stations.find((s) => s.id === input.fenceFrom)?.chainageM ?? Infinity
+
+  // Troughs: one spot per sample, exactly beyond the outermost Track; a run
+  // ends where a spot is not clear.
+  const troughs: Pt[][] = []
+  for (const dir of [1, -1] as const) {
+    let run: Pt[] = []
+    const close = () => {
+      if (run.length >= 2) troughs.push(run)
+      run = []
+    }
+    for (let c = 0; c <= end; c += TROUGH_STEP_M) {
+      const f = frameAt(track, layout, c, dir)
+      const d = f.outer + P.TROUGH_GAP
+      const at: Pt = [f.x + f.lx * d, f.z + f.lz * d]
+      const near = rails.nearest(at)
+      const ok = !onBridge(c) && near >= P.TROUGH_CLEAR && near <= BED_REACH_M && !platforms.contains(at)
+      if (!ok || (run.length && !joinable(run[run.length - 1], at, TROUGH_STEP_M))) close()
+      if (ok) run.push(at)
+    }
+    close()
+  }
+
+  // Location boxes: beside each turnout's toe, the nearer clear side.
+  const boxes: Spot[] = []
+  for (const t of input.turnouts) {
+    const nx = t.heading[1]
+    const nz = -t.heading[0]
+    let best: Spot | null = null
+    for (let d = P.BOX_CLEAR; d <= BED_REACH_M && !best; d += 0.4)
+      for (const s of [1, -1]) {
+        const at: Pt = [t.x + nx * s * d, t.z + nz * s * d]
+        const near = rails.nearest(at)
+        if (near >= P.BOX_CLEAR && near <= BED_REACH_M && !platforms.contains(at) && !roads.covers(at)) {
+          best = { x: at[0], z: at[1], away: [nx * s, nz * s] }
+          break
+        }
+      }
+    if (best && !boxes.some((b) => Math.hypot(b.x - best.x, b.z - best.z) < BOX_MERGE_M)) boxes.push(best)
+  }
+
+  // Relay huts: one per station, off one end of its platforms.
+  const huts: Equipment['huts'] = []
+  for (const s of stations) {
+    found: for (const k of [1, -1])
+      for (const dir of [1, -1] as const) {
+        const c = s.chainageM + k * P.HUT_FROM_STATION
+        if (c < 0 || c > end || onBridge(c)) continue
+        const f = frameAt(track, layout, c, dir)
+        for (let d = f.outer + P.HUT_GAP; d <= f.outer + P.HUT_GAP + HUT_PUSH_M; d += 1) {
+          const at: Pt = [f.x + f.lx * d, f.z + f.lz * d]
+          // The hut's whole footprint, a few metres each way, clear.
+          const corners: Pt[] = [-2.5, 2.5].flatMap((u) => [-2.5, 2.5].map((v): Pt => [at[0] + f.tx * u + f.lx * v, at[1] + f.tz * u + f.lz * v]))
+          if (rails.nearest(at) < P.HUT_CLEAR || corners.some((q) => rails.nearest(q) < P.HUT_CLEAR - 1.5)) continue
+          if ([at, ...corners].some((q) => platforms.contains(q) || buildings.contains(q) || roads.covers(q))) continue
+          huts.push({ x: at[0], z: at[1], away: [f.lx, f.lz], stationId: s.id })
+          break found
+        }
+      }
+  }
+
+  // Walls: the railway's edge, a sample every WALL_STEP, pushed out until
+  // clear of every rail; a gap wherever it would stand on something else.
+  const bays: Bay[] = []
+  for (const dir of [1, -1] as const) {
+    let prev: { at: Pt; style: WallStyle } | null = null
+    for (let c = 0; c <= end; c += P.WALL_STEP) {
+      let here: { at: Pt; style: WallStyle; away: Pt } | null = null
+      if (!atStation(c) && !onBridge(c)) {
+        const f = frameAt(track, layout, c, dir)
+        for (let d = f.outer + P.WALL_GAP; d <= f.outer + P.WALL_GAP + WALL_PUSH_M; d += 1) {
+          const at: Pt = [f.x + f.lx * d, f.z + f.lz * d]
+          if (rails.nearest(at) < P.WALL_CLEAR) continue
+          if (!platforms.contains(at) && !buildings.contains(at) && !roads.covers(at)) here = { at, style: wallStyle(c, dir, stations, fenceFrom), away: [f.lx, f.lz] }
+          break
+        }
+      }
+      if (here && prev && prev.style === here.style && joinable(prev.at, here.at, P.WALL_STEP))
+        bays.push({ style: here.style, a: prev.at, b: here.at, away: here.away })
+      prev = here
+    }
+  }
+  return { troughs, boxes, huts, bays }
+}
+
+/** South of `fenceFrom`, a wall whose style changes from one station to the next; beyond, a fence. */
+function wallStyle(c: number, dir: 1 | -1, stations: { chainageM: number }[], fenceFrom: number): WallStyle {
+  if (c >= fenceFrom) return 'fence'
+  const k = stations.filter((s) => s.chainageM <= c).length
+  return (k + (dir > 0 ? 0 : 1)) % 2 ? 'wall-brick' : 'wall-precast'
+}

@@ -1,0 +1,33 @@
+{
+  "_": "Lineside equipment, metres: our own approximations of what stands along a suburban line, from general knowledge of such fittings; no drawing is copied. Each piece in its own frame: x across the line (the track on -x), y along it, z up from the ground it stands on.",
+  "HUT": {
+    "_": "Relay hut: a small painted brick building with a flat concrete roof, its steel door facing the track.",
+    "L": 4.2, "W": 3.0, "H": 2.8, "ROOF_OVER": 0.2, "ROOF_T": 0.15, "PLINTH": 0.3,
+    "DOOR_W": 1.0, "DOOR_H": 2.0, "VENT": [0.6, 0.3]
+  },
+  "BOX": {
+    "_": "Location box: a steel cabinet on a concrete plinth, its doors facing the track.",
+    "L": 0.8, "W": 0.5, "H": 1.25, "PLINTH": 0.25, "LID_RISE": 0.06
+  },
+  "TROUGH": {
+    "_": "Cable trough: a concrete channel along the cess, standing on the ballast bed beyond the track's shoulder (near-track.ts reaches 3 m). The sim sweeps this section along the line (kit.json `trough`); the piece is 2 m of it to look at.",
+    "W": 0.45, "H": 0.3, "SUNK": 0.0, "PIECE_L": 2.0
+  },
+  "WALL": {
+    "_": "Boundary walls a bay at a time, BAY long, a footing reaching below the ground so a slope leaves no gap. precast: concrete panels slotted between posts; brick: a plastered brick wall with piers, a dark band at its foot.",
+    "BAY": 3.0, "FOOT": 0.6,
+    "PRECAST": { "H": 2.4, "POST": 0.22, "PANEL_T": 0.07, "PANELS": 4, "GAP": 0.03, "CAP": 0.06 },
+    "BRICK": { "H": 2.1, "T": 0.23, "PIER": 0.36, "PIER_H": 2.25, "BAND": 0.35, "COPING": 0.05 }
+  },
+  "FENCE": {
+    "_": "Fence a bay at a time: angle-iron posts and strands of wire.",
+    "BAY": 3.0, "H": 1.8, "POST": 0.05, "STRANDS": 5, "WIRE": 0.012, "FOOT": 0.4
+  },
+  "PLACE": {
+    "_": "Where the sim stands them (src/scene/lineside-equipment.ts reads these from kit.json): gaps from the outermost Track's centre, and the least clearance from any OSM rail.",
+    "TROUGH_GAP": 3.3, "TROUGH_CLEAR": 3.0,
+    "BOX_CLEAR": 2.4,
+    "HUT_GAP": 5.0, "HUT_CLEAR": 4.0, "HUT_FROM_STATION": 220,
+    "WALL_GAP": 5.0, "WALL_CLEAR": 4.0, "WALL_STEP": 3.0, "STATION_GAP": 250
+  }
+}

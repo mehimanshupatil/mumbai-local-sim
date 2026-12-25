@@ -3,11 +3,12 @@
  * real platforms. The scene draws no rails of its own. The geometry
  * is in railway-context.ts; this loads the layers and draws it.
  */
+import { loadContextLayer } from './context-layers'
 import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, DoubleSide, MeshStandardMaterial, ShapeUtils, Vector2 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { decodeContext, type ContextCollection } from '../data/context'
+import type { ContextCollection } from '../data/context'
 import type { NetworkData } from '../data/network-types'
 import { TRACK_LIFT, trackRibbonGeometry } from './track-ribbon'
 import type { Heightfield } from './heightfield'
@@ -45,18 +46,12 @@ export interface RailwayContextData {
   platformStations: Set<string>
 }
 
-async function loadLayer(name: string): Promise<ContextCollection> {
-  const res = await fetch(`${import.meta.env.BASE_URL}context/${name}.pbf`)
-  if (!res.ok) throw new Error(`context ${name}: HTTP ${res.status}`)
-  return decodeContext(new Uint8Array(await res.arrayBuffer()))
-}
-
 /** The OSM railway layers, loaded once and turned into scene geometry. */
 export function useRailwayContext(network: NetworkData, projection: Projection): RailwayContextData | null {
   const [layers, setLayers] = useState<{ railway: ContextCollection; water: ContextCollection } | null>(null)
   useEffect(() => {
     let cancelled = false
-    Promise.all([loadLayer('railway'), loadLayer('water')])
+    Promise.all([loadContextLayer('railway'), loadContextLayer('water')])
       .then(([railway, water]) => {
         if (!cancelled) setLayers({ railway, water })
       })

@@ -7,10 +7,10 @@
  * are let go. The reach grows with the camera's height, so the city's shape
  * reads from above and only the streets round it are drawn from the cab.
  */
+import { loadContextLayer } from './context-layers'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial } from 'three'
-import { decodeContext, type ContextCollection } from '../data/context'
 import { buildCityTile, CITY_TILE_M, prepareCitySteps, type CityStrip, type CityTile } from './city-geometry'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
@@ -27,13 +27,6 @@ const BUILD_MS = 4
 /** The ground the city lies on is never below the sea plane's shore (Terrain.tsx floats inland flats to it). */
 const SHORE_Y = SEA_LEVEL_Y + 0.06
 
-const base = import.meta.env.BASE_URL
-
-async function loadLayer(name: string): Promise<ContextCollection> {
-  const res = await fetch(`${base}context/${name}.pbf`)
-  if (!res.ok) throw new Error(`context ${name}: HTTP ${res.status}`)
-  return decodeContext(new Uint8Array(await res.arrayBuffer()))
-}
 
 function geometry(s: CityStrip): BufferGeometry | null {
   if (!s.indices.length) return null
@@ -76,7 +69,7 @@ export function City({
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([loadLayer('buildings'), loadLayer('roads'), loadLayer('green')])
+    Promise.all([loadContextLayer('buildings'), loadContextLayer('roads'), loadContextLayer('green')])
       .then(([buildings, roads, green]) => {
         if (cancelled) return
         // A batch a frame (prepareCitySteps), rather than all of it in one long stall.

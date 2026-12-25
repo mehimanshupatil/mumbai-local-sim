@@ -1,0 +1,232 @@
+# Our own lineside equipment (#126), built in Blender from layout.json.
+# No drawing or model is copied.
+#
+# Usage: blender -b --factory-startup -P kit.py -- <out dir> <sim dir> [piece ...]
+#
+# Each piece in its own frame: Blender x across the line (the track on -x),
+# y along it, z up from the ground. three.js (x, y, z) = Blender (x, z, -y).
+# A wall or fence bay runs along y from 0 to BAY; the sim stretches it a
+# little along y to meet the next.
+#
+# Pieces: relay-hut, location-box, trough (2 m of the section the sim sweeps),
+# wall-precast, wall-brick, fence.
+import bpy, bmesh, json, math, os, sys
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index('--') + 1:]
+OUT = os.path.abspath(argv[0])
+SIM = os.path.abspath(argv[1])
+HERE = os.path.dirname(os.path.abspath(__file__))
+L = json.load(open(os.path.join(HERE, 'layout.json')))
+for o in list(bpy.data.objects):
+    bpy.data.objects.remove(o)
+os.makedirs(OUT, exist_ok=True)
+os.makedirs(SIM, exist_ok=True)
+
+def srgb(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple((v / 12.92) if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c) + (1,)
+
+MATS = {}
+def mat(name, hex_, rough=0.8, metal=0.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = srgb(hex_)
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    MATS[name] = m
+
+mat('concrete', 'b3ada2', 0.95)
+mat('concrete_dark', '8a857c', 0.95)
+mat('hut_paint', 'd8c79a', 0.85)      # a cream wash
+mat('hut_band', '8c3b2a', 0.8)        # the red-oxide band and door frame
+mat('steel_door', '5d6b73', 0.6, 0.3)
+mat('cabinet', 'a7acae', 0.5, 0.4)
+mat('plaster', 'cbbd9f', 0.9)
+mat('plaster_band', '6b5a48', 0.9)
+mat('iron', '4a4844', 0.6, 0.5)
+
+class Build:
+    def __init__(self):
+        self.bm = {}
+
+    def get(self, m):
+        if m not in self.bm:
+            self.bm[m] = bmesh.new()
+        return self.bm[m]
+
+    def box(self, m, lo, hi, top_dx=0.0, bottom=True):
+        """An axis box from lo to hi; top_dx shifts its top face's -x edge down (a slope)."""
+        bm = self.get(m)
+        (x0, y0, z0), (x1, y1, z1) = lo, hi
+        b = [bm.verts.new(p) for p in ((x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0))]
+        t = [bm.verts.new(p) for p in ((x0, y0, z1 - top_dx), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1 - top_dx))]
+        if bottom:
+            bm.faces.new(b[::-1])
+        bm.faces.new(t)
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new((b[i], b[j], t[j], t[i]))
+
+    def write(self, name):
+        objs = []
+        for m, bm in self.bm.items():
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+            me = bpy.data.meshes.new(f'{name}:{m}')
+            bm.to_mesh(me)
+            bm.free()
+            me.materials.append(MATS[m])
+            o = bpy.data.objects.new(f'{name}:{m}', me)
+            bpy.context.scene.collection.objects.link(o)
+            objs.append(o)
+        return objs
+
+KIT = {'place': {k: v for k, v in L['PLACE'].items() if not k.startswith('_')}, 'pieces': {}}
+T = L['TROUGH']
+KIT['trough'] = {'w': T['W'], 'h': T['H'], 'sunk': T['SUNK']}
+
+def relay_hut():
+    H = L['HUT']; b = Build()
+    l, w, h, p = H['L'], H['W'], H['H'], H['PLINTH']
+    b.box('concrete_dark', (-w / 2 - 0.05, -0.05, -0.3), (w / 2 + 0.05, l + 0.05, p))
+    b.box('hut_paint', (-w / 2, 0, p), (w / 2, l, h - 0.35), bottom=False)
+    b.box('hut_band', (-w / 2 - 0.005, -0.005, h - 0.35), (w / 2 + 0.005, l + 0.005, h), bottom=False)
+    o = H['ROOF_OVER']
+    b.box('concrete', (-w / 2 - o, -o, h), (w / 2 + o, l + o, h + H['ROOF_T']))
+    # The door on the track's side, framed; vents high on the far side.
+    dw, dh = H['DOOR_W'], H['DOOR_H']
+    b.box('hut_band', (-w / 2 - 0.02, l / 2 - dw / 2 - 0.08, p), (-w / 2 + 0.001, l / 2 + dw / 2 + 0.08, p + dh + 0.08), bottom=False)
+    b.box('steel_door', (-w / 2 - 0.035, l / 2 - dw / 2, p), (-w / 2 - 0.015, l / 2 + dw / 2, p + dh), bottom=False)
+    vw, vh = H['VENT']
+    for y in (l * 0.25, l * 0.75):
+        b.box('iron', (w / 2 - 0.001, y - vw / 2, h - 0.35 - vh - 0.15), (w / 2 + 0.02, y + vw / 2, h - 0.5), bottom=False)
+    KIT['pieces']['relay-hut'] = {'length': l, 'width': w}
+    return b
+
+def location_box():
+    B = L['BOX']; b = Build()
+    l, w, h, p = B['L'], B['W'], B['H'], B['PLINTH']
+    b.box('concrete', (-w / 2 - 0.06, -0.06, -0.2), (w / 2 + 0.06, l + 0.06, p))
+    b.box('cabinet', (-w / 2, 0, p), (w / 2, l, p + h), top_dx=B['LID_RISE'], bottom=False)
+    # The doors' seam and handles, on the track's side.
+    b.box('iron', (-w / 2 - 0.01, l / 2 - 0.006, p + 0.08), (-w / 2 + 0.001, l / 2 + 0.006, p + h - 0.12), bottom=False)
+    for s in (-1, 1):
+        b.box('iron', (-w / 2 - 0.03, l / 2 + s * 0.06 - 0.01, p + h * 0.5), (-w / 2, l / 2 + s * 0.06 + 0.01, p + h * 0.5 + 0.12), bottom=False)
+    KIT['pieces']['location-box'] = {'length': l, 'width': w}
+    return b
+
+def trough():
+    b = Build()
+    w, h, s = T['W'], T['H'], T['SUNK']
+    b.box('concrete', (-w / 2, 0, -s), (w / 2, T['PIECE_L'], h - s), bottom=False)
+    KIT['pieces']['trough'] = {'length': T['PIECE_L']}
+    return b
+
+def wall_precast():
+    W = L['WALL']; P = W['PRECAST']; b = Build()
+    bay, foot, ps = W['BAY'], W['FOOT'], P['POST']
+    b.box('concrete_dark', (-ps / 2, 0, -foot), (ps / 2, ps, P['H'] + P['CAP']))
+    n, gap = P['PANELS'], P['GAP']
+    ph = (P['H'] + foot - (n - 1) * gap) / n
+    for k in range(n):
+        z0 = -foot + k * (ph + gap)
+        b.box('concrete', (-P['PANEL_T'] / 2, ps, z0), (P['PANEL_T'] / 2, bay, z0 + ph), bottom=False)
+    KIT['pieces']['wall-precast'] = {'length': bay, 'height': P['H']}
+    return b
+
+def wall_brick():
+    W = L['WALL']; B = W['BRICK']; b = Build()
+    bay, foot, t = W['BAY'], W['FOOT'], B['T']
+    b.box('plaster', (-t / 2, 0, B['BAND']), (t / 2, bay, B['H']), bottom=False)
+    b.box('plaster_band', (-t / 2 - 0.005, 0, -foot), (t / 2 + 0.005, bay, B['BAND']), bottom=False)
+    b.box('concrete', (-t / 2 - 0.03, 0, B['H']), (t / 2 + 0.03, bay, B['H'] + B['COPING']), bottom=False)
+    pr = B['PIER']
+    b.box('plaster', (-pr / 2, 0, -foot), (pr / 2, pr, B['PIER_H']))
+    KIT['pieces']['wall-brick'] = {'length': bay, 'height': B['H']}
+    return b
+
+def fence():
+    F = L['FENCE']; b = Build()
+    bay, h, ps, foot = F['BAY'], F['H'], F['POST'], F['FOOT']
+    b.box('iron', (-ps / 2, 0, -foot), (ps / 2, ps, h + 0.08))
+    wr = F['WIRE']
+    for k in range(F['STRANDS']):
+        z = 0.2 + k * (h - 0.25) / (F['STRANDS'] - 1)
+        b.box('iron', (-wr / 2, ps, z), (wr / 2, bay, z + wr), bottom=False)
+    KIT['pieces']['fence'] = {'length': bay, 'height': h}
+    return b
+
+def export(name, build):
+    for o in list(bpy.context.scene.collection.objects):
+        bpy.data.objects.remove(o)
+    objs = build.write(name)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    for path in (os.path.join(OUT, f'{name}.glb'), os.path.join(SIM, f'{name}.glb')):
+        bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True,
+                                  export_apply=True, export_yup=True, export_materials='EXPORT')
+    preview(name, objs)
+
+def preview(name, objs):
+    lo = Vector([min(v[i] for o in objs for v in o.bound_box) for i in range(3)])
+    hi = Vector([max(v[i] for o in objs for v in o.bound_box) for i in range(3)])
+    lo.z = max(lo.z, 0)
+    mid = (lo + hi) / 2
+    size = max(hi - lo)
+    scene = bpy.context.scene
+    cam = bpy.data.objects.get('cam') or bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    if cam.name not in scene.collection.objects:
+        scene.collection.objects.link(cam)
+    cam.data.lens = 40
+    cam.location = mid + Vector((-size * 1.3, -size * 1.1, size * 0.7))
+    cam.rotation_euler = (mid - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    scene.camera = cam
+    sun = bpy.data.objects.get('sun') or bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    if sun.name not in scene.collection.objects:
+        scene.collection.objects.link(sun)
+    sun.rotation_euler = (0.8, 0.2, -2.2)
+    sun.data.energy = 3.5
+    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
+    scene.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in engines else 'BLENDER_EEVEE_NEXT'
+    scene.render.resolution_x, scene.render.resolution_y = 900, 700
+    world = scene.world or bpy.data.worlds.new('w')
+    scene.world = world
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.55, 0.52, 0.46, 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.8
+    scene.render.image_settings.file_format = 'JPEG'
+    scene.render.image_settings.quality = 85
+    scene.render.filepath = os.path.join(OUT, f'{name}.jpg')
+    bpy.ops.render.render(write_still=True)
+
+pieces = [('relay-hut', relay_hut), ('location-box', location_box), ('trough', trough),
+          ('wall-precast', wall_precast), ('wall-brick', wall_brick), ('fence', fence)]
+only = argv[2:] if len(argv) > 2 else None
+for name, make in pieces:
+    if only and name not in only:
+        continue
+    export(name, make())
+    print('PIECE', name)
+
+for o in list(bpy.data.objects):
+    bpy.data.objects.remove(o)
+x = 0.0
+for name, make in pieces:
+    objs = make().write(name)
+    col = bpy.data.collections.new(name)
+    bpy.context.scene.collection.children.link(col)
+    for o in objs:
+        bpy.context.scene.collection.objects.unlink(o)
+        col.objects.link(o)
+        o.location.x = x
+    x += 6.0
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'kit.blend'))
+
+kit_path = os.path.join(SIM, 'kit.json')
+old = json.load(open(kit_path)) if (only and os.path.exists(kit_path)) else {'pieces': {}}
+old.update({k: v for k, v in KIT.items() if k != 'pieces'})
+old['pieces'].update(KIT['pieces'])
+json.dump(old, open(kit_path, 'w'), indent=1)
+json.dump(old, open(os.path.join(OUT, 'kit.json'), 'w'), indent=1)

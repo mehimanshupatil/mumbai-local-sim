@@ -23,7 +23,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { network, trackLayout } from '../app-data'
 import type { Heightfield } from './heightfield'
-import { BED_DEPTH_M, linesideSigns, type SignPiece, type SignPlace } from './lineside-signs'
+import { BED_DEPTH_M } from './lineside-place'
+import { linesideSigns, type SignPiece, type SignPlace } from './lineside-signs'
 import { atlasMaterial } from './PlatformKit'
 import type { TrainTrack } from './track-geometry'
 
@@ -108,7 +109,6 @@ function build(ks: Kitset, signs: SignPlace[], heightfield: Heightfield): Instan
       const inst = new InstancedMesh(part.mesh.geometry, material, list.length)
       const tiles = face ? new Float32Array(list.length * 2) : null
       list.forEach((s, i) => {
-        // On the ballast bed, or beyond it on the ground at the embankment's foot.
         const y = s.onBed ? heightfield.railY(s.x, s.z) - BED_DEPTH_M : heightfield.groundY(s.x, s.z)
         m4.compose(pos.set(s.x, y, s.z), q.setFromAxisAngle(up, s.heading), one)
         inst.setMatrixAt(i, m4.multiply(part.own))
