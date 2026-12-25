@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
+import { City } from './City'
 import { TrackKit } from './TrackKit'
 import { PlatformKit } from './PlatformKit'
 import { StopMarks } from './StopMarks'
@@ -149,6 +150,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
           <TrackKit heightfield={heightfield} />
+          {railwayContext && <City rails={railwayContext.rails} heightfield={heightfield} projection={projection} />}
           {marks && <StopMarks marks={marks} heightfield={heightfield} />}
           {railwayContext && (
             <PlatformKit

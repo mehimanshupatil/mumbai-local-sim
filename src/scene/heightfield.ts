@@ -22,7 +22,16 @@ export interface Heightfield {
   sceneY: (x: number, z: number) => number
   /** Scene Y the rail formation sits at: embanked above ground and water. */
   railY: (x: number, z: number) => number
+  /**
+   * Scene Y of the ground as Terrain.tsx draws it: its mesh samples every
+   * TERRAIN_STRIDE-th height, so between them it can sit metres off sceneY.
+   * What lies on the ground (the city's roads and green, City.tsx) takes this.
+   */
+  groundY: (x: number, z: number) => number
 }
+
+/** The terrain mesh's grid decimation: it takes every TERRAIN_STRIDE-th height (1 = all). */
+export const TERRAIN_STRIDE = 2
 
 /**
  * Rails ride an embankment; creek/bay crossings become low bridges. Sized
@@ -71,5 +80,25 @@ export async function loadHeightfield(projection: Projection): Promise<Heightfie
   const railY = (x: number, z: number): number =>
     Math.max(sceneY(x, z), 0) + EMBANKMENT_M
 
-  return { meta, sampleGeo, sceneY, railY }
+  // The mesh's own grid, and its two triangles per cell (Terrain.tsx): corners
+  // a (west, north), b east of it, c south of it, d south-east; split b–c.
+  const gw = Math.floor((meta.width - 1) / TERRAIN_STRIDE) + 1
+  const gh = Math.floor((meta.height - 1) / TERRAIN_STRIDE) + 1
+  const lattice = (gx: number, gy: number) => heights[gy * TERRAIN_STRIDE * meta.width + gx * TERRAIN_STRIDE]
+  const groundY = (x: number, z: number): number => {
+    const [lon, lat] = projection.toGeo(x, z)
+    const fx = (((lon - meta.west) / (meta.east - meta.west)) * (meta.width - 1)) / TERRAIN_STRIDE
+    const fy = (((meta.north - lat) / (meta.north - meta.south)) * (meta.height - 1)) / TERRAIN_STRIDE
+    const x0 = Math.max(0, Math.min(gw - 2, Math.floor(fx)))
+    const y0 = Math.max(0, Math.min(gh - 2, Math.floor(fy)))
+    const tx = Math.max(0, Math.min(1, fx - x0))
+    const ty = Math.max(0, Math.min(1, fy - y0))
+    const a = lattice(x0, y0)
+    const b = lattice(x0 + 1, y0)
+    const c = lattice(x0, y0 + 1)
+    const d = lattice(x0 + 1, y0 + 1)
+    return tx + ty <= 1 ? a + (b - a) * tx + (c - a) * ty : d + (c - d) * (1 - tx) + (b - d) * (1 - ty)
+  }
+
+  return { meta, sampleGeo, sceneY, railY, groundY }
 }

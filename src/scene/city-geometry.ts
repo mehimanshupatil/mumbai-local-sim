@@ -1,0 +1,661 @@
+/**
+ * The city round the railway (#80): OSM's buildings, roads and green areas,
+ * from the layers `pnpm bake:context` commits (public/context/), turned into
+ * geometry a CITY_TILE_M square at a time. Pure: arrays the component
+ * (City.tsx) turns into meshes; three.js only for its triangulation.
+ *
+ * Every building is its real footprint, extruded to its mapped height, or its
+ * storeys, or else a plausible height for its kind (most of Mumbai's are
+ * mapped `building=yes` and nothing more). Roads are ribbons as wide as their
+ * class, lying on the ground as Terrain.tsx draws it; a bridge is a deck,
+ * over the rails high enough to clear the wires, with the roads joining it
+ * ramped up to it. Green areas lie on the ground under both.
+ */
+import { ShapeUtils, Vector2 } from 'three'
+import type { Geometry, Position } from 'geojson'
+import type { ContextCollection, ContextProperties } from '../data/context'
+import type { Projection } from './projection'
+
+/** Side of the square the city is built and drawn a piece at a time. */
+export const CITY_TILE_M = 500
+/** A storey, floor to floor, where OSM gives storeys and no height. */
+export const LEVEL_M = 3.2
+/** Roads are resampled to this, so they follow the ground. */
+const ROAD_STEP_M = 10
+/**
+ * Green areas are cut into triangles no longer than this, so they follow the
+ * ground: the terrain's own triangles are about 290 m across (Terrain.tsx).
+ */
+const GREEN_EDGE_M = 120
+/**
+ * Green areas bigger than this are left out: OSM hands over a national park or
+ * a forest whole, tens of km² reaching far past the city, and the terrain's
+ * own colours already green the hills they cover.
+ */
+const GREEN_MAX_M2 = 3_000_000
+/** Over the rails a bridge's deck clears the overhead wires: this above rail top. */
+const ROB_CLEARANCE_M = 7.5
+/** A flyover's deck, where OSM gives one (a bridge of a main road a layer up) and no rails pass under. */
+const FLYOVER_M = 7
+/** Any other bridge (over a nala or a creek): this above the highest ground under it. */
+const LOW_BRIDGE_M = 1.5
+/** The road joining a bridge climbs to its deck over this, about 1 in 16 for a road over the rails. */
+const RAMP_M = 140
+/** A bridge deck's depth, under its road. */
+const DECK_DEPTH_M = 1.2
+/** Station buildings and canopies this near a rail are the platforms' own, drawn by the platform kit. */
+const STATION_NEAR_RAIL_M = 30
+/** No building stands on the rails: one whose middle is this near a rail is left out. */
+const ON_RAIL_M = 4
+/** Footprints are sunk this far into the ground, so none floats on a slope. */
+const FOOTING_M = 1
+/** Lifts over the ground, against the terrain showing through. */
+const GREEN_LIFT_M = 0.15
+const ROAD_LIFT_M = 0.3
+/** Each road class over the next one down, so the bigger road shows where they meet. */
+const ROAD_RANK_LIFT_M = 0.04
+
+type XZ = [number, number]
+
+/** Heights by `building=`, where OSM gives neither a height nor storeys. */
+const DEFAULT_HEIGHT_M: Record<string, number> = {
+  yes: 9,
+  apartments: 21,
+  residential: 12,
+  house: 6,
+  detached: 6,
+  bungalow: 6,
+  semidetached_house: 6,
+  terrace: 7,
+  commercial: 12,
+  retail: 6,
+  office: 18,
+  hotel: 18,
+  industrial: 9,
+  warehouse: 9,
+  school: 12,
+  college: 15,
+  university: 15,
+  hospital: 15,
+  train_station: 9,
+  transportation: 9,
+  temple: 10,
+  church: 12,
+  mosque: 12,
+  construction: 6,
+  roof: 4,
+  hut: 3,
+  shed: 3,
+  garage: 3,
+  garages: 3,
+  kiosk: 3,
+  service: 4,
+}
+/** Kinds of building that are a roof on posts: drawn as a slab this deep at their top. */
+const CANOPIES = new Set(['roof', 'carport'])
+/** Kinds of building that are the station's own, near the rails (STATION_NEAR_RAIL_M). */
+const STATION_KINDS = new Set(['train_station', 'transportation', 'roof'])
+
+/** Width by `highway=`, both ways (`lanes=` wins where OSM maps it). */
+const ROAD_WIDTH_M: Record<string, number> = {
+  motorway: 22,
+  trunk: 18,
+  primary: 13,
+  secondary: 10,
+  tertiary: 8,
+  unclassified: 6,
+  residential: 5.5,
+  living_street: 4.5,
+  pedestrian: 5,
+  motorway_link: 7,
+  trunk_link: 7,
+  primary_link: 6.5,
+  secondary_link: 6,
+  tertiary_link: 6,
+}
+const LANE_M = 3.3
+/** A one-way road mapped as one of a pair (a dual carriageway): this much of the both-ways width. */
+const ONE_WAY_SHARE = 0.55
+/** Which road shows where two meet: the bigger. */
+const ROAD_RANK: Record<string, number> = {
+  motorway: 7,
+  trunk: 6,
+  primary: 5,
+  secondary: 4,
+  tertiary: 3,
+  motorway_link: 6,
+  trunk_link: 5,
+  primary_link: 4,
+  secondary_link: 3,
+  tertiary_link: 3,
+  unclassified: 2,
+  residential: 1,
+  living_street: 1,
+  pedestrian: 0,
+}
+const MAIN_ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link'])
+
+// Colours, as linear-ish 0–1 RGB triples the meshes carry per vertex.
+const rgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.slice(1), 16)
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+}
+/** Mumbai's walls: weathered concrete, whitewash and faded paint. */
+const WALLS = ['#d9d4c7', '#cfc8b8', '#bdb6a6', '#e4ded1', '#c9c2b4', '#d8ccb3', '#b8b3a9', '#e0d5bd', '#c6cdcc', '#d9c6b5', '#cfd2c4', '#a9a49a'].map(rgb)
+/** Flat roofs: grey concrete, and here and there a blue tarpaulin. */
+const ROOFS = ['#8f8b84', '#9a958b', '#7f7c76', '#a39d92', '#88857f', '#8d8a80', '#4f6f8f', '#999287'].map(rgb)
+const ROAD_COLOURS = { main: rgb('#363638'), minor: rgb('#4a4945'), foot: rgb('#857d70') }
+const GREEN_COLOURS: Record<string, [number, number, number]> = {
+  park: rgb('#6c8a47'),
+  garden: rgb('#6c8a47'),
+  playground: rgb('#7a8f52'),
+  recreation_ground: rgb('#78944f'),
+  village_green: rgb('#78944f'),
+  pitch: rgb('#7fa155'),
+  stadium: rgb('#7fa155'),
+  golf_course: rgb('#7fa155'),
+  wood: rgb('#4d6934'),
+  forest: rgb('#4d6934'),
+  nature_reserve: rgb('#4d6934'),
+  orchard: rgb('#5e7a3d'),
+  grass: rgb('#819a58'),
+  meadow: rgb('#819a58'),
+  grassland: rgb('#819a58'),
+  scrub: rgb('#737e4c'),
+  cemetery: rgb('#77885c'),
+}
+const GREEN_DEFAULT = rgb('#76904e')
+
+export interface CityBuilding {
+  /** Outer ring first, then its holes; each open (no repeated first point). */
+  rings: XZ[][]
+  /** Its foot, sunk into the lowest ground under it, and its top. */
+  baseY: number
+  topY: number
+  /** A slab on posts (a canopy): no walls reach the ground, and it has an underside. */
+  raised: boolean
+  wall: [number, number, number]
+  roof: [number, number, number]
+}
+
+export interface CityRoad {
+  /** Resampled every ROAD_STEP_M, with each point's height. */
+  points: XZ[]
+  ys: number[]
+  width: number
+  colour: [number, number, number]
+  /** A bridge: drawn with a deck under it. */
+  bridge: boolean
+}
+
+export interface CityGreen {
+  rings: XZ[][]
+  colour: [number, number, number]
+}
+
+export interface CityTile {
+  buildings: CityBuilding[]
+  roads: CityRoad[]
+  green: CityGreen[]
+}
+
+/** A building's height and how far up it starts, from its tags. */
+export function buildingHeight(p: ContextProperties): { height: number; minHeight: number } {
+  const num = (v: string | undefined) => {
+    const n = v === undefined ? NaN : parseFloat(v)
+    return Number.isFinite(n) && n > 0 ? n : null
+  }
+  const levels = num(p['building:levels'])
+  const height = Math.min(320, num(p.height) ?? (levels !== null ? levels * LEVEL_M + 1 : (DEFAULT_HEIGHT_M[p.building] ?? DEFAULT_HEIGHT_M.yes)))
+  const minLevel = num(p['building:min_level'])
+  let minHeight = num(p.min_height) ?? (minLevel !== null ? minLevel * LEVEL_M : 0)
+  if (CANOPIES.has(p.building) && minHeight === 0) minHeight = Math.max(0, height - 0.6)
+  if (minHeight >= height) minHeight = 0
+  return { height, minHeight }
+}
+
+/** A road's width across, from its tags. */
+export function roadWidth(p: ContextProperties): number {
+  const lanes = parseFloat(p.lanes ?? '')
+  if (Number.isFinite(lanes) && lanes > 0) return lanes * LANE_M + 1
+  const width = ROAD_WIDTH_M[p.highway] ?? ROAD_WIDTH_M.residential
+  return p.oneway === 'yes' && !p.highway.endsWith('_link') ? width * ONE_WAY_SHARE : width
+}
+
+/** A stable pick from a list, by an OSM id. */
+function pick<T>(list: T[], id: string): T {
+  let h = 2166136261
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+  return list[(h >>> 0) % list.length]
+}
+
+const tileKey = ([x, z]: XZ) => `${Math.floor(x / CITY_TILE_M)},${Math.floor(z / CITY_TILE_M)}`
+
+/** The rails, on a grid, to ask what is near them and what crosses them. */
+class RailGrid {
+  private cells = new Map<string, [XZ, XZ, number, number][]>()
+  private static CELL = 100
+  constructor(rails: XZ[][], railY: (x: number, z: number) => number) {
+    for (const run of rails)
+      for (let i = 1; i < run.length; i++) {
+        const a = run[i - 1]
+        const b = run[i]
+        const seg: [XZ, XZ, number, number] = [a, b, railY(a[0], a[1]), railY(b[0], b[1])]
+        const keys = new Set([this.key(a), this.key(b), this.key([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])])
+        for (const k of keys) {
+          const list = this.cells.get(k)
+          if (list) list.push(seg)
+          else this.cells.set(k, [seg])
+        }
+      }
+  }
+  private key([x, z]: XZ) {
+    return `${Math.floor(x / RailGrid.CELL)},${Math.floor(z / RailGrid.CELL)}`
+  }
+  private around([x, z]: XZ) {
+    const cx = Math.floor(x / RailGrid.CELL)
+    const cz = Math.floor(z / RailGrid.CELL)
+    const out: [XZ, XZ, number, number][] = []
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) out.push(...(this.cells.get(`${cx + dx},${cz + dz}`) ?? []))
+    return out
+  }
+  /** How near the nearest rail passes, up to a cell's width. */
+  distance(p: XZ): number {
+    let best = Infinity
+    for (const [a, b] of this.around(p)) {
+      const dx = b[0] - a[0]
+      const dz = b[1] - a[1]
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)))
+      best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]))
+    }
+    return best
+  }
+  /** The highest rail top where rails cross the segment p–q, or null where none does. */
+  crossing(p: XZ, q: XZ): number | null {
+    let top: number | null = null
+    const seen = new Set<[XZ, XZ, number, number]>()
+    for (const s of [...this.around(p), ...this.around(q)]) {
+      if (seen.has(s)) continue
+      seen.add(s)
+      const [a, b, ya, yb] = s
+      const d = (q[0] - p[0]) * (b[1] - a[1]) - (q[1] - p[1]) * (b[0] - a[0])
+      if (!d) continue
+      const t = ((a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0])) / d
+      const u = ((a[0] - p[0]) * (q[1] - p[1]) - (a[1] - p[1]) * (q[0] - p[0])) / d
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue
+      const y = ya + (yb - ya) * u
+      top = top === null ? y : Math.max(top, y)
+    }
+    return top
+  }
+}
+
+function resample(points: XZ[], step: number): XZ[] {
+  const out: XZ[] = [points[0]]
+  for (let i = 1; i < points.length; i++) {
+    const [ax, az] = points[i - 1]
+    const [bx, bz] = points[i]
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step))
+    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n])
+  }
+  return out
+}
+
+/** A GeoJSON area's rings in scene metres: outer ring first, open; null if it is no area. */
+function areaRings(geometry: Geometry, projection: Projection): XZ[][][] {
+  const ring = (r: Position[]) => {
+    const pts = r.map((q) => projection.toScene([q[0], q[1]]))
+    const [f, l] = [pts[0], pts[pts.length - 1]]
+    if (pts.length > 1 && f[0] === l[0] && f[1] === l[1]) pts.pop()
+    return pts
+  }
+  const polys = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : []
+  return polys.map((poly) => poly.map(ring)).filter((rings) => rings[0].length >= 3)
+}
+
+const centroid = (ring: XZ[]): XZ => {
+  let x = 0
+  let z = 0
+  for (const p of ring) {
+    x += p[0]
+    z += p[1]
+  }
+  return [x / ring.length, z / ring.length]
+}
+
+/** Twice the signed area of a ring in x/z. */
+const signedArea2 = (ring: XZ[]) => {
+  let s = 0
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i]
+    const [bx, bz] = ring[(i + 1) % ring.length]
+    s += ax * bz - bx * az
+  }
+  return s
+}
+
+export interface CityInput {
+  buildings: ContextCollection
+  roads: ContextCollection
+  green: ContextCollection
+  /** The railway's rails in scene metres (RailwayContextData.rails). */
+  rails: XZ[][]
+}
+
+/** Features handled between two pauses of prepareCity, about a frame's worth. */
+const PREPARE_BATCH = 1500
+
+/** The whole city at once (prepareCitySteps, run to the end). */
+export function prepareCity(...args: Parameters<typeof prepareCitySteps>): Map<string, CityTile> {
+  const steps = prepareCitySteps(...args)
+  for (;;) {
+    const r = steps.next()
+    if (r.done) return r.value
+  }
+}
+
+/**
+ * The whole city, filed by tile: every footprint, road and green area in
+ * scene metres, with the heights the tiles are built at. It pauses every
+ * PREPARE_BATCH features, so the scene can spread the work over frames.
+ */
+export function* prepareCitySteps(
+  input: CityInput,
+  projection: Projection,
+  ground: (x: number, z: number) => number,
+  railY: (x: number, z: number) => number,
+): Generator<void, Map<string, CityTile>> {
+  let done = 0
+  const step = () => ++done % PREPARE_BATCH === 0
+  const tiles = new Map<string, CityTile>()
+  const tile = (p: XZ) => {
+    const k = tileKey(p)
+    let t = tiles.get(k)
+    if (!t) tiles.set(k, (t = { buildings: [], roads: [], green: [] }))
+    return t
+  }
+  const rails = new RailGrid(input.rails, railY)
+
+  for (const f of input.buildings.features) {
+    if (step()) yield
+    const p = f.properties
+    for (const rings of areaRings(f.geometry, projection)) {
+      const mid = centroid(rings[0])
+      const nearRail = rails.distance(mid)
+      if (nearRail < ON_RAIL_M || (STATION_KINDS.has(p.building) && nearRail < STATION_NEAR_RAIL_M)) continue
+      const { height, minHeight } = buildingHeight(p)
+      let low = Infinity
+      let sum = 0
+      for (const [x, z] of rings[0]) {
+        const y = ground(x, z)
+        low = Math.min(low, y)
+        sum += y
+      }
+      const mean = sum / rings[0].length
+      tile(mid).buildings.push({
+        rings,
+        baseY: minHeight > 0 ? mean + minHeight : low - FOOTING_M,
+        topY: mean + height,
+        raised: minHeight > 0,
+        wall: pick(WALLS, p.id),
+        roof: pick(ROOFS, p.id + 'r'),
+      })
+    }
+  }
+
+  // Bridges first: each deck's height, and its ends, for the roads joining it to ramp to.
+  type Way = { p: ContextProperties; points: XZ[] }
+  const ways: Way[] = []
+  for (const f of input.roads.features) {
+    if (step()) yield
+    const p = f.properties
+    if (f.geometry.type !== 'LineString' || p.tunnel === 'yes' || Number(p.layer) < 0) continue
+    ways.push({ p, points: f.geometry.coordinates.map((q) => projection.toScene([q[0], q[1]])) })
+  }
+  const endKey = ([x, z]: XZ) => `${Math.round(x * 10)},${Math.round(z * 10)}`
+  const deckOf = new Map<Way, number>()
+  for (const w of ways) {
+    if (step()) yield
+    if (w.p.bridge !== 'yes') continue
+    let groundTop = -Infinity
+    for (const [x, z] of w.points) groundTop = Math.max(groundTop, ground(x, z))
+    let railTop: number | null = null
+    for (let i = 1; i < w.points.length; i++) {
+      const y = rails.crossing(w.points[i - 1], w.points[i])
+      if (y !== null) railTop = railTop === null ? y : Math.max(railTop, y)
+    }
+    const flyover = Number(w.p.layer) >= 1 && MAIN_ROADS.has(w.p.highway)
+    deckOf.set(w, Math.max(groundTop + (flyover ? FLYOVER_M : LOW_BRIDGE_M), railTop === null ? -Infinity : railTop + ROB_CLEARANCE_M))
+  }
+  // A bridge mapped as several ways is one deck: the highest of them, twice round to carry it along.
+  const ends = new Map<string, number>()
+  for (let pass = 0; pass < 2; pass++)
+    for (const [w, deck] of deckOf) {
+      const keys = [endKey(w.points[0]), endKey(w.points[w.points.length - 1])]
+      const top = Math.max(deck, ...keys.map((k) => ends.get(k) ?? -Infinity))
+      deckOf.set(w, top)
+      for (const k of keys) ends.set(k, Math.max(ends.get(k) ?? -Infinity, top))
+    }
+
+  for (const w of ways) {
+    if (step()) yield
+    const pts = resample(w.points, ROAD_STEP_M)
+    const lift = ROAD_LIFT_M + (ROAD_RANK[w.p.highway] ?? 1) * ROAD_RANK_LIFT_M
+    const deck = deckOf.get(w)
+    let ys: number[]
+    if (deck !== undefined) ys = pts.map(() => deck + lift)
+    else {
+      ys = pts.map(([x, z]) => ground(x, z) + lift)
+      // Ramped up to a bridge it joins, at either end.
+      const along = [0]
+      for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+      const total = along[along.length - 1]
+      for (const [end, from] of [
+        [ends.get(endKey(w.points[0])), (i: number) => along[i]],
+        [ends.get(endKey(w.points[w.points.length - 1])), (i: number) => total - along[i]],
+      ] as const) {
+        if (end === undefined) continue
+        for (let i = 0; i < pts.length; i++) {
+          const t = from(i) / RAMP_M
+          if (t >= 1) continue
+          const y = end + lift + (ys[i] - end - lift) * (t * t * (3 - 2 * t))
+          ys[i] = Math.max(ys[i], y)
+        }
+      }
+    }
+    const highway = w.p.highway
+    const colour = highway === 'pedestrian' ? ROAD_COLOURS.foot : MAIN_ROADS.has(highway) ? ROAD_COLOURS.main : ROAD_COLOURS.minor
+    const width = roadWidth(w.p)
+    // Cut long roads at about a tile, overlapping a point so the pieces meet.
+    const piece = Math.round(CITY_TILE_M / ROAD_STEP_M)
+    for (let a = 0; a < pts.length - 1; a += piece) {
+      const b = Math.min(pts.length, a + piece + 1)
+      tile(pts[a]).roads.push({ points: pts.slice(a, b), ys: ys.slice(a, b), width, colour, bridge: deck !== undefined })
+    }
+  }
+
+  for (const f of input.green.features) {
+    const p = f.properties
+    const colour = GREEN_COLOURS[p.leisure ?? ''] ?? GREEN_COLOURS[p.landuse ?? ''] ?? GREEN_COLOURS[p.natural ?? ''] ?? GREEN_DEFAULT
+    for (const rings of areaRings(f.geometry, projection))
+      if (Math.abs(signedArea2(rings[0])) / 2 <= GREEN_MAX_M2) tile(centroid(rings[0])).green.push({ rings, colour })
+  }
+  return tiles
+}
+
+/** Geometry arrays for one mesh: per-vertex position, normal and colour, and triangles. */
+export interface CityStrip {
+  positions: number[]
+  normals: number[]
+  colours: number[]
+  indices: number[]
+}
+const strip = (): CityStrip => ({ positions: [], normals: [], colours: [], indices: [] })
+
+export interface CityTileGeometry {
+  buildings: CityStrip
+  roads: CityStrip
+  green: CityStrip
+}
+
+/** Triangles of a polygon (outer ring and holes), each wound to face up (+y), as index triples into the rings in order. */
+function triangulate(rings: XZ[][]): [number, number, number][] {
+  const all = rings.flat()
+  const faces = ShapeUtils.triangulateShape(
+    rings[0].map(([x, z]) => new Vector2(x, z)),
+    rings.slice(1).map((r) => r.map(([x, z]) => new Vector2(x, z))),
+  )
+  return faces.map(([a, b, c]) => {
+    const cross = (all[b][0] - all[a][0]) * (all[c][1] - all[a][1]) - (all[b][1] - all[a][1]) * (all[c][0] - all[a][0])
+    return cross < 0 ? [a, b, c] : [a, c, b]
+  })
+}
+
+function addBuilding(out: CityStrip, b: CityBuilding) {
+  const { positions: P, normals: N, colours: C, indices: I } = out
+  const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number, c: [number, number, number], shade = 1) => {
+    P.push(x, y, z)
+    N.push(nx, ny, nz)
+    C.push(c[0] * shade, c[1] * shade, c[2] * shade)
+    return P.length / 3 - 1
+  }
+  // Walls: every edge of every ring, its own four corners, facing out of the building.
+  b.rings.forEach((ring, r) => {
+    const out = (signedArea2(ring) > 0) === (r === 0) ? 1 : -1
+    for (let i = 0; i < ring.length; i++) {
+      const [ax, az] = ring[i]
+      const [bx, bz] = ring[(i + 1) % ring.length]
+      const len = Math.hypot(bx - ax, bz - az)
+      if (len < 0.05) continue
+      const nx = (out * (bz - az)) / len
+      const nz = (out * -(bx - ax)) / len
+      // A little darker low down, as the dirt is on the real ones.
+      const ab = push(ax, b.baseY, az, nx, 0, nz, b.wall, 0.86)
+      const bb = push(bx, b.baseY, bz, nx, 0, nz, b.wall, 0.86)
+      const bt = push(bx, b.topY, bz, nx, 0, nz, b.wall)
+      const at = push(ax, b.topY, az, nx, 0, nz, b.wall)
+      if (out > 0) I.push(ab, bt, bb, ab, at, bt)
+      else I.push(ab, bb, bt, ab, bt, at)
+    }
+  })
+  // The roof, and under a canopy its underside.
+  const all = b.rings.flat()
+  const faces = triangulate(b.rings)
+  const roof = all.map(([x, z]) => push(x, b.topY, z, 0, 1, 0, b.roof))
+  for (const [a, c, d] of faces) I.push(roof[a], roof[c], roof[d])
+  if (b.raised) {
+    const under = all.map(([x, z]) => push(x, b.baseY, z, 0, -1, 0, b.roof, 0.7))
+    for (const [a, c, d] of faces) I.push(under[a], under[d], under[c])
+  }
+}
+
+function addRoad(out: CityStrip, r: CityRoad) {
+  const { positions: P, normals: N, colours: C, indices: I } = out
+  const n = r.points.length
+  if (n < 2) return
+  const half = r.width / 2
+  const first = P.length / 3
+  for (let i = 0; i < n; i++) {
+    const a = r.points[Math.max(0, i - 1)]
+    const b = r.points[Math.min(n - 1, i + 1)]
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    // Right of travel, seen from above.
+    const rx = -(b[1] - a[1]) / len
+    const rz = (b[0] - a[0]) / len
+    const [x, z] = r.points[i]
+    P.push(x - rx * half, r.ys[i], z - rz * half, x + rx * half, r.ys[i], z + rz * half)
+    N.push(0, 1, 0, 0, 1, 0)
+    C.push(...r.colour, ...r.colour)
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const l = first + i * 2
+    I.push(l, l + 1, l + 2, l + 1, l + 3, l + 2)
+  }
+  if (!r.bridge) return
+  // A bridge's deck: its two sides, down DECK_DEPTH_M, and its underside.
+  const deck = first + n * 2
+  for (let i = 0; i < n; i++)
+    for (const s of [0, 1]) {
+      const o = (first + i * 2 + s) * 3
+      P.push(P[o], P[o + 1] - DECK_DEPTH_M, P[o + 2])
+      N.push(0, -1, 0)
+      C.push(0.62, 0.6, 0.56)
+    }
+  // The sides need their own normals, out to either side: one more pair of rows each.
+  const sides = P.length / 3
+  for (let i = 0; i < n; i++) {
+    const a = r.points[Math.max(0, i - 1)]
+    const b = r.points[Math.min(n - 1, i + 1)]
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const rx = -(b[1] - a[1]) / len
+    const rz = (b[0] - a[0]) / len
+    for (const s of [0, 1]) {
+      const sign = s ? 1 : -1
+      for (const src of [first + i * 2 + s, deck + i * 2 + s]) {
+        const o = src * 3
+        P.push(P[o], P[o + 1], P[o + 2])
+        N.push(sign * rx, 0, sign * rz)
+        C.push(0.7, 0.68, 0.63)
+      }
+    }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const u = deck + i * 2
+    // Underside, facing down.
+    I.push(u, u + 2, u + 1, u + 1, u + 2, u + 3)
+    const s = sides + i * 4
+    // Left side (top, bottom) then right side (top, bottom); the material is two-sided.
+    I.push(s, s + 1, s + 4, s + 4, s + 1, s + 5)
+    I.push(s + 2, s + 6, s + 3, s + 3, s + 6, s + 7)
+  }
+}
+
+/** Split a triangle until no edge is longer than GREEN_EDGE_M. */
+function subdivide(a: XZ, b: XZ, c: XZ, out: XZ[][]) {
+  const d = (p: XZ, q: XZ) => Math.hypot(p[0] - q[0], p[1] - q[1])
+  const ab = d(a, b)
+  const bc = d(b, c)
+  const ca = d(c, a)
+  const longest = Math.max(ab, bc, ca)
+  if (longest <= GREEN_EDGE_M) {
+    out.push([a, b, c])
+    return
+  }
+  const mid = (p: XZ, q: XZ): XZ => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+  if (longest === ab) {
+    const m = mid(a, b)
+    subdivide(a, m, c, out)
+    subdivide(m, b, c, out)
+  } else if (longest === bc) {
+    const m = mid(b, c)
+    subdivide(a, b, m, out)
+    subdivide(a, m, c, out)
+  } else {
+    const m = mid(c, a)
+    subdivide(a, b, m, out)
+    subdivide(m, b, c, out)
+  }
+}
+
+function addGreen(out: CityStrip, g: CityGreen, ground: (x: number, z: number) => number) {
+  const { positions: P, normals: N, colours: C, indices: I } = out
+  const all = g.rings.flat()
+  const tris: XZ[][] = []
+  for (const [a, b, c] of triangulate(g.rings)) subdivide(all[a], all[b], all[c], tris)
+  for (const tri of tris)
+    for (const [x, z] of tri) {
+      P.push(x, ground(x, z) + GREEN_LIFT_M, z)
+      N.push(0, 1, 0)
+      C.push(...g.colour)
+      I.push(P.length / 3 - 1)
+    }
+}
+
+/** One tile's meshes, as arrays. */
+export function buildCityTile(tile: CityTile, ground: (x: number, z: number) => number): CityTileGeometry {
+  const out = { buildings: strip(), roads: strip(), green: strip() }
+  for (const b of tile.buildings) addBuilding(out.buildings, b)
+  for (const r of tile.roads) addRoad(out.roads, r)
+  for (const g of tile.green) addGreen(out.green, g, ground)
+  return out
+}
