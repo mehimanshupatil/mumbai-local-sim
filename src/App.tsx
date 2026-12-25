@@ -43,7 +43,7 @@ export function App() {
 
   return (
     <div className="app">
-      <Header />
+      <Header onFocus={setFocus} />
       <Scene focus={focus} onFocus={setFocus} />
       <RoutePanel focus={focus} onFocus={setFocus} />
       {focus.mode === 'station' && (

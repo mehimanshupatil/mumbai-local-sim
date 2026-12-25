@@ -1,3 +1,5 @@
+import type { Focus } from '../app-data'
+import { SearchDialog } from '../search/SearchDialog'
 import { formatSimTime } from '../sim/clock'
 import { SettingsMenu } from './SettingsMenu'
 import { SpeedControl } from './SpeedControl'
@@ -6,9 +8,9 @@ import { useSimClock } from './use-sim-clock'
 
 /**
  * The top of the screen, as station signage: the platform clock with the
- * sim's speed beside it, the yellow name board, and the settings.
+ * sim's speed beside it, the yellow name board, the search, and the settings.
  */
-export function Header() {
+export function Header({ onFocus }: { onFocus: (f: Focus) => void }) {
   const { t, speed } = useSimClock()
   return (
     <header className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start gap-3 font-sans text-ink">
@@ -31,7 +33,8 @@ export function Header() {
           </div>
         </div>
       </div>
-      <div className="pointer-events-auto ml-auto">
+      <div className="pointer-events-auto ml-auto flex gap-2">
+        <SearchDialog onFocus={onFocus} />
         <SettingsMenu />
       </div>
     </header>
