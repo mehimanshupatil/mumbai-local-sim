@@ -5,8 +5,7 @@
  * bays, tens of thousands, built a TILE_M square at a time within NEAR_M of
  * the camera, which is where they can be seen from.
  */
-import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BufferAttribute,
   BufferGeometry,
@@ -27,6 +26,7 @@ import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
 import { linesideEquipment, type Bay, type Equipment, type EquipmentInput, type EquipmentPlace, type Spot, type WallStyle } from './lineside-equipment'
 import { BED_DEPTH_M, type Pt } from './lineside-place'
+import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
 import type { Projection } from './projection'
 import type { Crossing } from './railway-context'
 import type { TrainTrack } from './track-geometry'
@@ -205,48 +205,6 @@ function troughGeometry(runs: Pt[][], t: Kit['trough'], railY: (x: number, z: nu
   return g
 }
 
-const tileOf = (p: Pt) => `${Math.floor(p[0] / TILE_M)},${Math.floor(p[1] / TILE_M)}`
-
-interface Tiles {
-  bays: Map<string, Bay[]>
-  troughs: Map<string, Pt[][]>
-  built: Map<string, Group>
-}
-
-function tiles(eq: Equipment): Tiles {
-  const bays = new Map<string, Bay[]>()
-  for (const b of eq.bays) {
-    const k = tileOf(b.a)
-    const list = bays.get(k)
-    if (list) list.push(b)
-    else bays.set(k, [b])
-  }
-  // Each run cut where it crosses into the next tile, the cut sharing its point.
-  const troughs = new Map<string, Pt[][]>()
-  for (const run of eq.troughs) {
-    let piece: Pt[] = [run[0]]
-    let k = tileOf(run[0])
-    const flush = () => {
-      if (piece.length >= 2) {
-        const list = troughs.get(k)
-        if (list) list.push(piece)
-        else troughs.set(k, [piece])
-      }
-    }
-    for (let i = 1; i < run.length; i++) {
-      piece.push(run[i])
-      const nk = tileOf(run[i])
-      if (nk !== k) {
-        flush()
-        piece = [run[i]]
-        k = nk
-      }
-    }
-    flush()
-  }
-  return { bays, troughs, built: new Map() }
-}
-
 export function LinesideEquipment({
   track,
   rails,
@@ -262,7 +220,6 @@ export function LinesideEquipment({
   heightfield: Heightfield
   projection: Projection
 }) {
-  const camera = useThree((s) => s.camera)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -284,62 +241,37 @@ export function LinesideEquipment({
 
   const root = useMemo(() => new Group(), [])
   const troughMaterial = useMemo(() => new MeshStandardMaterial({ color: '#bdb6a8', roughness: 0.95 }), [])
-  const state = useRef<Tiles | null>(null)
-  useEffect(() => {
-    if (!loaded) return
-    const t = tiles(loaded.equipment)
-    state.current = t
-    if (import.meta.env.DEV)
-      (window as unknown as { lineside?: unknown }).lineside = {
-        huts: loaded.equipment.huts,
-        boxes: loaded.equipment.boxes,
-        bays: loaded.equipment.bays,
-        troughs: loaded.equipment.troughs,
-        get built() {
-          return [...t.built.keys()]
-        },
-      }
-    return () => {
-      for (const g of t.built.values()) {
-        root.remove(g)
-        g.traverse((o) => {
-          if (o instanceof Mesh && !(o instanceof InstancedMesh)) o.geometry.dispose()
-          if (o instanceof InstancedMesh) o.dispose()
-        })
-      }
-      state.current = null
-    }
-  }, [loaded, root])
-
-  const last = useRef(0)
-  useFrame(({ clock }) => {
-    const t = state.current
-    if (!t || !loaded || clock.elapsedTime - last.current < 0.5) return
-    last.current = clock.elapsedTime
-    const cx = camera.position.x
-    const cz = camera.position.z
-    const k0x = Math.floor((cx - NEAR_M) / TILE_M)
-    const k1x = Math.floor((cx + NEAR_M) / TILE_M)
-    const k0z = Math.floor((cz - NEAR_M) / TILE_M)
-    const k1z = Math.floor((cz + NEAR_M) / TILE_M)
-    const want = new Set<string>()
-    for (let kx = k0x; kx <= k1x; kx++) for (let kz = k0z; kz <= k1z; kz++) want.add(`${kx},${kz}`)
-    let builtOne = false
-    for (const k of want) {
-      if (t.built.has(k) || builtOne) continue
-      if (!t.bays.has(k) && !t.troughs.has(k)) continue
-      // One tile a check, so walking into new ground never stalls a frame.
-      builtOne = true
+  const tiles = useMemo(() => {
+    if (!loaded) return null
+    const bays = byTile(loaded.equipment.bays, (b) => b.a, TILE_M)
+    const troughs = polylinesByTile(loaded.equipment.troughs, (p) => p, TILE_M)
+    return { bays, troughs, keys: new Set([...bays.keys(), ...troughs.keys()]) }
+  }, [loaded])
+  const build = useCallback(
+    (k: string) => {
       const g = new Group()
       g.name = `lineside:${k}`
-      for (const m of bayMeshes(loaded, t.bays.get(k) ?? [], heightfield.groundY)) g.add(m)
-      const tg = troughGeometry(t.troughs.get(k) ?? [], loaded.kit.trough, heightfield.railY)
+      if (!loaded || !tiles) return g
+      for (const m of bayMeshes(loaded, tiles.bays.get(k) ?? [], heightfield.groundY)) g.add(m)
+      const tg = troughGeometry(tiles.troughs.get(k) ?? [], loaded.kit.trough, heightfield.railY)
       if (tg) g.add(new Mesh(tg, troughMaterial))
-      t.built.set(k, g)
-      root.add(g)
+      return g
+    },
+    [loaded, tiles, heightfield, troughMaterial],
+  )
+  const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M)
+  useEffect(() => {
+    if (!loaded || !import.meta.env.DEV) return
+    ;(window as unknown as { lineside?: unknown }).lineside = {
+      huts: loaded.equipment.huts,
+      boxes: loaded.equipment.boxes,
+      bays: loaded.equipment.bays,
+      troughs: loaded.equipment.troughs,
+      get built() {
+        return [...built.current.keys()]
+      },
     }
-    for (const [k, g] of t.built) g.visible = want.has(k)
-  })
+  }, [loaded, built])
 
   return (
     <>

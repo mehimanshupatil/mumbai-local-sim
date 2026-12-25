@@ -19,6 +19,7 @@
     "bake:track": "tsx scripts/bake-track.ts",
     "bake:platform": "tsx scripts/bake-platform.ts",
     "bake:lineside": "tsx scripts/bake-lineside.ts",
+    "bake:ohe": "tsx scripts/bake-ohe.ts",
     "bake:signs": "tsx scripts/bake-signs.ts",
     "bake:rails": "tsx scripts/bake-rails.ts"
   },

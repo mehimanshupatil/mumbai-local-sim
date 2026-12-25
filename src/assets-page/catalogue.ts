@@ -6,6 +6,9 @@
 import type { CoachModelType } from '../scene/coach-model'
 import trackLayout from '../../scripts/track/layout.json'
 import platformLayout from '../../scripts/platform/layout.json'
+import signsLayout from '../../scripts/signs/layout.json'
+import linesideLayout from '../../scripts/lineside/layout.json'
+import oheLayout from '../../scripts/ohe/layout.json'
 
 /** Which made-up platform the page puts together: an island (Dadar's roof), one with the butterfly roof (Bandra's), a side platform. */
 export type Assembly = 'island' | 'butterfly' | 'side'
@@ -16,6 +19,11 @@ export type Entry =
   | { kind: 'track'; id: string; title: string; piece: string; facts: [string, string][]; note: string }
   | { kind: 'rails'; id: string; title: string; note: string }
   | { kind: 'platform'; id: string; title: string; piece: string | null; assembly?: Assembly; facts: [string, string][]; note: string }
+  /** A piece of the signs, lineside or overhead kit, or (piece null) the overhead pieces put together. */
+  | { kind: 'kit'; id: string; title: string; kit: Kit; piece: string | null; facts: [string, string][]; note: string }
+
+/** The kits beside the line. */
+export type Kit = 'signs' | 'lineside' | 'ohe'
 
 export const HOW = {
   coach:
@@ -25,6 +33,11 @@ export const HOW = {
     "Broad gauge (1676 mm) on 60 kg rail, from published standard figures: our own approximations, no drawing copied. Every crossing joined as the real ones are: point rails, wing and check rails. Baked in Blender by pnpm bake:track (scripts/track/kit.py, measurements in scripts/track/layout.json).",
   platform:
     "Modelled in Blender from published Indian Railways signage standards and reference photos of Western Railway platforms (both stay private; nothing from them ships). Lettering set by us in Kohinoor Devanagari and Helvetica, station names from OpenStreetMap (© OpenStreetMap contributors); the departures shown are made up. Baked by pnpm bake:platform (scripts/platform/, measurements in scripts/platform/layout.json).",
+  signs:
+    "Our own approximations of the posts and boards along Indian Railways lines; no drawing copied, the wording our own. The kilometre figures are set by us and drawn into an atlas, a plate per kilometre. Baked in Blender by pnpm bake:signs (scripts/signs/kit.py, measurements in scripts/signs/layout.json).",
+  lineside:
+    'Our own approximations of what stands along a suburban line, from general knowledge of such fittings; no drawing copied. Baked in Blender by pnpm bake:lineside (scripts/lineside/kit.py, measurements in scripts/lineside/layout.json).',
+  ohe: "Our own approximations of 25 kV AC suburban overhead equipment, from its widely published round figures; no drawing copied. The sim stretches the arm to its track and the boom across its tracks, and draws the wires from each track. Baked in Blender by pnpm bake:ohe (scripts/ohe/kit.py, measurements in scripts/ohe/layout.json).",
   rails:
     "Every rail of the railway, built from OpenStreetMap's track centrelines (© OpenStreetMap contributors): ways paired into routes, turnouts whose lead curve starts at the real toe, frogs, wing and check rails where rails cross. Baked by pnpm bake:rails (src/data/rail-build.ts).",
 }
@@ -66,6 +79,12 @@ const platformPieces: [string, string, [string, string][]][] = [
   ['bench-side', 'Bench, two-seater', [['Length', m(P.BENCH_SIDE.LENGTH)], ['Seat', m(P.BENCH_SIDE.SEAT_H)]]],
   ['bench-row', 'Bench, backless', [['Seats', String(P.BENCH_ROW.SEATS)], ['Seat', m(P.BENCH_ROW.SEAT_H)]]],
 ]
+
+const S = signsLayout
+const LS = linesideLayout
+const O = oheLayout
+const mm = (v: number) => `${Math.round(v * 1000)} mm`
+const kit = (k: Kit, piece: string | null, title: string, facts: [string, string][]): Entry => ({ kind: 'kit', id: piece ?? `${k}-together`, title, kit: k, piece, facts, note: HOW[k] })
 
 export const CATALOGUE: { group: string; entries: Entry[] }[] = [
   {
@@ -158,6 +177,36 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
         note: HOW.platform,
       },
       ...platformPieces.map(([piece, title, facts]): Entry => ({ kind: 'platform', id: piece, title, piece, facts, note: HOW.platform })),
+    ],
+  },
+  {
+    group: 'Lineside signs',
+    entries: [
+      kit('signs', 'km-post', 'Kilometre post', [['Post', `${mm(S.POST.SECTION)} square, ${m(S.POST.HEIGHT)} high`], ['Plate', `${S.POST.PLATE_W} × ${S.POST.PLATE_H} m`], ['From the outer track', m(S.PLACE.CLEAR)]]),
+      kit('signs', 'half-post', 'Half-kilometre post', [['Post', `${mm(S.HALF_POST.SECTION)} square, ${m(S.HALF_POST.HEIGHT)} high`], ['Plate', `${S.HALF_POST.PLATE_W} × ${S.HALF_POST.PLATE_H} m`]]),
+      kit('signs', 'warning-board', 'Warning board', [['Board', `${S.WARNING.BOARD_W} × ${S.WARNING.BOARD_H} m`], ['Board centre', `${m(S.WARNING.BOARD_Z)} up`], ['Where', `${S.PLACE.WARNING_BEFORE} m before a station, each way`]]),
+    ],
+  },
+  {
+    group: 'Lineside equipment',
+    entries: [
+      kit('lineside', 'trough', 'Cable trough', [['Section', `${mm(LS.TROUGH.W)} × ${mm(LS.TROUGH.H)}`], ['From the outer track', m(LS.PLACE.TROUGH_GAP)]]),
+      kit('lineside', 'location-box', 'Location box', [['Cabinet', `${LS.BOX.L} × ${LS.BOX.W} × ${LS.BOX.H} m`], ['Where', 'beside turnouts and level crossings']]),
+      kit('lineside', 'relay-hut', 'Relay hut', [['Building', `${LS.HUT.L} × ${LS.HUT.W} m, ${m(LS.HUT.H)} high`], ['Where', `one near each station, ${LS.PLACE.HUT_FROM_STATION} m out`]]),
+      kit('lineside', 'wall-precast', 'Wall, precast panels', [['Bay', m(LS.WALL.BAY)], ['Height', m(LS.WALL.PRECAST.H)], ['Panels', String(LS.WALL.PRECAST.PANELS)]]),
+      kit('lineside', 'wall-brick', 'Wall, brick', [['Bay', m(LS.WALL.BAY)], ['Height', m(LS.WALL.BRICK.H)]]),
+      kit('lineside', 'fence', 'Fence', [['Bay', m(LS.FENCE.BAY)], ['Height', m(LS.FENCE.H)], ['Strands', String(LS.FENCE.STRANDS)], ['Where', 'north of Virar']]),
+    ],
+  },
+  {
+    group: 'Overhead equipment',
+    entries: [
+      kit('ohe', null, 'Mast, portal and anchors, put together', [['Contact wire', `${m(O.WIRE.CONTACT)} above rail`], ['Catenary', `${m(O.WIRE.CATENARY)} above rail`], ['Span', `every ${m(O.PLACE.SPAN)}`], ['Portal', `from ${O.PLACE.PORTAL_FROM} tracks side by side`]]),
+      kit('ohe', 'mast', 'Mast', [['Height', m(O.MAST.H)], ['Section', `H, ${mm(O.MAST.FLANGE)} × ${mm(O.MAST.DEPTH)}`], ['Foundation', `${m(O.MAST.FOOT)} square`]]),
+      kit('ohe', 'cantilever', 'Cantilever', [['Built', `${m(O.CANTILEVER.REACH)} long, stretched to its track`], ['Tubes', `${mm(O.CANTILEVER.TUBE * 2)} across`]]),
+      kit('ohe', 'portal-boom', 'Portal boom', [['Section', `${mm(O.PORTAL.BOOM_W)} × ${mm(O.PORTAL.BOOM_H)}`], ['Built', '1 m long, stretched across its tracks']]),
+      kit('ohe', 'drop', 'Drop', [['Where', 'under a portal boom, one over each track']]),
+      kit('ohe', 'anchor', 'Anchor mast', [['Where', `where a wire run ends, ${m(O.ANCHOR.RUN)} beyond it`], ['Weights', `${O.ANCHOR.WEIGHTS}, on a pulley, keeping the wires taut`], ['Wires meet it', `${m(O.ANCHOR.CONTACT_AT)} and ${m(O.ANCHOR.CATENARY_AT)} above rail`]]),
     ],
   },
   { group: 'Baked rails', entries: [{ kind: 'rails', id: 'rails', title: 'Turnouts and crossings', note: HOW.rails }] },

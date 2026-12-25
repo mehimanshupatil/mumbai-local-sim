@@ -113,11 +113,16 @@ export function corridorLocator(track: TrainTrack, cellM = 400) {
  * alongside, sidings, yards, spurs and crossovers. These are the only rails
  * the scene draws; the Rakes run on the Tracks baked from them
  * (`pnpm bake:tracks`), which sit within 2 m of these on 97% of the Route.
+ * `keep` picks some of them by their tags.
  */
-export function osmRails(railway: ContextCollection, projection: Projection): Point[][] {
+export function osmRails(
+  railway: ContextCollection,
+  projection: Projection,
+  keep: (p: ContextCollection['features'][number]['properties']) => boolean = () => true,
+): Point[][] {
   const out: Point[][] = []
   for (const f of railway.features) {
-    if (f.properties.railway !== 'rail') continue
+    if (f.properties.railway !== 'rail' || !keep(f.properties)) continue
     for (const line of lines(f.geometry)) {
       const pts = densify(line.map((p) => projection.toScene(p as [number, number])), RAIL_SAMPLE_M)
       if (pts.length > 1) out.push(pts)

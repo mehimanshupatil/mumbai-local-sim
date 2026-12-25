@@ -1,0 +1,274 @@
+/**
+ * The overhead equipment (#115): masts, cantilevers and portals from our own
+ * kit (pnpm bake:ohe), and the wires drawn along every wired rail, all where
+ * ohe-layout.ts places them. Built a TILE_M square at a time within NEAR_M
+ * of the camera.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  InstancedMesh,
+  LineBasicMaterial,
+  LineSegments,
+  Matrix4,
+  Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+  Quaternion,
+  Vector3,
+} from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { network, trackLayout } from '../app-data'
+import { loadContextLayer } from './context-layers'
+import type { Heightfield } from './heightfield'
+import type { Pt } from './lineside-place'
+import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
+import { oheLayout, type Ohe, type OhePlace, type OheWire, type WireSample, type OheAnchor } from './ohe-layout'
+import type { Projection } from './projection'
+import { osmRails, type Crossing } from './railway-context'
+import type { TrainTrack } from './track-geometry'
+
+const base = `${import.meta.env.BASE_URL}models/ohe/`
+const PIECES = ['mast', 'cantilever', 'portal-boom', 'drop', 'anchor'] as const
+type Piece = (typeof PIECES)[number]
+const TILE_M = 1000
+const NEAR_M = 1500
+
+interface Kit {
+  place: OhePlace
+  wire: OheWire
+  anchor: OheAnchor
+  bed: number
+  pieces: { mast: { height: number }; cantilever: { reach: number }; anchor: { contact_at: number; catenary_at: number; insulator: number } }
+}
+interface Part {
+  geometry: BufferGeometry
+  material: MeshStandardMaterial
+  own: Matrix4
+}
+interface Loaded {
+  kit: Kit
+  parts: Map<Piece, Part[]>
+  ohe: Ohe
+}
+
+function parts(root: Object3D): Part[] {
+  root.updateMatrixWorld(true)
+  const inv = new Matrix4().copy(root.matrixWorld).invert()
+  const out: Part[] = []
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return
+    const material = (o.material as MeshStandardMaterial).clone()
+    material.metalness = Math.min(material.metalness, 0.15)
+    out.push({ geometry: o.geometry, material, own: new Matrix4().copy(inv).multiply(o.matrixWorld) })
+  })
+  return out
+}
+
+async function load(projection: Projection, track: TrainTrack, allRails: Pt[][], platforms: Pt[][], crossings: Crossing[]): Promise<Loaded> {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const [kit, railway, ...scenes] = await Promise.all([
+    fetch(`${base}kit.json`).then((r) => r.json() as Promise<Kit>),
+    loadContextLayer('railway'),
+    ...PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)),
+  ])
+  await new Promise((r) => setTimeout(r, 0))
+  const ohe = oheLayout(network, trackLayout, track, {
+    place: kit.place,
+    wire: kit.wire,
+    anchor: kit.anchor,
+    rails: osmRails(railway, projection, (p) => p.tunnel !== 'yes'),
+    allRails,
+    platforms,
+    crossings,
+  })
+  return { kit, parts: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])), ohe }
+}
+
+const m4 = new Matrix4()
+const pos = new Vector3()
+const q = new Quaternion()
+const scl = new Vector3()
+const UP = new Vector3(0, 1, 0)
+/** A piece's matrix: its local +x turned to `dir`, standing at (x, y, z), scaled. */
+function pose(x: number, y: number, z: number, dir: Pt, sx = 1, sy = 1): Matrix4 {
+  return m4.compose(pos.set(x, y, z), q.setFromAxisAngle(UP, Math.atan2(-dir[1], dir[0])), scl.set(sx, sy, 1)).clone()
+}
+
+function instanced(ld: Loaded, piece: Piece, matrices: Matrix4[]): InstancedMesh[] {
+  if (!matrices.length) return []
+  return (ld.parts.get(piece) ?? []).map((part) => {
+    const inst = new InstancedMesh(part.geometry, part.material, matrices.length)
+    matrices.forEach((m, i) => inst.setMatrixAt(i, m4.multiplyMatrices(m, part.own)))
+    inst.computeBoundingSphere()
+    inst.name = `ohe:${piece}`
+    return inst
+  })
+}
+
+interface TileItems {
+  masts: Ohe['masts']
+  cantilevers: Ohe['cantilevers']
+  portals: Ohe['portals']
+  wires: WireSample[][]
+  anchors: Ohe['anchors']
+}
+
+function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: LineBasicMaterial): Group {
+  const g = new Group()
+  const { kit } = ld
+  const bed = (p: Pt) => hf.railY(p[0], p[1]) - kit.bed
+  const H = kit.pieces.mast.height
+  // Masts reach from their foot to their track's bed level plus a mast's height.
+  const pieces = [
+    ...instanced(
+      ld,
+      'mast',
+      t.masts.map((m) => {
+        const foot = m.onBed ? hf.railY(m.x, m.z) - kit.bed : hf.groundY(m.x, m.z)
+        return pose(m.x, foot, m.z, m.away, 1, Math.max(1, (bed(m.ref) + H - foot) / H))
+      }),
+    ),
+    ...instanced(
+      ld,
+      'cantilever',
+      t.cantilevers.map((c) => pose(c.x, bed(c.ref), c.z, c.away, c.reach / kit.pieces.cantilever.reach)),
+    ),
+    ...instanced(
+      ld,
+      'portal-boom',
+      t.portals.map((p) => {
+        const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
+        const l = Math.hypot(d[0], d[1]) || 1
+        return pose(p.a[0], bed(p.ref), p.a[1], [d[0] / l, d[1] / l], l)
+      }),
+    ),
+    ...instanced(
+      ld,
+      'drop',
+      t.portals.flatMap((p) => {
+        const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
+        const l = Math.hypot(d[0], d[1]) || 1
+        return p.drops.map((at) => pose(at[0], bed(p.ref), at[1], [d[0] / l, d[1] / l]))
+      }),
+    ),
+  ]
+  // Anchor masts, set like any mast: from the foot to the track's bed plus a mast's height.
+  const A = kit.pieces.anchor
+  const anchorSpots = t.anchors.map((a) => {
+    const foot = a.onBed ? hf.railY(a.x, a.z) - kit.bed : hf.groundY(a.x, a.z)
+    return { a, foot, sy: Math.max(1, (bed(a.ref) + H - foot) / H) }
+  })
+  pieces.push(...instanced(ld, 'anchor', anchorSpots.map(({ a, foot, sy }) => pose(a.x, foot, a.z, a.away, 1, sy))))
+  // A tile with only wires in it has no pieces, and add() wants at least one.
+  if (pieces.length) g.add(...pieces)
+  // Wires: the contact wire, the catenary above it, and a dropper between.
+  const v: number[] = []
+  const W = kit.wire
+  for (const run of t.wires) {
+    const ys = run.map((s) => ({
+      contact: hf.railY(s.contact[0], s.contact[1]) + W.CONTACT,
+      cat: hf.railY(s.cat[0], s.cat[1]) + W.CATENARY - s.sag,
+    }))
+    for (let i = 0; i < run.length; i++) {
+      const s = run[i]
+      if (i > 0) {
+        const p = run[i - 1]
+        v.push(p.contact[0], ys[i - 1].contact, p.contact[1], s.contact[0], ys[i].contact, s.contact[1])
+        v.push(p.cat[0], ys[i - 1].cat, p.cat[1], s.cat[0], ys[i].cat, s.cat[1])
+      }
+      if (!s.support) v.push(s.cat[0], ys[i].cat, s.cat[1], s.contact[0], ys[i].contact, s.contact[1])
+    }
+  }
+  // At an anchor, the contact wire and the catenary run on down to the mast's insulators.
+  for (const { a, foot, sy } of anchorSpots) {
+    const ix = a.x - a.away[0] * A.insulator
+    const iz = a.z - a.away[1] * A.insulator
+    const base = foot + kit.bed * sy
+    v.push(a.contact[0], hf.railY(a.contact[0], a.contact[1]) + W.CONTACT, a.contact[1], ix, base + A.contact_at * sy, iz)
+    v.push(a.cat[0], hf.railY(a.cat[0], a.cat[1]) + W.CATENARY, a.cat[1], ix, base + A.catenary_at * sy, iz)
+  }
+  if (v.length) {
+    const geo = new BufferGeometry()
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(v), 3))
+    geo.computeBoundingSphere()
+    const lines = new LineSegments(geo, wireMaterial)
+    lines.name = 'ohe:wires'
+    g.add(lines)
+  }
+  return g
+}
+
+export function Overhead({
+  track,
+  rails,
+  platforms,
+  crossings,
+  heightfield,
+  projection,
+}: {
+  track: TrainTrack
+  rails: Pt[][]
+  platforms: Pt[][]
+  crossings: Crossing[]
+  heightfield: Heightfield
+  projection: Projection
+}) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    load(projection, track, rails, platforms, crossings)
+      .then((l) => !cancelled && setLoaded(l))
+      .catch((e) => console.warn('overhead equipment failed to load:', e))
+    return () => {
+      cancelled = true
+    }
+  }, [projection, track, rails, platforms, crossings])
+
+  const root = useMemo(() => new Group(), [])
+  const wireMaterial = useMemo(() => new LineBasicMaterial({ color: '#2b2a28' }), [])
+  const tiles = useMemo(() => {
+    if (!loaded) return null
+    const { ohe } = loaded
+    const masts = byTile(ohe.masts, (m) => [m.x, m.z], TILE_M)
+    const cantilevers = byTile(ohe.cantilevers, (c) => [c.x, c.z], TILE_M)
+    const portals = byTile(ohe.portals, (p) => p.a, TILE_M)
+    const anchors = byTile(ohe.anchors, (a) => [a.x, a.z], TILE_M)
+    const wires = polylinesByTile(ohe.wires, (s) => s.cat, TILE_M)
+    return { masts, cantilevers, portals, wires, anchors, keys: new Set([...masts.keys(), ...portals.keys(), ...wires.keys(), ...anchors.keys()]) }
+  }, [loaded])
+  const build = useCallback(
+    (k: string) => {
+      if (!loaded || !tiles) return new Group()
+      const g = buildTile(
+        loaded,
+        { masts: tiles.masts.get(k) ?? [], cantilevers: tiles.cantilevers.get(k) ?? [], portals: tiles.portals.get(k) ?? [], wires: tiles.wires.get(k) ?? [], anchors: tiles.anchors.get(k) ?? [] },
+        heightfield,
+        wireMaterial,
+      )
+      g.name = `ohe:${k}`
+      return g
+    },
+    [loaded, tiles, heightfield, wireMaterial],
+  )
+  const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M)
+  useEffect(() => {
+    if (!loaded || !import.meta.env.DEV) return
+    const { ohe } = loaded
+    ;(window as unknown as { ohe?: unknown }).ohe = {
+      masts: ohe.masts,
+      anchors: ohe.anchors,
+      portals: ohe.portals,
+      cuts: ohe.cuts,
+      supported: ohe.supported,
+      wires: ohe.wires.length,
+      get built() {
+        return [...built.current.keys()]
+      },
+    }
+  }, [loaded, built])
+  return <primitive object={root} />
+}

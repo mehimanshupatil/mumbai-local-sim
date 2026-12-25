@@ -1,0 +1,29 @@
+{
+  "_": "Overhead equipment, metres: our own approximations of 25 kV AC suburban OHE, from its widely published round figures (contact wire about 5.5 m above rail, system height about 1.4 m, stagger about ±0.2 m on straight track, spans up to about 70 m); no drawing is copied. Each piece in its own frame: x across the line, the track on -x; y along it; z up from the ballast bed, which is BED below rail top.",
+  "BED": 0.8,
+  "WIRE": {
+    "_": "The wires, which the sim draws from each track's geometry: heights above rail top.",
+    "CONTACT": 5.5, "CATENARY": 6.9, "SAG": 0.35, "STAGGER": 0.2, "DROPPER": 9.0
+  },
+  "MAST": {
+    "_": "A rolled-steel H-section mast on a concrete foundation.",
+    "H": 9.2, "FLANGE": 0.2, "DEPTH": 0.22, "T": 0.018, "FOOT": 0.5, "FOOT_H": 0.35
+  },
+  "CANTILEVER": {
+    "_": "The arm reaching from a mast to its track: a stay tube to the catenary's support, a bracket tube below with the registration arm holding the contact wire, porcelain insulators where each meets the mast. Built REACH long; the sim stretches it across to the track.",
+    "REACH": 3.0, "TUBE": 0.03, "INSULATOR": [0.09, 0.45]
+  },
+  "PORTAL": {
+    "_": "A portal: a box-girder boom across several tracks between two masts, built 1 m long and stretched by the sim, and a drop hanging from it over each track.",
+    "BOOM_H": 0.45, "BOOM_W": 0.3, "DROP_TUBE": 0.04
+  },
+  "ANCHOR": {
+    "_": "Where a wire run ends: an anchor mast beyond the end, to one side, the contact wire and catenary running down to it, each through an insulator, and a stack of weights on a pulley keeping them taut. RUN: how far beyond the wire's end the mast stands; the heights (above rail) where each wire meets it, the contact wire lifted clear of a pantograph.",
+    "RUN": 14, "CONTACT_AT": 6.3, "CATENARY_AT": 7.4,
+    "WEIGHTS": 8, "WEIGHT_D": 0.32, "WEIGHT_H": 0.09, "WEIGHT_TOP": 4.6, "PULLEY_D": 0.45
+  },
+  "PLACE": {
+    "_": "Where the sim stands them (src/scene/ohe-layout.ts reads these from kit.json).",
+    "SPAN": 54, "MAST_GAP": 2.9, "MAST_CLEAR": 2.6, "CUT_REACH": 40, "GROUP_GAP": 8, "PORTAL_FROM": 3, "PUSH": 10
+  }
+}

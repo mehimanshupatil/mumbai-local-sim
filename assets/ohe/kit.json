@@ -1,0 +1,46 @@
+{
+ "pieces": {
+  "mast": {
+   "height": 9.2
+  },
+  "cantilever": {
+   "reach": 3.0
+  },
+  "portal-boom": {
+   "z": 8.65
+  },
+  "drop": {},
+  "anchor": {
+   "contact_at": 6.3,
+   "catenary_at": 7.4,
+   "insulator": 0.7999999999999999
+  }
+ },
+ "place": {
+  "SPAN": 54,
+  "MAST_GAP": 2.9,
+  "MAST_CLEAR": 2.6,
+  "CUT_REACH": 40,
+  "GROUP_GAP": 8,
+  "PORTAL_FROM": 3,
+  "PUSH": 10
+ },
+ "anchor": {
+  "RUN": 14,
+  "CONTACT_AT": 6.3,
+  "CATENARY_AT": 7.4,
+  "WEIGHTS": 8,
+  "WEIGHT_D": 0.32,
+  "WEIGHT_H": 0.09,
+  "WEIGHT_TOP": 4.6,
+  "PULLEY_D": 0.45
+ },
+ "wire": {
+  "CONTACT": 5.5,
+  "CATENARY": 6.9,
+  "SAG": 0.35,
+  "STAGGER": 0.2,
+  "DROPPER": 9.0
+ },
+ "bed": 0.8
+}

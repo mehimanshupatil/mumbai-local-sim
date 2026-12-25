@@ -6,6 +6,7 @@ import { PlatformKit } from './PlatformKit'
 import { StopMarks } from './StopMarks'
 import { LinesideSigns } from './LinesideSigns'
 import { LinesideEquipment } from './LinesideEquipment'
+import { Overhead } from './Overhead'
 import { stopKey, stopMarks } from './stop-marks'
 import { Canvas } from '@react-three/fiber'
 import { MapControls } from '@react-three/drei'
@@ -166,6 +167,16 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           )}
           {railwayContext && (
             <LinesideEquipment
+              track={centerTrack}
+              rails={railwayContext.rails}
+              platforms={platformRings}
+              crossings={railwayContext.crossings}
+              heightfield={heightfield}
+              projection={projection}
+            />
+          )}
+          {railwayContext && (
+            <Overhead
               track={centerTrack}
               rails={railwayContext.rails}
               platforms={platformRings}
