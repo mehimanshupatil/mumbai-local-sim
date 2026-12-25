@@ -3,12 +3,11 @@ import { BufferAttribute, BufferGeometry, Color } from 'three'
 import { SEA_LEVEL_Y } from './config'
 import type { Daylight } from './daylight'
 import { smooth } from './daylight'
-import type { Heightfield } from './heightfield'
+import { TERRAIN_STRIDE, type Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { WaterMaterial } from './WaterMaterial'
 
-/** Grid decimation: 1 = full heightfield resolution. */
-const STRIDE = 2
+const STRIDE = TERRAIN_STRIDE
 /**
  * How far the terrain's border ring is extruded outward, flat, at its own
  * edge height and colour. The baked heightfield is a finite ~90x180 km plate,
