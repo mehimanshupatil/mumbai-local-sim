@@ -16,6 +16,9 @@
 #   canopy-board   the station's name on the roof's end, a ribbed sheet in the
 #                  roof's outline, facing along the platform (canopy_face)
 #   canopy-column  the column under each truss, its foot banded red and white
+#   canopy-fan     a ceiling fan's head (motor, holders, blades), modelled in Blender as a
+#                  part (layout.json CANOPY.FAN.PART); the bay carries only its down-rod,
+#                  and the sim hangs the head unstretched at the rod's foot (kit.json fan)
 #   bench-island   the back-to-back bench down a platform's middle, long along y
 #   bench-side     the two-seater near an edge, facing +x (the track)
 #   bench-row      the backless row down the centre, long along y
@@ -37,7 +40,7 @@
 #                  bands (train_board_face -y, train_board_back +y: the sim's)
 # The signs follow Indian Railways' published standards (layout.json says which).
 import bpy, bmesh, json, math, os, sys
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(argv[0])
@@ -300,18 +303,10 @@ def canopy_bay(striped=False, single=False, valley=False):
         # Ridge cap; the tube lights under the ridge.
         b.box('roof', (-0.18, 0, R + C['RIB_HEIGHT']), (0.18, BAY, R + C['RIB_HEIGHT'] + 0.03))
         tx = 0.0
-    # Ceiling fans from the truss over each slope: a down-rod, the motor, three blades.
-    F = C['FAN']
+    # Ceiling fans' down-rods from the truss over each slope; the heads are canopy-fan.
     for s in ((1,) if single else (-1, 1)):
-        fx, fy = s * F['AT'] * (half - 0.4), BAY / 2
-        zc = chord_z(fx)
-        zb = zc - F['DROP']
-        b.pipe('steel', (fx, fy, zc), (fx, fy, zb + 0.08), 0.015, 8)
-        b.pipe('fan', (fx, fy, zb + 0.08), (fx, fy, zb - 0.02), 0.11, 16)
-        for k in range(3):
-            a = math.radians(30 + 120 * k)
-            b.beam('fan', Vector((fx + 0.1 * math.cos(a), fy + 0.1 * math.sin(a), zb)),
-                   Vector((fx + F['R'] * math.cos(a), fy + F['R'] * math.sin(a), zb)), 0.11, 0.008)
+        fx = s * FAN_X
+        b.pipe('steel', (fx, BAY / 2, chord_z(fx)), (fx, BAY / 2, FAN_Z), 0.015, 8)
     tz = chord_z(tx)
     # A longitudinal tie along the chord, and the tubes hung from it.
     b.box('steel', (tx - 0.04, 0, tz - 0.02), (tx + 0.04, BAY, tz + 0.06))
@@ -321,6 +316,45 @@ def canopy_bay(striped=False, single=False, valley=False):
         b.box('steel', (tx - 0.05, cy - tl, tz - 0.12), (tx + 0.05, cy + tl, tz - 0.06))
         b.box('tube', (tx - 0.025, cy - tl + 0.05, tz - 0.16), (tx + 0.025, cy + tl - 0.05, tz - 0.12))
     return b
+
+FAN = C['FAN']
+FAN_X = FAN['AT'] * (C['WIDTH'] / 2 - 0.4)   # out from the column, before the sim stretches the bay
+FAN_Z = chord_z(FAN_X) - FAN['DROP']          # the rod's foot: the head's socket (chord_z keeps its height when stretched)
+FAN_MATS = {'MAT_Paint_FanWhite': 'fan', 'MAT_Metal_Holder': 'steel'}
+
+class Part:
+    """A piece modelled in Blender as a part of its own, served to export() like a Build:
+    write() copies its objects in, one per kit material, moved up by z. Its origin is
+    where it hangs or stands."""
+    def __init__(self, path, mats, z=0.0):
+        self.path, self.mats, self.z = os.path.join(HERE, '..', '..', path), mats, z
+
+    def write(self, name):
+        with bpy.data.libraries.load(self.path) as (src, dst): dst.objects = list(src.objects)
+        by_mat = {}
+        for o in dst.objects:
+            me = o.data.copy(); me.transform(o.matrix_basis)
+            me.transform(Matrix.Translation((0, 0, self.z)))
+            by_mat.setdefault(self.mats[me.materials[0].name.split('.')[0]], []).append(me)   # a second load adds .001
+        objs = []
+        for m, meshes in by_mat.items():
+            bm = bmesh.new()
+            for me in meshes: bm.from_mesh(me)
+            out = bpy.data.meshes.new(f'{name}:{m}'); bm.to_mesh(out); bm.free()
+            out.materials.clear(); out.materials.append(MATS[m])
+            o = bpy.data.objects.new(f'{name}:{m}', out)
+            bpy.context.scene.collection.objects.link(o)
+            objs.append(o)
+        return objs
+
+def canopy_fan():
+    """The ceiling fan's head, its sweep checked against layout.json (CANOPY.FAN.R)."""
+    part = Part(FAN['PART'], FAN_MATS, FAN_Z)
+    with bpy.data.libraries.load(part.path) as (src, dst): dst.objects = list(src.objects)
+    r = max(math.hypot(*(o.matrix_basis @ v.co).xy) for o in dst.objects for v in o.data.vertices)
+    assert abs(r - FAN['R']) < 0.02, f"{FAN['PART']} sweeps {2 * r:.2f} m, layout.json CANOPY.FAN.R says {FAN['R']}"
+    for o in dst.objects: bpy.data.objects.remove(o)
+    return part
 
 def canopy_board():
     """The station's name on the roof's end, a corrugated sheet painted yellow,
@@ -678,6 +712,7 @@ PIECES = [
     ('canopy-bay-single-striped', lambda: canopy_bay(True, single=True)),
     ('canopy-board', canopy_board),
     ('canopy-column', canopy_column),
+    ('canopy-fan', canopy_fan),
     ('bench-island', bench_island),
     ('bench-side', bench_side),
     ('bench-row', bench_row),
@@ -879,6 +914,8 @@ if FACES and 'floorEdge' in FACES:
 for i in range(5):
     y = ay + i * C['BAY']
     placed('canopy-bay-striped' if i >= 3 else 'canopy-bay', (lambda: canopy_bay(True)) if i >= 3 else canopy_bay, (ax, y, 0), scale_x=(pw - 1.2) / C['WIDTH'])
+    for s in (-1, 1):
+        placed('canopy-fan', canopy_fan, (ax + s * FAN_X * (pw - 1.2) / C['WIDTH'], y + C['BAY'] / 2, 0), rot=math.radians(25 * i + 40 * s))
     placed('canopy-column', canopy_column, (ax, y, 0))
     # Down the middle between the columns, back-to-back and backless in turn;
     # the two-seaters in from either edge, facing their tracks.
@@ -924,6 +961,7 @@ span = sw - 1.2
 for i in range(5):
     at = (sx0 - sw / 2 + 0.6, ay + i * C['BAY'], 0)
     placed('canopy-bay-single', lambda: canopy_bay(single=True), at, scale_x=span / (C['WIDTH'] / 2))
+    placed('canopy-fan', canopy_fan, (at[0] + FAN_X * span / (C['WIDTH'] / 2), at[1] + C['BAY'] / 2, 0), rot=math.radians(30 * i))
     placed('canopy-column', canopy_column, at)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'kit.blend'))
 
@@ -935,6 +973,7 @@ kit = {
     'widthMax': C['WIDTH_MAX'],
     'eaves': C['EAVES'],
     'columnTop': COLUMN_TOP,
+    'fan': {'x': FAN_X},
     'hangAt': L['PLATFORM']['HANG_AT'],
     'indicatorHeight': {1: indicator_height(1), 2: indicator_height(2)},
     'benches': {'island': L['BENCH_ISLAND']['LENGTH'], 'side': L['BENCH_SIDE']['LENGTH'], 'row': L['BENCH_ROW']['SEATS'] * L['BENCH_ROW']['SEAT_L']},

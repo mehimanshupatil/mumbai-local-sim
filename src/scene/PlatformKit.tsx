@@ -49,6 +49,7 @@ export const PIECES = [
   'canopy-bay-single-striped',
   'canopy-board',
   'canopy-column',
+  'canopy-fan',
   'bench-island',
   'bench-side',
   'bench-row',
