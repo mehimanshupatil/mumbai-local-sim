@@ -36,8 +36,9 @@ function run(cmd: string, args: string[]): void {
 }
 
 // One body, one folder per Coach type: A trailer, B motor coach, C cab coach, and C-plain,
-// a C inside the Rake (only the two end coaches have a driving cab).
-const types = process.argv.slice(2).length ? process.argv.slice(2) : ['A', 'B', 'C', 'C-plain']
+// a C inside the Rake (only the two end coaches have a driving cab); and each one's AC twin (#57).
+const BASE = ['A', 'B', 'C', 'C-plain']
+const types = process.argv.slice(2).length ? process.argv.slice(2) : [...BASE, ...BASE.map((t) => `${t}-ac`)]
 for (const type of types) {
   run(process.execPath, [path.join(root, 'scripts/coach/textures.mjs'), type])
   run(blender, ['-b', '--factory-startup', '-P', path.join(root, 'scripts/coach/coach.py'), '--', path.join(out, type), type])

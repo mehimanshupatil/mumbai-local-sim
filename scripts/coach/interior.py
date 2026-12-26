@@ -141,16 +141,17 @@ def instance(src, loc, name=None):
 # Floor plate over the whole saloon.
 fl = box('floor', (0, (SALOON0 + L / 2 - END_WALL) / 2, FLOOR + 0.004), (2 * IW, L / 2 - END_WALL - SALOON0, 0.008), 'tread')
 
-# Windows from inside: diamond mesh at the outer face, louvres in the upper part.
-for y in WINDOWS:
+# Windows from inside: diamond mesh at the outer face, louvres in the upper part (the AC
+# coach's are sealed glass: neither).
+for y, win_w in ([] if AC else WIN):
     for sx in (1, -1):
         bpy.ops.mesh.primitive_plane_add(size=1, location=(sx * (HW - 0.012), y, (WIN_LO + WIN_HI) / 2), rotation=(0, math.pi / 2, 0))
-        g = bpy.context.active_object; g.name = 'winmesh'; g.scale = ((WIN_HI - WIN_LO), WIN_W, 1)
+        g = bpy.context.active_object; g.name = 'winmesh'; g.scale = ((WIN_HI - WIN_LO), win_w, 1)
         g.data.materials.append(M['mesh'])
         top = WIN_HI - 0.02
         for k in range(7):
             z = top - 0.035 - k * 0.062
-            s = box('louvre', (0, 0, 0), (0.012, WIN_W - 0.02, 0.07), 'wood')
+            s = box('louvre', (0, 0, 0), (0.012, win_w - 0.02, 0.07), 'wood')
             s.location = (sx * (IW + 0.02), y, z); s.rotation_euler = (0, sx * math.radians(-35), 0)
 
 # Bays between the vestibules. Each vestibule spans its door and a little more.

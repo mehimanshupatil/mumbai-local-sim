@@ -46,6 +46,24 @@
   -7.3,
   7.3
  ],
+ "AC": {
+  "_": "The AC local (#57): the same 20.7 m body, doors and cab, as a coach type of its own (A-ac, B-ac, C-ac, C-plain-ac), its differences read off reference photos of WR's AC rakes (side-on beside a platform; square-on beside the door; the newer steel-grey livery), every length measured against the 2.05 m doorway. The doorways are closed by double-leaf sliding doors (DOOR: each leaf light grey, a tall pill-shaped window in it, the pair set RECESS into the side); one wide sealed window between each two doors and a narrower one at each end (TYPES: each window's centre and width), WIN_LO to WIN_HI, no bars, grille or louvres; the blue of the livery a skirt (BAND, from the texture's foot), a stripe under the windows (STRIPE) and a band along the cant (LINE); the big WR under the stripe in the lettering blue (WR: centre height, size); an air-conditioning unit on the roof near each end (RMPU: length, width, height, its centre AT from the coach's end), in place of the exhaust box; covered gangways between coaches (GANGWAY: width, height above the floor). Door panels by compartment are not painted on the AC coach.",
+  "WIN_LO": 2.0,
+  "WIN_HI": 2.8,
+  "WIN_R": 0.14,
+  "BAND": [0.95, 1.08],
+  "STRIPE": [1.52, 1.7],
+  "LINE": [3.22, 3.36],
+  "WR": [1.18, 0.36],
+  "DOOR": {"LEAF": "e6e8e9", "RECESS": 0.03, "GLASS": [0.3, 1.04, 1.9], "SEAM": 0.012},
+  "RMPU": {"L": 2.9, "W": 2.0, "H": 0.42, "AT": 3.1},
+  "GANGWAY": [1.5, 2.3],
+  "TYPES": {
+   "A": {"WINDOWS": [[-9.43, 1.1], [-5.2, 1.45], [0, 1.45], [5.2, 1.45], [9.43, 1.1]], "DOOR_STYLES": [0, 0, 1, 1]},
+   "B": {"WINDOWS": [[-4.25, 1.1], [0, 1.45], [5.2, 1.45], [9.43, 1.1]], "EQUIP_PANEL": null},
+   "C": {"WINDOWS": [[-8.85, 1.45], [-4.05, 1.45], [1.15, 1.45], [6.35, 1.45], [10.57, 1.1]]}
+  }
+ },
  "TYPES": {
   "A": {
    "NUMBER": "6064A",

@@ -16,6 +16,7 @@ import {
   RAKE_LEN,
   roadForSlot,
 } from './rake-geometry'
+import { baseOf } from './coach-model'
 import { simClock } from './sim-clock'
 import { poseAt, type TrainTrack } from './track-geometry'
 
@@ -102,7 +103,7 @@ function windowCoach(coaches: FollowedCoach[]): FollowedCoach {
   let bestD = Infinity
   coaches.forEach((c, i) => {
     const d = Math.abs(i - (coaches.length - 1) / 2)
-    if (c.type === 'A' && d < bestD) [best, bestD] = [c, d]
+    if (baseOf(c.type) === 'A' && d < bestD) [best, bestD] = [c, d]
   })
   return best
 }

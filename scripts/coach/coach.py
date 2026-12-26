@@ -14,10 +14,22 @@ import json, os
 LAYOUT = json.load(open(os.path.join(os.path.dirname(__file__), 'layout.json')))
 TYPE = argv[1] if len(argv) > 1 else 'A'
 globals().update({k: v for k, v in LAYOUT.items() if k not in ('TEX', 'TYPES', 'TYPES_NOTE')})
-globals().update(LAYOUT['TYPES'][TYPE.split('-')[0]])
+KIND = TYPE.split('-')
+globals().update(LAYOUT['TYPES'][KIND[0]])
+# An AC coach (A-ac, B-ac, C-ac, C-plain-ac): its type with the AC differences over it.
+AC = 'ac' in KIND
+if AC:
+    globals().update({k: v for k, v in LAYOUT['AC'].items() if k not in ('_', 'TYPES', 'DOOR', 'RMPU', 'GANGWAY')})
+    globals().update(LAYOUT['AC']['TYPES'].get(KIND[0], {}))
+    AC_DOOR, RMPU, AC_GANGWAY = LAYOUT['AC']['DOOR'], LAYOUT['AC']['RMPU'], LAYOUT['AC']['GANGWAY']
+else:
+    STRIPE = None
 EQUIP = globals().get('EQUIP'); PANTOGRAPH = globals().get('PANTOGRAPH')
 CAB = globals().get('CAB'); SINGLE_DOOR = globals().get('SINGLE_DOOR')
-if TYPE.endswith('-plain'): CAB = None
+if 'plain' in KIND: CAB = None
+# A window is its centre, or its centre and width (the AC coach's differ).
+WIN = [(w[0], w[1]) if isinstance(w, list) else (w, WIN_W) for w in WINDOWS]
+WINDOWS = [y for y, _ in WIN]
 TEX = LAYOUT['TEX']
 WHEEL_R = 0.476
 BOGIES = LAYOUT['BOGIES']
@@ -93,7 +105,7 @@ for p in body.data.polygons:
     c = p.center
     if abs(p.normal.y) > 0.9: p.material_index = 3              # dark ends
     elif c.z > CANT + 0.01: p.material_index = 2                # roof
-    elif BAND[0] - 0.1 <= c.z <= BAND[1] or LINE[0] <= c.z <= LINE[1]: p.material_index = 1
+    elif BAND[0] - 0.1 <= c.z <= BAND[1] or LINE[0] <= c.z <= LINE[1] or (STRIPE and STRIPE[0] <= c.z <= STRIPE[1]): p.material_index = 1
     else: p.material_index = 0
 
 def rounded_prism(c, w, h, r, depth, seg=4):
@@ -151,14 +163,18 @@ if CAB:
     hollow = extrude(inner_right, -L / 2 - 0.05, CAB[1] - 0.08, 'cabhollow', ['dark'])
     mod = body.modifiers.new('cab', 'BOOLEAN'); mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = hollow
     bpy.ops.object.modifier_apply(modifier=mod.name); bpy.data.objects.remove(hollow)
-# Doorways and windows go right through the wall now.
+# Doorways and windows go right through the wall now. The AC coach's doorways are closed:
+# a shallow recess for its sliding doors (below), its faces put back to body colour.
 for y in DOORS:
     for sx in (1, -1):
+        if AC:
+            cut(body, (sx * HW, y, (FLOOR - 0.04 + DOOR_TOP) / 2), (2 * AC_DOOR['RECESS'], DOOR_W, DOOR_TOP - FLOOR + 0.04), 0.1)
+            continue
         cut(body, (sx * HW, y, (FLOOR - 0.35 + DOOR_TOP) / 2), (0.4, DOOR_W, DOOR_TOP - FLOOR + 0.35), 0.16)
         box('threshold', (sx * (HW - 0.1), y, FLOOR - 0.03), (0.2, DOOR_W + 0.02, 0.06), 'steel')
-for y in WINDOWS:
+for y, w in WIN:
     for sx in (1, -1):
-        cut(body, (sx * HW, y, (WIN_LO + WIN_HI) / 2), (0.3, WIN_W, WIN_HI - WIN_LO), WIN_R)
+        cut(body, (sx * HW, y, (WIN_LO + WIN_HI) / 2), (0.3, w, WIN_HI - WIN_LO), WIN_R)
 # Faces the cuts made: those looking toward the coach's axis are the inside lining.
 body.data.materials.append(M['interior'])
 LINING = len(body.data.materials) - 1
@@ -170,7 +186,7 @@ for p in body.data.polygons:
 
 
 # Door frames and a grab pole in each doorway; window frames.
-for y in DOORS:
+for y in ([] if AC else DOORS):
     for sx in (1, -1):
         for dy in (-1, 1):
             box('doorpost', (sx * (HW - 0.01), y + dy * (DOOR_W / 2 + 0.02), (FLOOR + DOOR_TOP - 0.16) / 2), (0.05, 0.05, DOOR_TOP - 0.16 - FLOOR), 'steel')
@@ -178,12 +194,32 @@ for y in DOORS:
         bpy.context.active_object.data.materials.append(M['steel'])
         box('doortrack', (sx * (HW - 0.01), y, DOOR_TOP + 0.04), (0.04, DOOR_W + 0.5, 0.06), 'steel')
         box('sill', (sx * (HW - 0.05), y, FLOOR + 0.01), (0.12, DOOR_W + 0.06, 0.03), 'steel')
-for y in WINDOWS:
+for y, w in WIN:
     for sx in (1, -1):
-        ring = rounded_prism((sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), WIN_W + 0.09, WIN_HI - WIN_LO + 0.09, WIN_R + 0.045, 0.03)
+        ring = rounded_prism((sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), w + 0.09, WIN_HI - WIN_LO + 0.09, WIN_R + 0.045, 0.03)
         ring.name = 'winframe'
-        cut(ring, (sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), (0.1, WIN_W, WIN_HI - WIN_LO), WIN_R)
-        box('bar', (sx * (HW - 0.03), y, (WIN_LO + WIN_HI) / 2), (0.02, WIN_W, 0.02), 'steel')
+        cut(ring, (sx * (HW + 0.004), y, (WIN_LO + WIN_HI) / 2), (0.1, w, WIN_HI - WIN_LO), WIN_R)
+        if AC:
+            # Sealed: a pane of tinted glass in the wall, no bar.
+            g = box('acpane', (sx * (HW - 0.03), y, (WIN_LO + WIN_HI) / 2), (0.012, w + 0.02, WIN_HI - WIN_LO + 0.02), 'glass')
+        else:
+            box('bar', (sx * (HW - 0.03), y, (WIN_LO + WIN_HI) / 2), (0.02, w, 0.02), 'steel')
+
+# The AC coach's doors: two light grey leaves meeting at the doorway's middle, closed, set
+# into the recess; a tall pill-shaped window in each, and a dark seam between them.
+if AC:
+    M['door_leaf'] = mat('door_leaf', srgb(AC_DOOR['LEAF']), 0.4)
+    R_ = AC_DOOR['RECESS']; gw, gh, gz = AC_DOOR['GLASS']
+    leaf_w = DOOR_W / 2 - 0.02
+    for y in DOORS:
+        for sx in (1, -1):
+            zc = (FLOOR + DOOR_TOP) / 2
+            for dy in (-1, 1):
+                yc = y + dy * (leaf_w / 2 + AC_DOOR['SEAM'] / 2)
+                leaf = box('acdoor', (sx * (HW - R_ - 0.005), yc, zc), (0.05, leaf_w, DOOR_TOP - FLOOR - 0.02), 'door_leaf')
+                cut(leaf, (sx * (HW - R_), yc, gz + gh / 2), (0.2, gw, gh), gw / 2 - 0.005)
+                box('acdoorglass', (sx * (HW - R_ - 0.005), yc, gz + gh / 2), (0.01, gw + 0.01, gh + 0.01), 'glass')
+            box('acdoorseam', (sx * (HW - R_ + 0.02), y, zc), (0.004, AC_DOOR['SEAM'], DOOR_TOP - FLOOR - 0.04), 'dark')
 
 # The single door. A motor coach's equipment room door is closed, set 35 mm into the side as
 # on the real coach, in body colour (the cut's faces come in dark and are put back to body),
@@ -207,6 +243,14 @@ if SINGLE_DOOR:
             f.material_index = 0
     bm.to_mesh(body.data); bm.free()
 
+if AC:
+    bm = bmesh.new(); bm.from_mesh(body.data)
+    for f in bm.faces:
+        q = f.calc_center_median()
+        if f.material_index == 3 and abs(q.x) > HW - AC_DOOR['RECESS'] - 0.01 and any(abs(q.y - y) < DOOR_W / 2 + 0.01 for y in DOORS) and FLOOR - 0.05 < q.z < DOOR_TOP + 0.02:
+            f.material_index = 0
+    bm.to_mesh(body.data); bm.free()
+
 # Roof: gutters along each side (the exhaust box, handles and the rest are in roof.py).
 for sx in (1, -1):
     box('gutter', (sx * (HW - 0.02), 0, CANT + 0.08), (0.06, L - 0.3, 0.05), 'roof')
@@ -215,6 +259,11 @@ for sx in (1, -1):
 
 # Ends: a dark gangway bellows frame (a cab coach has one only at its coupled end).
 for sy in ((1,) if CAB else (1, -1)):
+    if AC:
+        # Covered: a wide bellows reaching out to the coupler face, to meet the next coach's.
+        gw_, gh_ = AC_GANGWAY
+        box('gangway', (0, sy * (L / 2 + 0.14), FLOOR + gh_ / 2), (gw_, 0.28, gh_), 'dark')
+        continue
     box('gangway', (0, sy * (L / 2 + 0.06), (FLOOR + DOOR_TOP) / 2 + 0.1), (1.3, 0.14, DOOR_TOP - FLOOR + 0.2), 'dark')
 
 # Each object remembers which part of the coach it is (sim_export.py groups them by it):
@@ -349,7 +398,8 @@ def livery_material(name, colours):
         region = math('MULTIPLY', region, math('GREATER_THAN', style.outputs[0], 0.5))
         region = math('MULTIPLY', region, math('SUBTRACT', 1.0, math('COMPARE', style.outputs[0], 7.0)))  # senior: plain panels
         region = math('MULTIPLY', region, math('SUBTRACT', 1.0, math('COMPARE', style.outputs[0], 8.0)))  # luggage: plain panels
-        c = mix(c, panel, math('MULTIPLY', region, is_id))
+        if not AC:   # the AC coach has no compartment panels by its doors
+            c = mix(c, panel, math('MULTIPLY', region, is_id))
     c = mix(c, rgb['Light lettering'].outputs[0], sep.outputs['Green'])
     c = mix(c, rgb['Dark lettering'].outputs[0], sep.outputs['Blue'])
     # Each door's signs follow its style: the art of that style, in that door's area.
@@ -377,7 +427,9 @@ def livery_material(name, colours):
 NON_AC = {'Body': 'ece6d2', 'Band': '5d3b7a', 'Light lettering': 'f4f1ea', 'Dark lettering': '2a2730',
           'First class red': 'c9262e', 'Stripe white': 'f2efe8', 'Disabled yellow': 'e9ad2a', 'Ladies green': '1d4a3b', 'Ladies blue': '1f2f72'}
 # DOOR_STYLES (and LUGGAGE) come from the coach type in layout.json.
-liv = livery_material('livery', NON_AC)
+# The AC coach's (src/scene/coach-livery.ts AC; the sim paints it per coach).
+AC_COLOURS = dict(NON_AC, **{'Body': 'b9bdc3', 'Band': '2b3d99', 'Dark lettering': '26327a'})
+liv = livery_material('livery', AC_COLOURS if AC else NON_AC)
 
 # Ads: optional, so not painted into the livery. Each poster (textures/ads.json, drawn into
 # textures/ads.png) is a thin panel 4 mm off the side, all in one object 'ads' with its own

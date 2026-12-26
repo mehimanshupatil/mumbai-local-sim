@@ -1,0 +1,32 @@
+{
+ "about": "For the livery shader (src/scene/coach-livery.ts): the atlas is right side, left side, roof, top down; a side spans the coach length L across and Z1 (top) to Z0 down. WIN_LO, CANT: heights (m) where the saloon lining changes colour. doorX: each door's centre per side in metres from the side's left edge, door i the same physical door on both sides. Sign tiles (signs.png): style i at cell (i % 3, floor(i / 3)) of a 3 x 3 grid, the door centred, TW metres across, Z[0] to Z[1] high.",
+ "L": 20.7,
+ "W": 4096,
+ "SIDE_H": 1024,
+ "ROOF_H": 512,
+ "Z0": 0.9,
+ "Z1": 3.62,
+ "WIN_LO": 2,
+ "CANT": 3.36,
+ "doorX": [
+  [
+   2.55,
+   7.75,
+   12.95,
+   18.15
+  ],
+  [
+   18.15,
+   12.95,
+   7.75,
+   2.55
+  ]
+ ],
+ "signs": {
+  "TW": 3.08,
+  "Z": [
+   1.08,
+   3.22
+  ]
+ }
+}

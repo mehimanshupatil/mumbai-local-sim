@@ -14,9 +14,20 @@ const TYPE = process.argv[2] ?? 'A'
 const dir = path.resolve(here, `../../assets/coach/${TYPE}/textures`)
 fs.mkdirSync(dir, { recursive: true })
 const Lo = JSON.parse(fs.readFileSync(path.join(here, 'layout.json'), 'utf8'))
-Object.assign(Lo, Lo.TYPES[TYPE.split('-')[0]])
+const KIND = TYPE.split('-')
+Object.assign(Lo, Lo.TYPES[KIND[0]])
 // C-plain, a cab coach inside the Rake: C's layout and its crew door, kept shut, but no cab.
-if (TYPE.endsWith('-plain')) delete Lo.CAB
+if (KIND.includes('plain')) delete Lo.CAB
+// An AC coach (A-ac, ...): its type's layout with the AC differences over it (layout.json AC).
+const AC = KIND.includes('ac')
+if (AC) {
+  const { TYPES: acTypes, _: _note, DOOR: _door, RMPU: _rmpu, GANGWAY: _gangway, ...acAll } = Lo.AC
+  Object.assign(Lo, acAll, acTypes[KIND[0]] ?? {})
+}
+// A window is its centre, or its centre and width.
+const WIN_WIDTH = new Map(Lo.WINDOWS.map((w) => (Array.isArray(w) ? [w[0], w[1]] : [w, Lo.WIN_W])))
+Lo.WINDOWS = [...WIN_WIDTH.keys()]
+const winW = (y) => WIN_WIDTH.get(Math.abs(y) < 1e-9 ? 0 : y) ?? WIN_WIDTH.get(-y) ?? Lo.WIN_W
 const T = Lo.TEX, W = T.W, H = 2 * T.SIDE_H + T.ROOF_H
 const ZS = T.Z1 - T.Z0
 // Side coordinates: x = metres from the coach's left end, y = metres down from Z1.
@@ -29,7 +40,7 @@ const ASPECT = (T.SIDE_H / ZS) / (W / Lo.L)
 const text = (y, z, size, str, attrs = '') =>
   `<text transform="translate(${X(y)} ${Y(z)}) scale(1 1)" font-size="${size}" ${attrs}>${str}</text>`
 const textc = (y, z, size, str, attrs = '') => text(y, z, size, str, `text-anchor="middle" ${attrs}`)
-const win = (y, grow = 0) => `<rect x="${X(y - Lo.WIN_W / 2 - grow)}" y="${Y(Lo.WIN_HI + grow)}" width="${Lo.WIN_W + 2 * grow}" height="${Lo.WIN_HI - Lo.WIN_LO + 2 * grow}" rx="${Lo.WIN_R + grow}" ry="${Lo.WIN_R + grow}"`
+const win = (y, grow = 0, w = Lo.WIN_W) => `<rect x="${X(y - w / 2 - grow)}" y="${Y(Lo.WIN_HI + grow)}" width="${w + 2 * grow}" height="${Lo.WIN_HI - Lo.WIN_LO + 2 * grow}" rx="${Lo.WIN_R + grow}" ry="${Lo.WIN_R + grow}"`
 const svg = (body, bg, crisp = false) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"${crisp ? ' shape-rendering="crispEdges"' : ''}>
 <rect width="${W}" height="${H}" fill="${bg}"/>${body}</svg>`
 const font = `font-family="Arial, Helvetica, sans-serif" font-weight="bold"`
@@ -39,7 +50,7 @@ const deva = `font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif
 // One side's layout seen from that side: S.m is 1 for the right side, -1 for the left.
 const view = (m) => {
   const f = (y) => m * y
-  const S = { m, DOORS: Lo.DOORS.map(f), WINDOWS: Lo.WINDOWS.map(f) }
+  const S = { m, DOORS: Lo.DOORS.map(f), WINDOWS: Lo.WINDOWS.map(f), winW: (y) => winW(m * y) }
   if (Lo.EQUIP_PANEL) S.EQUIP_PANEL = Lo.EQUIP_PANEL.map(f)
   if (Lo.SINGLE_DOOR) S.SINGLE_DOOR = [f(Lo.SINGLE_DOOR[0]), Lo.SINGLE_DOOR[1]]
   S.at = f
@@ -50,10 +61,13 @@ const SH = Lo.SHIFT ?? 0   // a longer coach type moves the trailer's lettering 
 const maskSide = (S) => `
   ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.BAND[1], 'fill="#f00"')}
   ${rect(-Lo.L / 2, Lo.L / 2, Lo.LINE[0], Lo.LINE[1], 'fill="#f00"')}
+  ${Lo.STRIPE ? rect(-Lo.L / 2, Lo.L / 2, Lo.STRIPE[0], Lo.STRIPE[1], 'fill="#f00"') : ''}
   ${S.EQUIP_PANEL ? `<polygon fill="#f00" points="${X(S.EQUIP_PANEL[0])},${Y(Lo.LINE[1])} ${X(S.EQUIP_PANEL[1])},${Y(Lo.LINE[1])} ${X(S.EQUIP_PANEL[2])},${Y(T.Z0)} ${X(S.EQUIP_PANEL[0])},${Y(T.Z0)}"/>` : ''}
   ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.FLOOR + 0.05, 'fill="#0f0"')}
   ${S.EQUIP_PANEL ? textc(S.at(Lo.EQUIP_PANEL[0] + 1.25), 2.33, 0.78, 'परे', `${deva} fill="#0f0"`) + textc(S.at(Lo.EQUIP_PANEL[0] + 1.25), 1.39, 0.86, 'WR', `${font} fill="#0f0"`) : ''}
-  ${textc(S.at(Lo.WR_AT ?? -5.45 + SH), Lo.BAND[0] + 0.07, 0.4, 'WR', `${font} fill="#0f0" letter-spacing="0.02"`)}
+  ${AC
+    ? textc(S.at(Lo.WR_AT ?? -5.45 + SH), Lo.WR[0], Lo.WR[1], 'WR', `${font} fill="#00f" letter-spacing="0.02"`)
+    : textc(S.at(Lo.WR_AT ?? -5.45 + SH), Lo.BAND[0] + 0.07, 0.4, 'WR', `${font} fill="#0f0" letter-spacing="0.02"`)}
   ${textc(S.at(4.75 + SH), Lo.BAND[0] + 0.12, 0.24, 'पश्चिम रेलवे', `${deva} fill="#0f0"`)}
   ${textc(S.at(-0.5 + SH), 3.07, 0.105, 'WESTERN RAILWAY', `${font} fill="#00f"`)}
   ${textc(S.at(-9.95 + SH), 3.07, 0.12, Lo.NUMBER, `${font} fill="#00f"`)}`
@@ -233,7 +247,7 @@ const liveryInfo = {
 // --- detail: brightness multiplier (seams, rivets, grilles, dirt) -----------
 const detailSide = (S) => {
 const doorEnds = S.DOORS.flatMap((d) => [d - Lo.DOOR_W / 2, d + Lo.DOOR_W / 2])
-const streaks = S.WINDOWS.flatMap((y) => [y - Lo.WIN_W / 2 + 0.06, y + Lo.WIN_W / 2 - 0.06]).map((y, i) =>
+const streaks = S.WINDOWS.flatMap((y) => [y - S.winW(y) / 2 + 0.06, y + S.winW(y) / 2 - 0.06]).map((y, i) =>
   `<rect x="${X(y - 0.05)}" y="${Y(Lo.WIN_LO)}" width="0.1" height="${0.6 + (i % 3) * 0.25}" fill="url(#streak)"/>`).join('')
 const seams = [...doorEnds.map((y, i) => y + (i % 2 ? 0.14 : -0.14)), -Lo.L / 2 + 0.25, Lo.L / 2 - 0.25]
   .map((y) => rect(y - 0.006, y + 0.006, Lo.FLOOR, Lo.CANT, 'fill="#000" opacity="0.35"')).join('')
@@ -249,7 +263,7 @@ return `<rect x="0" y="0" width="${Lo.L}" height="${ZS}" filter="url(#dirt)" opa
   <rect x="0" y="0" width="${Lo.L}" height="${ZS}" filter="url(#fine)" opacity="0.5"/>
   <rect x="0" y="${Y(1.9)}" width="${Lo.L}" height="${1.9 - T.Z0}" fill="url(#low)"/>
   ${streaks}${seams}${rivets}${equipDoor}
-  ${S.WINDOWS.map((y) => `${win(y)} fill="url(#mesh)"/>`).join('')}`
+  ${AC ? '' : S.WINDOWS.map((y) => `${win(y, 0, S.winW(y))} fill="url(#mesh)"/>`).join('')}`
 }
 const detail = svg(`<defs>
   <filter id="dirt" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.012" numOctaves="4" seed="7"/>
@@ -379,7 +393,8 @@ const adsSide = (S, side) => {
   }
   return out
 }
-const ads = svg(SIDES.map((S, i) => `${sideAt(i)}${adsSide(S, i)}</g>`).join(''), 'transparent')
+// The AC coach runs in its plain livery: no posters.
+const ads = svg(AC ? '' : SIDES.map((S, i) => `${sideAt(i)}${adsSide(S, i)}</g>`).join(''), 'transparent')
 
 const displays = Lo.CAB ? [
   ['display-left', led(ledText(DW / 2, 'CHURCHGATE', 66, 'middle', font))],

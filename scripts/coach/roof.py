@@ -55,7 +55,30 @@ def exhaust_box(yc, face):
     for sx in (1, -1):
         box('exhaust_sticker', (sx * 0.5, ye - face * 0.02, zm + 0.02), (0.12, 0.05, 0.09), 'sticker')
 
-if 'EXHAUST' in globals():
+def rmpu(yc):
+    """The AC coach's roof-mounted air-conditioning unit (layout.json AC.RMPU): a long low
+    casing with sloped ends on a frame, louvred grilles along its sides, two fan rings on top."""
+    l, w, h = RMPU['L'], RMPU['W'], RMPU['H']
+    z0 = roof_z(w / 2) + 0.03
+    for sx in (1, -1):
+        zr = roof_z(w / 2 - 0.1)
+        box('rmpu_frame', (sx * (w / 2 - 0.1), yc, (zr + z0) / 2), (0.08, l - 0.2, z0 - zr + 0.02), 'dark')
+    hull('rmpu', [(w / 2, l / 2, z0, yc), (w / 2, l / 2 - 0.12, z0 + h * 0.75, yc), (w / 2 - 0.12, l / 2 - 0.3, z0 + h, yc)], 'rmpu')
+    for sx in (1, -1):
+        for k in range(3):
+            box('rmpu_grille', (sx * (w / 2 + 0.002), yc + (k - 1) * l * 0.28, z0 + h * 0.38), (0.006, l * 0.22, h * 0.45), 'dark')
+    for dy in (-l * 0.22, l * 0.22):
+        disc(0.32, 0.03, (0, yc + dy, z0 + h + 0.005), 'dark', verts=20)
+        disc(0.26, 0.04, (0, yc + dy, z0 + h + 0.01), 'rmpu', verts=20)
+
+if AC:
+    M['rmpu'] = mat('rmpu', srgb('c9cccf'), 0.5, 0.2)
+    for sy in (1, -1):
+        yc = sy * (L / 2 - RMPU['AT'])
+        # Clear of a motor coach's pantograph.
+        if PANTOGRAPH is not None and abs(yc - PANTOGRAPH) < RMPU['L'] / 2 + 1.5: continue
+        rmpu(yc)
+elif 'EXHAUST' in globals():
     yc, face = EXHAUST
     exhaust_box(yc, face)
     # Grab handles on the roof beside the box: small steel hoops along the coach.
