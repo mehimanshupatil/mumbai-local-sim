@@ -6,6 +6,9 @@
  "widthMax": 11.0,
  "eaves": 4.3,
  "columnTop": 3.6999999999999997,
+ "fan": {
+  "x": 1.8
+ },
  "hangAt": 0.62,
  "indicatorHeight": {
   "1": 0.45999999999999996,

@@ -23,6 +23,8 @@ export interface PlatformKitInfo {
   widthMin: number
   widthMax: number
   hangAt: number
+  /** A ceiling fan on each slope this far out from the columns before the bay is stretched (canopy-fan). */
+  fan?: { x: number }
   benches: { island: number; side: number; row: number }
   platform: {
     CANOPY_SHARE: number
@@ -344,6 +346,8 @@ export function dressPlatform(
     if (single < 0) put(bay, s + kit.bay, r.col, Math.PI, r.sx, undefined, paint)
     else put(bay, s, r.col, 0, r.sx, undefined, paint)
     put('canopy-column', s, r.col, 0)
+    // The fans' heads where the bay's stretched down-rods end, unstretched; each turned its own way.
+    if (kit.fan) for (const side of single ? [single] : [-1, 1]) put('canopy-fan', s + kit.bay / 2, r.col + side * kit.fan.x * r.sx, ((k * 47 + (side > 0 ? 29 : 0)) % 120) * (Math.PI / 180))
     if (named && k % P.ROUNDEL_COLUMNS === 1) put('roundel', s, r.col, 0, 1, { roundel_face: station })
   }
   // The roof's ends: a board in its outline at some Stations, facing along (a gable's only).

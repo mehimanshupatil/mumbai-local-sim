@@ -60,6 +60,16 @@ describe('the platform kit on a platform', () => {
     expect(count(d, 'canopy-column')).toHaveLength(bays)
   })
 
+  it('hangs a fan over each slope of each bay, unstretched, at the end of its stretched rod', () => {
+    const d = dressPlatform(ISLAND, 'dadar', '4;5', { ...KIT, fan: { x: 2 } }, FACES, BOTH)!
+    const bays = d.placements.filter((p) => p.piece.startsWith('canopy-bay'))
+    const fans = count(d, 'canopy-fan')
+    expect(fans).toHaveLength(bays.length * 2)
+    for (const f of fans) expect(f.scaleX).toBe(1)
+    // 10 m wide, 0.6 m in from each edge: the roof is 8.8 m across, the kit's 8 stretched 1.1 times.
+    expect(new Set(fans.map((f) => Math.abs(f.x).toFixed(3)))).toEqual(new Set([(2 * 8.8 / 8).toFixed(3)]))
+  })
+
   it('roofs a platform with a track along one side with a single slope, its columns back from the track', () => {
     for (const side of [1, -1]) {
       const rail = new RailIndex([
