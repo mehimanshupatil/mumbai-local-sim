@@ -47,7 +47,7 @@
   7.3
  ],
  "AC": {
-  "_": "The AC local (#57): the same 20.7 m body, doors and cab, as a coach type of its own (A-ac, B-ac, C-ac, C-plain-ac), its differences read off reference photos of WR's AC rakes (side-on beside a platform; square-on beside the door; the newer steel-grey livery), every length measured against the 2.05 m doorway. The doorways are closed by double-leaf sliding doors (DOOR: each leaf light grey, a tall pill-shaped window in it, the pair set RECESS into the side); one wide sealed window between each two doors and a narrower one at each end (TYPES: each window's centre and width), WIN_LO to WIN_HI, no bars, grille or louvres; the blue of the livery a skirt (BAND, from the texture's foot), a stripe under the windows (STRIPE) and a band along the cant (LINE); the big WR under the stripe in the lettering blue (WR: centre height, size); an air-conditioning unit on the roof near each end (RMPU: length, width, height, its centre AT from the coach's end), in place of the exhaust box; covered gangways between coaches (GANGWAY: width, height above the floor). Door panels by compartment are not painted on the AC coach.",
+  "_": "The AC local (#57): the same 20.7 m body, doors and cab, as a coach type of its own (A-ac, B-ac, C-ac, C-plain-ac), its differences read off reference photos of WR's AC rakes (side-on beside a platform; square-on beside the door; the newer steel-grey livery), every length measured against the 2.05 m doorway. The doorways are closed by double-leaf sliding doors (DOOR: each leaf light grey, a tall window in it with rounded corners, GLASS: width, height, foot height, corner radius; the pair set RECESS into the side, nearly flush); one wide sealed window between each two doors and a narrower one at each end (TYPES: each window's centre and width), WIN_LO to WIN_HI, no bars, grille or louvres; the blue of the livery a skirt (BAND, from the texture's foot), a stripe under the windows (STRIPE) and a band along the cant (LINE); the big WR under the stripe in the lettering blue (WR: centre height, size); an air-conditioning unit on the roof near each end, modelled in Blender as a part of its own (RMPU: the PART file; its length, width and height above its frame's foot, checked against the part at bake; its centre AT from the coach's end), in place of the exhaust box; covered gangways nearly as wide as the body (GANGWAY: width, height above the floor); a wider curve from side to roof (SHOULDER, its radius). No class marks or boards: AC coaches have no classes. Door panels by compartment are not painted on the AC coach.",
   "WIN_LO": 2.0,
   "WIN_HI": 2.8,
   "WIN_R": 0.14,
@@ -55,9 +55,10 @@
   "STRIPE": [1.52, 1.7],
   "LINE": [3.22, 3.36],
   "WR": [1.18, 0.36],
-  "DOOR": {"LEAF": "e6e8e9", "RECESS": 0.03, "GLASS": [0.3, 1.04, 1.9], "SEAM": 0.012},
-  "RMPU": {"L": 2.9, "W": 2.0, "H": 0.42, "AT": 3.1},
-  "GANGWAY": [1.5, 2.3],
+  "DOOR": {"LEAF": "e6e8e9", "RECESS": 0.012, "GLASS": [0.34, 1.28, 1.72, 0.12], "SEAM": 0.012},
+  "SHOULDER": 0.52,
+  "RMPU": {"PART": "assets/coach/parts/ac-roof-unit.blend", "L": 3.8, "W": 2.32, "H": 0.6, "AT": 3.0},
+  "GANGWAY": [2.7, 2.62],
   "TYPES": {
    "A": {"WINDOWS": [[-9.43, 1.1], [-5.2, 1.45], [0, 1.45], [5.2, 1.45], [9.43, 1.1]], "DOOR_STYLES": [0, 0, 1, 1]},
    "B": {"WINDOWS": [[-4.25, 1.1], [0, 1.45], [5.2, 1.45], [9.43, 1.1]], "EQUIP_PANEL": null},

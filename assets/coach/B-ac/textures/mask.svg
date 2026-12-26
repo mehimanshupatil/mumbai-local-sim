@@ -9,7 +9,7 @@
   <text transform="translate(9.9 2.4400000000000004) scale(1 1)" font-size="0.36" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#00f" letter-spacing="0.02">WR</text>
   <text transform="translate(15.1 2.5500000000000003) scale(1 1)" font-size="0.24" text-anchor="middle" font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif" font-weight="600" fill="#0f0">पश्चिम रेलवे</text>
   <text transform="translate(9.85 0.5500000000000003) scale(1 1)" font-size="0.105" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#00f">WESTERN RAILWAY</text>
-  <text transform="translate(0.40000000000000036 0.5500000000000003) scale(1 1)" font-size="0.12" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#00f">6064B</text></g><g transform="translate(0 1024) scale(197.8743961352657 376.4705882352941)">
+  <text transform="translate(1.4749999999999996 0.5500000000000003) scale(1 1)" font-size="0.12" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#00f">6064B</text></g><g transform="translate(0 1024) scale(197.8743961352657 376.4705882352941)">
   <rect x="0" y="2.54" width="20.7" height="0.18000000000000005" fill="#f00"/>
   <rect x="0" y="0.26000000000000023" width="20.7" height="0.13999999999999968" fill="#f00"/>
   <rect x="0" y="1.9200000000000002" width="20.7" height="0.17999999999999994" fill="#f00"/>
@@ -19,4 +19,4 @@
   <text transform="translate(10.799999999999999 2.4400000000000004) scale(1 1)" font-size="0.36" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#00f" letter-spacing="0.02">WR</text>
   <text transform="translate(5.6 2.5500000000000003) scale(1 1)" font-size="0.24" text-anchor="middle" font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif" font-weight="600" fill="#0f0">पश्चिम रेलवे</text>
   <text transform="translate(10.85 0.5500000000000003) scale(1 1)" font-size="0.105" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#00f">WESTERN RAILWAY</text>
-  <text transform="translate(20.299999999999997 0.5500000000000003) scale(1 1)" font-size="0.12" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#00f">6064B</text></g></svg>
+  <text transform="translate(19.225 0.5500000000000003) scale(1 1)" font-size="0.12" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" fill="#00f">6064B</text></g></svg>

@@ -58,6 +58,11 @@ const view = (m) => {
 }
 const SIDES = [view(1), view(-1)]
 const SH = Lo.SHIFT ?? 0   // a longer coach type moves the trailer's lettering with its doors
+// The coach number, near the end, moved off a single door that would cover it (B's equipment door, #153).
+const NUM_AT = (() => {
+  const y = -9.95 + SH, d = Lo.SINGLE_DOOR
+  return d && Math.abs(y - d[0]) < d[1] / 2 + 0.3 ? d[0] + d[1] / 2 + 0.45 : y
+})()
 const maskSide = (S) => `
   ${rect(-Lo.L / 2, Lo.L / 2, T.Z0, Lo.BAND[1], 'fill="#f00"')}
   ${rect(-Lo.L / 2, Lo.L / 2, Lo.LINE[0], Lo.LINE[1], 'fill="#f00"')}
@@ -70,7 +75,7 @@ const maskSide = (S) => `
     : textc(S.at(Lo.WR_AT ?? -5.45 + SH), Lo.BAND[0] + 0.07, 0.4, 'WR', `${font} fill="#0f0" letter-spacing="0.02"`)}
   ${textc(S.at(4.75 + SH), Lo.BAND[0] + 0.12, 0.24, 'पश्चिम रेलवे', `${deva} fill="#0f0"`)}
   ${textc(S.at(-0.5 + SH), 3.07, 0.105, 'WESTERN RAILWAY', `${font} fill="#00f"`)}
-  ${textc(S.at(-9.95 + SH), 3.07, 0.12, Lo.NUMBER, `${font} fill="#00f"`)}`
+  ${textc(S.at(NUM_AT), 3.07, 0.12, Lo.NUMBER, `${font} fill="#00f"`)}`
 const mask = svg(SIDES.map((S, k) => `${sideAt(k)}${maskSide(S)}</g>`).join(''), '#000')
 
 // --- paint: fixed-colour art (flag, class boards), alpha where it applies ----
@@ -218,8 +223,9 @@ const STYLES = {
 }
 // Art common to every style: the flag by the middle door.
 const common = (S) => flag(S.m > 0 ? S.DOORS[Lo.DOORS.length - 2] + Lo.DOOR_W / 2 + PW + 0.1 : S.DOORS[Lo.DOORS.length - 2] - Lo.DOOR_W / 2 - PW - 0.3, 3.12)
+// The AC coach has no classes, so no class marks or boards by its doors (#153).
 const art = Object.fromEntries(Object.entries(STYLES).map(([k, f]) =>
-  [k, svg(SIDES.map((S, i) => `${sideAt(i)}${common(S)}${S.DOORS.map(f).join('')}</g>`).join(''), 'transparent')]))
+  [k, svg(SIDES.map((S, i) => `${sideAt(i)}${common(S)}${AC ? '' : S.DOORS.map(f).join('')}</g>`).join(''), 'transparent')]))
 // Each door's neighbourhood, one channel per door: where its style's art applies.
 const areas = svg(SIDES.map((S, k) => `${sideAt(k)}
   ${S.DOORS.map((d, i) => rect(d - Lo.DOOR_W / 2 - PW - 0.1, d + Lo.DOOR_W / 2 + PW + 0.1, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${Math.round(((i + 1) * 255) / 4)},0)"`)).join('')}
@@ -233,7 +239,7 @@ const areas = svg(SIDES.map((S, k) => `${sideAt(k)}
 const SIGN = { W: 2048, TW: Lo.DOOR_W + 2 * PW + 0.2, Z: [Lo.BAND[1], Lo.LINE[0]] }
 const signsSvg = (() => {
   const cell = SIGN.W / 3, th = SIGN.Z[1] - SIGN.Z[0]
-  const tiles = Object.values(STYLES).map((f, i) => `<g transform="translate(${(i % 3) * cell} ${Math.floor(i / 3) * cell}) scale(${cell / SIGN.TW} ${cell / th}) translate(${-(Lo.L / 2 - SIGN.TW / 2)} ${-Y(SIGN.Z[1])})">${f(0)}</g>`)
+  const tiles = Object.values(STYLES).map((f, i) => `<g transform="translate(${(i % 3) * cell} ${Math.floor(i / 3) * cell}) scale(${cell / SIGN.TW} ${cell / th}) translate(${-(Lo.L / 2 - SIGN.TW / 2)} ${-Y(SIGN.Z[1])})">${AC ? "" : f(0)}</g>`)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIGN.W}" height="${SIGN.W}" viewBox="0 0 ${SIGN.W} ${SIGN.W}">${tiles.join('')}</svg>`
 })()
 const liveryInfo = {
@@ -393,8 +399,38 @@ const adsSide = (S, side) => {
   }
   return out
 }
-// The AC coach runs in its plain livery: no posters.
-const ads = svg(AC ? '' : SIDES.map((S, i) => `${sideAt(i)}${adsSide(S, i)}</g>`).join(''), 'transparent')
+// The AC coach runs wrapped in one advertiser's art, as WR's AC rakes do (#153): from the
+// body's foot to the cant band, round the doors (left plain) and through the windows, with
+// the railway's lettering in white over it. A made-up brand. coach.py builds the wrap as
+// panels between the doors with the windows cut out ('wrap' in ads.json).
+const WRAP = { bg: '#101418', z0: Lo.FLOOR + 0.02, z1: () => Lo.LINE[0] }
+const wrapBoard = (y0, y1, z0, z1, big) => `<svg x="${X(y0)}" y="${Y(z1)}" width="${y1 - y0}" height="${z1 - z0}" viewBox="0 0 400 100" preserveAspectRatio="xMidYMid meet" overflow="hidden">
+  <circle cx="${big ? 60 : 200}" cy="${big ? 50 : 30}" r="${big ? 34 : 18}" fill="#ffb300"/><path d="M${big ? 42 : 191} ${big ? 52 : 31} q ${big ? 18 : 9} ${big ? -30 : -15} ${big ? 36 : 18} 0" stroke="#101418" stroke-width="${big ? 7 : 4}" fill="none"/>
+  ${big ? `<text x="112" y="50" font-size="40" fill="#fff" ${font}>SURYA</text><text x="252" y="50" font-size="40" fill="#ffb300" ${font}>SOLAR</text>
+  <text x="114" y="76" font-size="15" fill="#fff" ${font}>ROOFTOP POWER · SAVE ON EVERY BILL</text>
+  <text x="114" y="94" font-size="13" fill="#ffb300" ${deva}>घराच्या छतावर वीज · आजच संपर्क करा</text>`
+    : `<text x="200" y="70" font-size="22" fill="#fff" text-anchor="middle" ${font}>SURYA SOLAR</text><text x="200" y="90" font-size="12" fill="#ffb300" text-anchor="middle" ${font}>1800 000 0000</text>`}</svg>`
+const wrapSide = (S, side) => {
+  const z1 = WRAP.z1(), x0 = -Lo.L / 2 + 0.08, x1 = Lo.L / 2 - 0.08
+  AD_PANELS.push({ side, y0: x0, y1: x1, z0: WRAP.z0, z1, wrap: 1 })
+  // A board in each bay between doors, under its window: the brand where there is room, its mark where not.
+  const gaps = S.DOORS.map((d) => [d - Lo.DOOR_W / 2, d + Lo.DOOR_W / 2])
+  if (S.SINGLE_DOOR) gaps.push([S.SINGLE_DOOR[0] - S.SINGLE_DOOR[1] / 2 - 0.03, S.SINGLE_DOOR[0] + S.SINGLE_DOOR[1] / 2 + 0.03])
+  if (Lo.CAB) gaps.push([Math.min(S.at(Lo.CAB[0]), S.at(Lo.CAB[1])), Math.max(S.at(Lo.CAB[0]), S.at(Lo.CAB[1]))])
+  const stops = [x0, ...gaps.sort((a, b) => a[0] - b[0]).flat(), x1]
+  let boards = ''
+  for (let i = 0; i < stops.length; i += 2) {
+    const [a, b] = [stops[i], stops[i + 1]], w = b - a
+    if (w > 0.6) boards += wrapBoard(a + 0.1, b - 0.1, WRAP.z0 + 0.14, Lo.WIN_LO - 0.04, w > 2.8)
+  }
+  const wr = `${font} fill="#fff"`
+  return `${rect(x0, x1, WRAP.z0, z1, `fill="${WRAP.bg}"`)}${boards}
+  ${textc(S.at(0 + SH), z1 - 0.12, 0.11, 'WESTERN RAILWAY', wr)}
+  ${textc(S.at(5.2 + SH), z1 - 0.12, 0.1, 'AIR CONDITIONED', wr)}
+  ${textc(S.at(-5.2 + SH), z1 - 0.12, 0.15, 'वातानुकूलित', `${deva} fill="#fff"`)}
+  ${textc(S.at(NUM_AT), z1 - 0.12, 0.1, Lo.NUMBER ?? '', wr)}`
+}
+const ads = svg(SIDES.map((S, i) => `${sideAt(i)}${AC ? wrapSide(S, i) : adsSide(S, i)}</g>`).join(''), 'transparent')
 
 const displays = Lo.CAB ? [
   ['display-left', led(ledText(DW / 2, 'CHURCHGATE', 66, 'middle', font))],
