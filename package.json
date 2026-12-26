@@ -21,7 +21,8 @@
     "bake:lineside": "tsx scripts/bake-lineside.ts",
     "bake:ohe": "tsx scripts/bake-ohe.ts",
     "bake:signs": "tsx scripts/bake-signs.ts",
-    "bake:rails": "tsx scripts/bake-rails.ts"
+    "bake:rails": "tsx scripts/bake-rails.ts",
+    "bake:water": "tsx scripts/bake-water.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

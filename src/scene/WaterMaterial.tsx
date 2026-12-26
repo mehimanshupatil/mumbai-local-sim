@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Daylight } from './daylight'
+import { WATER_GLSL, type WaterMask } from './water-mask'
 
 /**
  * Sea ripple + fresnel shader, ported from mumbai-lakes. Scrolling analytic
@@ -35,8 +36,11 @@ const FRAG = /* glsl */ `
   uniform float uNight;
   uniform vec3 uFogColor;
   varying vec3 vWorldPos;
+  ${WATER_GLSL}
 
   void main() {
+    // Only over water: the terrain draws the land (water-mask.ts).
+    if (waterAt(vWorldPos.xz) < 0.5) discard;
     #include <logdepthbuf_fragment>
     vec2 p = vWorldPos.xz;
     float dist = length(cameraPosition - vWorldPos);
@@ -70,7 +74,7 @@ const FRAG = /* glsl */ `
   }
 `
 
-export function WaterMaterial({ color, daylight }: { color: string; daylight: Daylight }) {
+export function WaterMaterial({ color, daylight, water }: { color: string; daylight: Daylight; water: WaterMask }) {
   const ref = useRef<THREE.ShaderMaterial>(null)
 
   const uniforms = useMemo(
@@ -80,6 +84,8 @@ export function WaterMaterial({ color, daylight }: { color: string; daylight: Da
       uColor: { value: new THREE.Color(color) },
       uNight: { value: 0 },
       uFogColor: { value: new THREE.Color('#14536e') },
+      uWater: { value: water.texture },
+      uWaterBox: { value: water.box },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],

@@ -24,7 +24,7 @@ const MAX_REACH_M = 7000
 const KEEP_BEYOND_M = 1500
 /** Time a frame spends building tiles, at most (one tile is built whatever it costs). */
 const BUILD_MS = 4
-/** The ground the city lies on is never below the sea plane's shore (Terrain.tsx floats inland flats to it). */
+/** The ground the city lies on is never below the sea plane's shore (Terrain.tsx lifts the whole terrain to it). */
 const SHORE_Y = SEA_LEVEL_Y + 0.06
 
 
