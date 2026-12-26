@@ -46,6 +46,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [projection])
   // OSM's platform outlines, which the lineside signs keep off.
   const platformRings = useMemo(() => railwayContext?.platforms.map((p) => p.ring) ?? [], [railwayContext])
+  const bridgeDecks = useMemo(() => railwayContext?.bridges.map((b) => b.dressing) ?? [], [railwayContext])
   // Where each train stops at each halt, at its real platform's end; the
   // stop marks there, and Fleet's trains pulled up to them.
   const marks = useMemo(
@@ -181,6 +182,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
               rails={railwayContext.rails}
               platforms={platformRings}
               crossings={railwayContext.crossings}
+              bridges={bridgeDecks}
               heightfield={heightfield}
               projection={projection}
             />
@@ -188,6 +190,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           {railwayContext && (
             <PlatformKit
               platforms={railwayContext.platforms}
+              bridges={railwayContext.bridges}
               rails={railwayContext.rails}
               heightfield={heightfield}
               night={daylight.night}

@@ -18,6 +18,7 @@
     "bake:coach": "tsx scripts/bake-coach.ts",
     "bake:track": "tsx scripts/bake-track.ts",
     "bake:platform": "tsx scripts/bake-platform.ts",
+    "bake:fob": "tsx scripts/bake-fob.ts",
     "bake:lineside": "tsx scripts/bake-lineside.ts",
     "bake:ohe": "tsx scripts/bake-ohe.ts",
     "bake:signs": "tsx scripts/bake-signs.ts",

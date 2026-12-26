@@ -16,6 +16,7 @@ import type { Projection } from './projection'
 import {
   corridorLocator,
   crossings,
+  footbridgeWays,
   platformOutlines,
   osmRails,
   type Crossing,
@@ -32,6 +33,7 @@ import {
 import { createTrackTexture } from './track-texture'
 import { holedForNearTrack } from './near-track-disc'
 import { buildTrainTrack } from './track-geometry'
+import { stationBridges, type BridgeDressing, type BridgeLine, type FobKitInfo } from './fob-layout'
 
 /** Side of a culling tile. */
 const TILE_M = 2000
@@ -44,16 +46,36 @@ export interface RailwayContextData {
   crossings: Crossing[]
   /** Stations OSM maps platforms at; the rest keep the derived ones. */
   platformStations: Set<string>
+  /** Every Station's foot-over-bridges (#148), placed: the platform kit draws them, the wires' supports keep clear of them. */
+  bridges: { line: BridgeLine; dressing: BridgeDressing }[]
+  fobKit: FobKitInfo | null
 }
 
 /** The OSM railway layers, loaded once and turned into scene geometry. */
 export function useRailwayContext(network: NetworkData, projection: Projection): RailwayContextData | null {
-  const [layers, setLayers] = useState<{ railway: ContextCollection; water: ContextCollection } | null>(null)
+  const [layers, setLayers] = useState<{ railway: ContextCollection; water: ContextCollection; footbridges: ContextCollection | null; fobKit: FobKitInfo | null } | null>(null)
   useEffect(() => {
     let cancelled = false
-    Promise.all([loadContextLayer('railway'), loadContextLayer('water')])
-      .then(([railway, water]) => {
-        if (!cancelled) setLayers({ railway, water })
+    // The bridges are extras: without their layer or kit, the platforms stand without them.
+    const optional = <T,>(p: Promise<T>, what: string) =>
+      p.catch((err) => {
+        console.error(`${what} failed to load, the Stations have no foot-over-bridges:`, err)
+        return null
+      })
+    Promise.all([
+      loadContextLayer('railway'),
+      loadContextLayer('water'),
+      optional(loadContextLayer('footbridges'), 'footbridges'),
+      optional(
+        fetch(`${import.meta.env.BASE_URL}models/fob/kit.json`).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`)
+          return r.json() as Promise<FobKitInfo>
+        }),
+        'the bridge kit',
+      ),
+    ])
+      .then(([railway, water, footbridges, fobKit]) => {
+        if (!cancelled) setLayers({ railway, water, footbridges, fobKit })
       })
       .catch((err) => console.error('railway context failed to load, the running Tracks stand alone:', err))
     return () => {
@@ -64,8 +86,11 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
     if (!layers) return null
     const locate = corridorLocator(buildTrainTrack(network, projection, 0))
     const platforms = platformOutlines(layers.railway, projection, locate, network)
+    const rails = osmRails(layers.railway, projection)
     return {
-      rails: osmRails(layers.railway, projection),
+      rails,
+      bridges: layers.footbridges && layers.fobKit ? stationBridges(platforms, rails, footbridgeWays(layers.footbridges, projection), layers.fobKit) : [],
+      fobKit: layers.fobKit,
       platforms,
       crossings: crossings(layers.railway, layers.water, projection, locate),
       platformStations: new Set(platforms.flatMap((p) => (p.stationId ? [p.stationId] : []))),

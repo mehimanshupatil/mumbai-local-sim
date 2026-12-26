@@ -28,7 +28,8 @@ import type { Pt } from './lineside-place'
 import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
 import { oheLayout, type Ohe, type OhePlace, type OheWire, type WireSample, type OheAnchor } from './ohe-layout'
 import type { Projection } from './projection'
-import { osmRails, type Crossing } from './railway-context'
+import { corridorLocator, osmRails, type Crossing } from './railway-context'
+import type { BridgeDressing } from './fob-layout'
 import type { TrainTrack } from './track-geometry'
 
 const base = `${import.meta.env.BASE_URL}models/ohe/`
@@ -83,7 +84,10 @@ function parts(root: Object3D): Part[] {
   return out
 }
 
-async function load(projection: Projection, track: TrainTrack, allRails: Pt[][], platforms: Pt[][], crossings: Crossing[]): Promise<Loaded> {
+/** How far either side of a foot-over-bridge's deck (its ends' chainage) the wires' supports keep clear. */
+const BRIDGE_CLEAR_M = 4
+
+async function load(projection: Projection, track: TrainTrack, allRails: Pt[][], platforms: Pt[][], crossings: Crossing[], bridges: BridgeDressing[]): Promise<Loaded> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const [kit, railway, ...scenes] = await Promise.all([
     fetch(`${base}kit.json`).then((r) => r.json() as Promise<Kit>),
@@ -99,8 +103,20 @@ async function load(projection: Projection, track: TrainTrack, allRails: Pt[][],
     allRails,
     platforms,
     crossings,
+    keepOut: keepOutOf(track, bridges),
   })
   return { kit, parts: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])), ohe }
+}
+
+/** The chainage each bridge's deck covers, from its two ends, widened by BRIDGE_CLEAR_M. */
+function keepOutOf(track: TrainTrack, bridges: BridgeDressing[]): { fromM: number; toM: number }[] {
+  const locate = corridorLocator(track)
+  const out: { fromM: number; toM: number }[] = []
+  for (const b of bridges) {
+    const cs = b.ends.flatMap(([x, z]) => locate(x, z)?.chainageM ?? [])
+    if (cs.length) out.push({ fromM: Math.min(...cs) - BRIDGE_CLEAR_M, toM: Math.max(...cs) + BRIDGE_CLEAR_M })
+  }
+  return out.sort((a, b) => a.fromM - b.fromM)
 }
 
 const m4 = new Matrix4()
@@ -244,11 +260,14 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
   return g
 }
 
+const NO_BRIDGES: BridgeDressing[] = []
+
 export function Overhead({
   track,
   rails,
   platforms,
   crossings,
+  bridges = NO_BRIDGES,
   heightfield,
   projection,
 }: {
@@ -256,19 +275,21 @@ export function Overhead({
   rails: Pt[][]
   platforms: Pt[][]
   crossings: Crossing[]
+  /** The foot-over-bridges' decks, which no support stands under. */
+  bridges?: BridgeDressing[]
   heightfield: Heightfield
   projection: Projection
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   useEffect(() => {
     let cancelled = false
-    load(projection, track, rails, platforms, crossings)
+    load(projection, track, rails, platforms, crossings, bridges)
       .then((l) => !cancelled && setLoaded(l))
       .catch((e) => console.warn('overhead equipment failed to load:', e))
     return () => {
       cancelled = true
     }
-  }, [projection, track, rails, platforms, crossings])
+  }, [projection, track, rails, platforms, crossings, bridges])
 
   const root = useMemo(() => new Group(), [])
   const wireMaterial = useMemo(() => new LineMaterial({ color: '#80848a', linewidth: WIRE_PX, worldUnits: false }), [])

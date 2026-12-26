@@ -125,6 +125,8 @@ export interface OheInput {
   allRails: Pt[][]
   platforms: Pt[][]
   crossings: { fromM: number; toM: number }[]
+  /** Chainage kept clear of supports: under the foot-over-bridges (#148), whose decks a mast or portal would run into. */
+  keepOut?: { fromM: number; toM: number }[]
 }
 
 /** A single mast's cantilever reaches no further than this; further out, the track goes unsupported here. */
@@ -171,7 +173,12 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
     const radius = turn > 1e-6 ? P.SPAN / turn : Infinity
     return (P.SPANS.find(([r]) => radius >= r) ?? P.SPANS[P.SPANS.length - 1])[1]
   }
+  let prev = -Infinity
   for (let c = 0; c <= end; c += spanAt(c)) {
+    // A cut under a foot-over-bridge stands short of it, or past it if that would leave too short a span.
+    const ko = input.keepOut?.find((r) => c > r.fromM && c < r.toM)
+    if (ko) c = ko.fromM > prev + 20 ? ko.fromM : ko.toM
+    prev = c
     if (onBridge(c)) continue
     out.cuts++
     const f = frameAt(track, layout, c, 1)

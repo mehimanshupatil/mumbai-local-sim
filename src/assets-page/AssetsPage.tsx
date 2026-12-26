@@ -24,6 +24,7 @@ import { rakeCoaches } from '../scene/rake-coaches'
 import { atlasMaterial, loadPlatformKit, placeKit } from '../scene/PlatformKit'
 import { PLATFORM_COLOR, PLATFORM_H } from '../scene/StationDressing'
 import { dressPlatform, RailIndex, type Placement as KitPlacement, type Pt } from '../scene/platform-layout'
+import { bridgeLines, dressBridge, type FobKitInfo } from '../scene/fob-layout'
 
 /** The track kit's GLBs, each fetched only when shown. */
 const TRACK_GLBS = import.meta.glob('../../assets/track/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
@@ -256,10 +257,43 @@ const SIDE_RAILS = new RailIndex([
   ],
 ])
 /** Each made-up platform: its outline, the rails beside it, the Station whose roof it takes, its numbers. */
-const ASSEMBLIES: Record<Assembly, { ring: Pt[]; rails: RailIndex; station: string; ref: string; width: number }> = {
+const ASSEMBLIES: Record<Exclude<Assembly, 'bridge'>, { ring: Pt[]; rails: RailIndex; station: string; ref: string; width: number }> = {
   island: { ring: ISLAND, rails: ISLAND_RAILS, station: 'dadar', ref: '4;5', width: 10 },
   butterfly: { ring: ISLAND, rails: ISLAND_RAILS, station: 'bandra', ref: '4;5', width: 10 },
   side: { ring: SIDE, rails: SIDE_RAILS, station: 'dadar', ref: '1', width: 8 },
+}
+
+// The bridge's Station: a side platform 6 m wide, a track, an island 10 m wide, a track.
+const BRIDGE_PLATFORMS: { ring: Pt[]; stationId: string; width: number; x: number }[] = [
+  { x: -13, width: 6 },
+  { x: 0, width: 10 },
+].map(({ x, width }) => ({
+  ring: [
+    [x - width / 2, 100],
+    [x + width / 2, 100],
+    [x + width / 2, -100],
+    [x - width / 2, -100],
+  ],
+  stationId: 'dadar',
+  width,
+  x,
+}))
+const BRIDGE_RAILS = new RailIndex([-7.5, 7.5].map((x): Pt[] => [[x, 120], [x, -120]]))
+
+/** The made-up Station's platforms dressed, with a foot-over-bridge across them, by the sim's own layouts. */
+async function bridgeAssembly(k: Awaited<ReturnType<typeof loadPlatformKit>>) {
+  const fob = (await fetch(`${import.meta.env.BASE_URL}models/fob/kit.json`).then((r) => r.json())) as FobKitInfo
+  const [line] = bridgeLines(BRIDGE_PLATFORMS, [], fob.place)
+  const bridge = dressBridge(line, BRIDGE_PLATFORMS, fob, BRIDGE_RAILS)
+  const out: Object3D[] = []
+  for (const p of BRIDGE_PLATFORMS) {
+    const d = dressPlatform(p.ring, p.stationId, p === BRIDGE_PLATFORMS[0] ? '1' : '2;3', k.kit, k.faces, BRIDGE_RAILS, bridge?.clear.get(p.ring))
+    const slab = new Mesh(new BoxGeometry(p.width, PLATFORM_H, 200), new MeshStandardMaterial({ color: PLATFORM_COLOR, roughness: 0.9 }))
+    slab.position.set(p.x, -PLATFORM_H / 2, 0)
+    out.push(slab, ...placeKit(k, d?.placements ?? [], () => 0, d?.floor))
+  }
+  if (bridge) out.push(...placeKit(k, bridge.placements, () => 0))
+  return out
 }
 
 /**
@@ -270,8 +304,9 @@ function PlatformPiece({ piece, assembly }: { piece: string | null; assembly?: A
   const meshes = useAsync(async () => {
     const k = await loadPlatformKit()
     const station = k.faces.stations.indexOf('dadar')
+    if (piece === null && assembly === 'bridge') return bridgeAssembly(k)
     if (piece === null) {
-      const a = ASSEMBLIES[assembly ?? 'island']
+      const a = ASSEMBLIES[assembly === undefined || assembly === 'bridge' ? 'island' : assembly]
       const d = dressPlatform(a.ring, a.station, a.ref, k.kit, k.faces, a.rails)
       if (!d) return []
       // The platform itself, its top at 0 as the kit stands on it.

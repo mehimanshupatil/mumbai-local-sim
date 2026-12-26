@@ -1,0 +1,20 @@
+{
+ "_": "Written by pnpm bake:fob from scripts/fob/layout.json: what the sim places the pieces by. Frame: x along the bridge, y across its walkway, z up from the platform top (glTF: x, y up, -z across).",
+ "bay": 4.0,
+ "width": 4.0,
+ "soffit": 6.6,
+ "walk": 7.6,
+ "pierHalf": 2.1,
+ "stair": {
+  "width": 3.0,
+  "run": 15.040000000000001,
+  "risers": 45
+ },
+ "place": {
+  "MAX": 4,
+  "APART": 25,
+  "AT": 0.35,
+  "END": 3.0,
+  "STAIR_CLEAR": 1.6
+ }
+}

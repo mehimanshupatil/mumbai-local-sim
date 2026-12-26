@@ -9,9 +9,10 @@ import platformLayout from '../../scripts/platform/layout.json'
 import signsLayout from '../../scripts/signs/layout.json'
 import linesideLayout from '../../scripts/lineside/layout.json'
 import oheLayout from '../../scripts/ohe/layout.json'
+import fobLayout from '../../scripts/fob/layout.json'
 
 /** Which made-up platform the page puts together: an island (Dadar's roof), one with the butterfly roof (Bandra's), a side platform. */
-export type Assembly = 'island' | 'butterfly' | 'side'
+export type Assembly = 'island' | 'butterfly' | 'side' | 'bridge'
 
 export type Entry =
   | { kind: 'coach'; id: string; title: string; type: CoachModelType; note: string }
@@ -33,6 +34,7 @@ export const HOW = {
     "Broad gauge (1676 mm) on 60 kg rail, from published standard figures: our own approximations, no drawing copied. Every crossing joined as the real ones are: point rails, wing and check rails. Baked in Blender by pnpm bake:track (scripts/track/kit.py, measurements in scripts/track/layout.json).",
   platform:
     "Modelled in Blender from published Indian Railways signage standards and reference photos of Western Railway platforms (both stay private; nothing from them ships). Lettering set by us in Kohinoor Devanagari and Helvetica, station names from OpenStreetMap (© OpenStreetMap contributors); the departures shown are made up. Baked by pnpm bake:platform (scripts/platform/, measurements in scripts/platform/layout.json).",
+  fob: 'Our own approximations of the Western line\'s foot-over-bridges, read off reference footage (it stays private; nothing from it ships); no drawing copied. Placed where OpenStreetMap maps each Station\'s footbridges (© OpenStreetMap contributors). Baked in Blender by pnpm bake:fob (scripts/fob/kit.py, measurements in scripts/fob/layout.json).',
   signs:
     "Our own approximations of the posts and boards along Indian Railways lines; no drawing copied, the wording our own. The kilometre figures are set by us and drawn into an atlas, a plate per kilometre. Baked in Blender by pnpm bake:signs (scripts/signs/kit.py, measurements in scripts/signs/layout.json).",
   lineside:
@@ -57,6 +59,7 @@ const turnout = (n: '8.5' | '12', side: 'L' | 'R'): Entry => {
 }
 
 const P = platformLayout
+const F = fobLayout
 const m = (v: number) => `${v} m`
 const platformPieces: [string, string, [string, string][]][] = [
   ['canopy-bay', 'Roof bay', [['Bay', m(P.CANOPY.BAY)], ['Width', `${m(P.CANOPY.WIDTH)}, stretched ${P.CANOPY.WIDTH_MIN}–${P.CANOPY.WIDTH_MAX} m`], ['Eaves', m(P.CANOPY.EAVES)]]],
@@ -181,6 +184,24 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
         note: HOW.platform,
       },
       ...platformPieces.map(([piece, title, facts]): Entry => ({ kind: 'platform', id: piece, title, piece, facts, note: HOW.platform })),
+    ],
+  },
+  {
+    group: 'Foot-over-bridges',
+    entries: [
+      {
+        kind: 'platform',
+        id: 'fob',
+        title: 'A foot-over-bridge, put together',
+        piece: null,
+        assembly: 'bridge',
+        facts: [['Across', 'a side platform, an island and two tracks, made up'], ['Deck', `${m(F.DECK.SOFFIT + 0.9)} above rail at its underside`], ['Stairs', 'one down onto each platform, one beyond the last track']],
+        note: HOW.fob,
+      },
+      { kind: 'platform', id: 'fob-span', title: 'Deck bay, plate girder', piece: 'fob-span', facts: [['Bay', `${m(F.DECK.BAY)}, stretched to fit`], ['Walkway', m(F.DECK.WIDTH)], ['Girders', m(F.DECK.GIRDER)]], note: HOW.fob },
+      { kind: 'platform', id: 'fob-span-truss', title: 'Deck bay, truss', piece: 'fob-span-truss', facts: [['Bay', `${m(F.DECK.BAY)}, stretched to fit`], ['Where', 'the older bridges, Vasai Road and Khar Road among them']], note: HOW.fob },
+      { kind: 'platform', id: 'fob-pier', title: 'Pier', piece: 'fob-pier', facts: [['Columns', `${m(F.PIER.D)} round, concrete`], ['Where', 'on each platform, and at a deck\'s end beyond them']], note: HOW.fob },
+      { kind: 'platform', id: 'fob-stair', title: 'Staircase', piece: 'fob-stair', facts: [['Width', m(F.STAIR.WIDTH)], ['Steps', `${F.STAIR.TREAD} m treads, risers up to ${F.STAIR.RISER} m, a landing halfway`]], note: HOW.fob },
     ],
   },
   {
