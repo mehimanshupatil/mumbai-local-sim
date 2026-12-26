@@ -315,6 +315,7 @@ function procedural(
   name: string,
   params: { color: string; roughness: number; metalness: number; side?: Side },
   body: string,
+  defs = '',
 ): MeshStandardMaterial {
   const m = new MeshStandardMaterial(params)
   m.name = name
@@ -325,13 +326,22 @@ function procedural(
       .replace('#include <common>', '#include <common>\nvarying vec3 vCoach;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoach = vec3(position.x, -position.z, position.y);')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCoach;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCoach;\n${defs}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 p = vCoach;\n${body}\n}`)
   }
   return m
 }
 
-/** The saloon's own materials, which Blender builds from nodes a GLB cannot carry. */
+/** Smooth value noise in 0..1 over 3D, for procedural grime. */
+const VALUE_NOISE = `
+float hash3(vec3 q) { return fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float valueNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`
+
+/** The coach's own materials, which Blender builds from nodes a GLB cannot carry. */
 function interiorMaterials(info: LiveryInfo): Record<string, MeshStandardMaterial> {
   const rgb = (hex: string) => {
     const c = new Color(hex)
@@ -349,6 +359,11 @@ function interiorMaterials(info: LiveryInfo): Record<string, MeshStandardMateria
       float d = min(pow(pow(a.x, 1.35) + pow(a.y, 1.35), 1.0 / 1.35), pow(pow(b.x, 1.35) + pow(b.y, 1.35), 1.0 / 1.35));
       if (d <= 0.395) discard;`),
     // Stainless sheet punched with rows of 3 mm holes, 16 mm apart.
+    // The roof AC unit's galvanised sheet, mottled with grime, as roof.py's noise does it.
+    rmpu: procedural('rmpu', { color: '#ffffff', roughness: 0.45, metalness: 0.6 },
+      `float n = 0.5 * valueNoise(p * 9.0) + 0.3 * valueNoise(p * 23.0) + 0.2 * valueNoise(p * 61.0);
+      diffuseColor.rgb = mix(${rgb('#aeb2b4')}, ${rgb('#c3c7c9')}, smoothstep(0.3, 0.7, n));`,
+      VALUE_NOISE),
     bench_perforated: procedural('bench_perforated', { color: '#ffffff', roughness: 0.38, metalness: 0.9 },
       `vec2 h = vec2(fract((p.x + p.y) / 0.016), fract(p.z / 0.016)) - 0.5;
       diffuseColor.rgb = dot(h, h) < 0.035 ? ${rgb('#1e1f1f')} : ${rgb('#a9abaa')};`),
