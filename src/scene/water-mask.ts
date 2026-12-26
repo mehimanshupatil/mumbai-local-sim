@@ -1,0 +1,66 @@
+/**
+ * Where the water is: public/terrain/water.png (`pnpm bake:water`), OSM's
+ * coastline, water areas and mangroves drawn over the heightfield's bounds.
+ *
+ * Both the terrain and the sea plane read it per pixel (Terrain.tsx): the
+ * terrain drops its pixels over water and the sea drops its pixels over land.
+ * So the shore is drawn at the mask's ~34 m, smoothed between pixels by the
+ * texture filter, not at the terrain mesh's ~290 m grid, and heights no
+ * longer decide it.
+ */
+import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, Texture, TextureLoader, Vector4 } from 'three'
+import type { Projection } from './projection'
+
+export interface WaterMaskInfo {
+  width: number
+  height: number
+  west: number
+  east: number
+  north: number
+  south: number
+}
+
+export interface WaterMask {
+  texture: Texture
+  /** Scene x, z of the mask's north-west corner, and 1 / its width and depth in metres. */
+  box: Vector4
+}
+
+export async function loadWaterMask(projection: Projection): Promise<WaterMask> {
+  const base = import.meta.env.BASE_URL
+  const [info, texture] = await Promise.all([
+    fetch(`${base}terrain/water.json`).then((r) => {
+      if (!r.ok) throw new Error(`water mask info: HTTP ${r.status}`)
+      return r.json() as Promise<WaterMaskInfo>
+    }),
+    new TextureLoader().loadAsync(`${base}terrain/water.png`),
+  ])
+  // Row 0 is the north edge, and v = 0 is where the shader puts the north edge.
+  texture.flipY = false
+  texture.wrapS = texture.wrapT = ClampToEdgeWrapping
+  texture.magFilter = LinearFilter
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.needsUpdate = true
+  const [x0, z0] = projection.toScene([info.west, info.north])
+  const [x1, z1] = projection.toScene([info.east, info.south])
+  return { texture, box: new Vector4(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)) }
+}
+
+/**
+ * GLSL: `waterAt(xz)` is 1 over water and 0 over land, from scene x, z. Past
+ * the mask's edge the edge carries on (the open sea west of it, the coast
+ * north and south), except east of it, which is all land: the Sahyadris.
+ * North and south of it the edge is read from a blurred level of the mask
+ * (~2 km a pixel): carried on to the horizon, every creek crossing the edge
+ * became a stripe; blurred, only the coast carries on.
+ */
+export const WATER_GLSL = /* glsl */ `
+  uniform sampler2D uWater;
+  uniform vec4 uWaterBox;
+  float waterAt(vec2 xz) {
+    vec2 uv = (xz - uWaterBox.xy) * uWaterBox.zw;
+    if (uv.x > 1.0) return 0.0;
+    float lod = uv.y < 0.0 || uv.y > 1.0 ? 6.0 : 0.0;
+    return step(0.5, textureLod(uWater, clamp(uv, 0.0, 1.0), lod).r);
+  }
+`

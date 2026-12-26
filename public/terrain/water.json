@@ -1,0 +1,11 @@
+{
+  "width": 962,
+  "height": 4096,
+  "west": 72.64744718309859,
+  "east": 72.95554577464789,
+  "north": 20.08185655190212,
+  "south": 18.844483902248616,
+  "encoding": "8-bit grey, 255 = water, row 0 = north edge; the shore is where it crosses 128",
+  "source": "OpenStreetMap contributors, ODbL: natural=coastline, natural=water, waterway=riverbank, wetland=mangrove",
+  "osmBase": "2026-12-26T04:27:20Z"
+}

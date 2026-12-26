@@ -1,11 +1,12 @@
-import { useMemo } from 'react'
-import { BufferAttribute, BufferGeometry, Color } from 'three'
+import { useEffect, useMemo, useState } from 'react'
+import { BufferAttribute, BufferGeometry, Color, type WebGLProgramParametersWithUniforms } from 'three'
 import { SEA_LEVEL_Y } from './config'
 import type { Daylight } from './daylight'
 import { smooth } from './daylight'
 import { TERRAIN_STRIDE, type Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { WaterMaterial } from './WaterMaterial'
+import { loadWaterMask, WATER_GLSL, type WaterMask } from './water-mask'
 
 const STRIDE = TERRAIN_STRIDE
 /**
@@ -36,19 +37,11 @@ const EDGE_FADE_CELLS = 12
 const HORIZON_COLOR = new Color('#6d7d55')
 
 /**
- * Clearance above the sea plane for any vertex the ramp still colours as land.
- *
- * Terrain Y is the elevation in real metres, so with the sea plane at
- * SEA_LEVEL_Y everything below SEA_LEVEL_Y sinks under it. The Vasai/Naigaon salt flats sit right in that band,
- * so decimated cells there punched hundreds of hard-edged blue holes through
- * tan mudflat — geometry saying "sea" while the colour ramp said "land".
- *
- * Elevation alone cannot fix this. Heights are Int16 whole metres, so the
- * open Arabian Sea and a Vasai salt flat are both stored as exactly 0, while
- * the colour ramp paints 0 as sand. Any threshold that floats the flats also
- * floats the ocean and lands Mumbai. Connectivity is the discriminator:
- * water reachable from the map border is sea, an isolated 0 m patch inland
- * is a flat, and only the latter is lifted clear of the plane.
+ * Clearance above the sea plane for the whole terrain mesh. The water mask
+ * (water-mask.ts) says where the sea is, pixel by pixel, and the terrain drops
+ * its pixels there; everywhere else it must stand clear of the plane, however
+ * low the ground: the Vasai/Naigaon salt flats are stored at 0 m, and a
+ * mangrove's edge below it.
  */
 const SHORE_CLEARANCE_Y = 0.06
 
@@ -131,6 +124,32 @@ export function Terrain({
   corridor: [number, number][]
 }) {
   const corridorGrid = useMemo(() => buildCorridorGrid(corridor), [corridor])
+  const [water, setWater] = useState<WaterMask | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    loadWaterMask(projection)
+      .then((m) => !cancelled && setWater(m))
+      .catch((err) => console.error('water mask failed to load, terrain stays hidden:', err))
+    return () => {
+      cancelled = true
+    }
+  }, [projection])
+  // The terrain's own pixels over water are dropped, so the sea plane under them shows.
+  const landOnly = useMemo(
+    () =>
+      water &&
+      ((shader: WebGLProgramParametersWithUniforms) => {
+        shader.uniforms.uWater = { value: water.texture }
+        shader.uniforms.uWaterBox = { value: water.box }
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vWaterXZ;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvWaterXZ = (modelMatrix * vec4(transformed, 1.0)).xz;')
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>\nvarying vec2 vWaterXZ;\n${WATER_GLSL}`)
+          .replace('void main() {', 'void main() {\n  if (waterAt(vWaterXZ) > 0.5) discard;')
+      }),
+    [water],
+  )
 
   const geometry = useMemo(() => {
     const { meta, sampleGeo } = heightfield
@@ -149,7 +168,7 @@ export function Terrain({
         elevs[gy * w + gx] = elev
         positions[i] = x
         positions[i + 2] = z
-        const c = rampColor(elev)
+        const c = rampColor(Math.max(elev, 0))
         // Below sea level there's no built-up land to tint.
         if (elev >= 0.5) {
           const d = distanceToCorridor(corridorGrid, x, z)
@@ -166,39 +185,9 @@ export function Terrain({
       }
     }
 
-    // Flood-fill the real sea inward from the map border, then float every
-    // at-or-below-sea-level cell the fill never reached (see SHORE_CLEARANCE_Y).
-    const isSea = new Uint8Array(w * h)
-    const queue = new Int32Array(w * h)
-    let head = 0
-    let tail = 0
-    const flood = (idx: number) => {
-      if (isSea[idx] || elevs[idx] > 0) return
-      isSea[idx] = 1
-      queue[tail++] = idx
-    }
-    for (let gx = 0; gx < w; gx++) {
-      flood(gx)
-      flood((h - 1) * w + gx)
-    }
-    for (let gy = 0; gy < h; gy++) {
-      flood(gy * w)
-      flood(gy * w + w - 1)
-    }
-    while (head < tail) {
-      const idx = queue[head++]
-      const gx = idx % w
-      const gy = (idx / w) | 0
-      if (gx > 0) flood(idx - 1)
-      if (gx < w - 1) flood(idx + 1)
-      if (gy > 0) flood(idx - w)
-      if (gy < h - 1) flood(idx + w)
-    }
+    // Every vertex clear of the sea plane: the water mask, not the height, drops the sea's pixels.
     const floor = SEA_LEVEL_Y + SHORE_CLEARANCE_Y
-    for (let idx = 0; idx < w * h; idx++) {
-      const y = elevs[idx]
-      positions[idx * 3 + 1] = isSea[idx] ? y : Math.max(y, floor)
-    }
+    for (let idx = 0; idx < w * h; idx++) positions[idx * 3 + 1] = Math.max(elevs[idx], floor)
 
     // Border ring, extruded outward from each edge vertex — same height and
     // colour, so the join is seamless and the land just keeps going.
@@ -319,17 +308,18 @@ export function Terrain({
     return { cx: eastEdge - w / 2, cz: (nz + sz) / 2, w, h }
   }, [heightfield, projection])
 
+  if (!water || !landOnly) return null
   return (
     <group>
       <mesh geometry={geometry}>
         {/* Smooth-shaded: computeVertexNormals() above already produces the
             normals, and flatShading discarded them, rendering the STRIDE=2
             grid's ~290 m triangles as hard-edged low-poly facets. */}
-        <meshStandardMaterial vertexColors roughness={0.95} />
+        <meshStandardMaterial vertexColors roughness={0.95} onBeforeCompile={landOnly} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[sea.cx, SEA_LEVEL_Y, sea.cz]}>
         <planeGeometry args={[sea.w, sea.h]} />
-        <WaterMaterial color="#1e6a89" daylight={daylight} />
+        <WaterMaterial color="#1e6a89" daylight={daylight} water={water} />
       </mesh>
     </group>
   )
