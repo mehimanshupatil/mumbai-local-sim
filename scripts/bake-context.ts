@@ -16,7 +16,7 @@
  *
  * Usage: pnpm bake:context [--refresh] [--check]
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as geobuf from 'geobuf'
@@ -24,12 +24,20 @@ import osmtogeojson from 'osmtogeojson'
 import { PbfWriter } from 'pbf'
 import type { Feature, FeatureCollection } from 'geojson'
 import type { NetworkData } from '../src/data/network-types'
-import { CONTEXT_LAYERS, type ContextLayer, type ContextMeta } from '../src/data/context'
+import { CITY_BLOCK_DEG, CITY_LAYERS, CONTEXT_LAYERS, cityBlock, cityBlockFile, type CityIndex, type ContextLayer, type ContextMeta } from '../src/data/context'
 import { overpassResponse, type OsmElement } from './lib/overpass'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = join(ROOT, 'public', 'context')
 const CHECK = process.argv.includes('--check')
+
+/**
+ * The whole city south of Juhu (#142): south, west, north, east. Coast to
+ * coast, from Colaba's tip to Juhu, east to Sewri and Sion; the sea in it is
+ * empty. Fetched in CITY_SLICES strips of latitude, so no request times out.
+ */
+const CITY_AREA: [number, number, number, number] = [18.88, 72.79, 19.115, 72.885]
+const CITY_SLICES = 6
 
 /** How far either side of the corridor centreline to keep. */
 const BAND_M = 1000
@@ -171,6 +179,8 @@ async function main() {
   }
   const outputs: { file: string; bytes: Uint8Array }[] = []
   let osmBase = ''
+  /** Each layer's features, by id: the city leaves out what the band already has. */
+  const bandIds = new Map<ContextLayer, Set<string>>()
 
   for (const layer of CONTEXT_LAYERS) {
     const { query, tags } = LAYERS[layer]
@@ -194,6 +204,7 @@ async function main() {
         const [tb, nb] = idKey(String(b.properties!.id))
         return ta === tb ? na - nb : ta < tb ? -1 : 1
       })
+    bandIds.set(layer, new Set(features.map((f) => String(f.properties!.id))))
     const bytes = geobuf.encode({ type: 'FeatureCollection', features }, new PbfWriter())
     outputs.push({ file: `${layer}.pbf`, bytes })
     meta.layers[layer] = { features: features.length, bytes: bytes.length }
@@ -201,12 +212,16 @@ async function main() {
   }
   meta.osmBase = osmBase
   outputs.push({ file: 'meta.json', bytes: new TextEncoder().encode(JSON.stringify(meta, null, 2) + '\n') })
+  outputs.push(...(await bakeCity(bandIds)))
 
   if (CHECK) {
     const stale = outputs.filter(({ file, bytes }) => {
       const path = join(OUT_DIR, file)
       return !existsSync(path) || !Buffer.from(bytes).equals(readFileSync(path))
     })
+    const cityDir = join(OUT_DIR, 'city')
+    const baked = new Set(outputs.map((o) => o.file))
+    if (existsSync(cityDir)) for (const f of readdirSync(cityDir)) if (!baked.has(`city/${f}`)) stale.push({ file: `city/${f}`, bytes: new Uint8Array() })
     if (stale.length) {
       console.error(`public/context is stale: ${stale.map((o) => o.file).join(', ')}. Run pnpm bake:context.`)
       process.exit(1)
@@ -214,10 +229,94 @@ async function main() {
     console.log('public/context matches a fresh bake')
     return
   }
-  mkdirSync(OUT_DIR, { recursive: true })
+  mkdirSync(join(OUT_DIR, 'city'), { recursive: true })
+  // The city's blocks are all rewritten: a block no longer baked must not linger.
+  for (const f of readdirSync(join(OUT_DIR, 'city'))) rmSync(join(OUT_DIR, 'city', f))
   for (const { file, bytes } of outputs) writeFileSync(join(OUT_DIR, file), bytes)
   const total = outputs.reduce((n, o) => n + o.bytes.length, 0)
   console.log(`wrote public/context: ${(total / 1048576).toFixed(1)} MB, OSM data as of ${osmBase}`)
+}
+
+/**
+ * The city south of Juhu beyond the band, in blocks (src/data/context.ts):
+ * each feature filed by its first point, tagged with its `_layer`.
+ */
+async function bakeCity(bandIds: Map<ContextLayer, Set<string>>): Promise<{ file: string; bytes: Uint8Array }[]> {
+  const [south, west, north, east] = CITY_AREA
+  const blocks = new Map<string, Feature[]>()
+  let osmBase = ''
+  for (const layer of CITY_LAYERS) {
+    const { query, tags } = LAYERS[layer]
+    const elements = new Map<string, OsmElement>()
+    for (let i = 0; i < CITY_SLICES; i++) {
+      const s = south + ((north - south) * i) / CITY_SLICES
+      const n = south + ((north - south) * (i + 1)) / CITY_SLICES
+      const bbox = `${s.toFixed(5)},${west},${n.toFixed(5)},${east}`
+      const res = await overpassResponse(`context-city-${layer}-${i}`, `(${query.replaceAll('{poly}', bbox)});out geom;`, 600)
+      const base = res.osm3s?.timestamp_osm_base ?? ''
+      if (base > osmBase) osmBase = base
+      for (const el of res.elements) elements.set(`${el.type}/${el.id}`, el)
+    }
+    const band = bandIds.get(layer)!
+    const geojson = osmtogeojson({ elements: [...elements.values()] }) as FeatureCollection
+    let kept = 0
+    for (const f of geojson.features) {
+      if (!f.geometry || f.geometry.type === 'Point') continue
+      const slimmed = slim(f, tags)
+      if (band.has(String(slimmed.properties!.id))) continue
+      const first = firstPoint(slimmed.geometry)
+      if (!first) continue
+      slimmed.properties!._layer = layer
+      const [bx, by] = cityBlock(first[0], first[1])
+      const key = `${bx},${by}`
+      if (!blocks.has(key)) blocks.set(key, [])
+      blocks.get(key)!.push(slimmed)
+      kept++
+    }
+    console.log(`city ${layer}: ${kept} features beyond the band`)
+  }
+
+  const index: CityIndex = { source: 'OpenStreetMap contributors, ODbL', osmBase, blockDeg: CITY_BLOCK_DEG, area: CITY_AREA, blocks: {} }
+  const out: { file: string; bytes: Uint8Array }[] = []
+  const keys = [...blocks.keys()].sort((a, b) => {
+    const [ax, ay] = a.split(',').map(Number)
+    const [bx, by] = b.split(',').map(Number)
+    return ay - by || ax - bx
+  })
+  let total = 0
+  for (const key of keys) {
+    const features = blocks.get(key)!.sort((a, b) => {
+      const la = String(a.properties!._layer)
+      const lb = String(b.properties!._layer)
+      if (la !== lb) return la < lb ? -1 : 1
+      const [ta, na] = idKey(String(a.properties!.id))
+      const [tb, nb] = idKey(String(b.properties!.id))
+      return ta === tb ? na - nb : ta < tb ? -1 : 1
+    })
+    const bytes = geobuf.encode({ type: 'FeatureCollection', features }, new PbfWriter())
+    const [bx, by] = key.split(',').map(Number)
+    out.push({ file: `city/${cityBlockFile(bx, by)}`, bytes })
+    index.blocks[key] = { features: features.length, bytes: bytes.length }
+    total += bytes.length
+  }
+  out.push({ file: 'city/index.json', bytes: new TextEncoder().encode(JSON.stringify(index, null, 2) + '\n') })
+  console.log(`city: ${keys.length} blocks, ${(total / 1048576).toFixed(1)} MB`)
+  return out
+}
+
+/** A geometry's first point, [lon, lat]. */
+function firstPoint(g: Feature['geometry']): [number, number] | null {
+  switch (g?.type) {
+    case 'LineString':
+      return g.coordinates[0] as [number, number]
+    case 'MultiLineString':
+    case 'Polygon':
+      return g.coordinates[0][0] as [number, number]
+    case 'MultiPolygon':
+      return g.coordinates[0][0][0] as [number, number]
+    default:
+      return null
+  }
 }
 
 main().catch((err) => {

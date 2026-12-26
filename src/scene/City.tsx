@@ -8,6 +8,7 @@
  * reads from above and only the streets round it are drawn from the cab.
  */
 import { loadContextLayer } from './context-layers'
+import { cityBlock, cityBlockFile, decodeContext, type CityIndex, type ContextCollection } from '../data/context'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial } from 'three'
@@ -22,6 +23,9 @@ const REACH_PER_HEIGHT = 4
 const MAX_REACH_M = 7000
 /** Tiles this far beyond the reach are let go. */
 const KEEP_BEYOND_M = 1500
+/** City blocks (#142) fetched at once, at most. */
+const BLOCK_FETCHES = 3
+const M_PER_DEG_LAT = 111_320
 /** Time a frame spends building tiles, at most (one tile is built whatever it costs). */
 const BUILD_MS = 4
 /** The ground the city lies on is never below the sea plane's shore (Terrain.tsx lifts the whole terrain to it). */
@@ -65,7 +69,15 @@ export function City({
     }),
     [],
   )
-  const state = useRef({ tiles: null as Map<string, CityTile> | null, built: new Map<string, Built>() })
+  const state = useRef({
+    tiles: null as Map<string, CityTile> | null,
+    built: new Map<string, Built>(),
+    /** The city beyond the band (#142): its index, the blocks asked for, and those waiting to be filed into tiles. */
+    city: null as CityIndex | null,
+    asked: new Set<string>(),
+    fetching: 0,
+    preparing: [] as Generator<void, Map<string, CityTile>>[],
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -83,6 +95,12 @@ export function City({
         next()
       })
       .catch((err) => console.error('city failed to load, the railway stands alone:', err))
+    fetch(`${import.meta.env.BASE_URL}context/city/index.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<CityIndex>) : Promise.reject(new Error(`city index: HTTP ${r.status}`))))
+      .then((index) => {
+        if (!cancelled) state.current.city = index
+      })
+      .catch((err) => console.warn('the city beyond the band failed to load:', err))
     return () => {
       cancelled = true
     }
@@ -124,12 +142,80 @@ export function City({
     }
   }
 
+  /** Fetch a city block, and queue it to be filed into tiles a batch a frame. */
+  const fetchBlock = (key: string) => {
+    const s = state.current
+    s.asked.add(key)
+    s.fetching++
+    const [bx, by] = key.split(',').map(Number)
+    fetch(`${import.meta.env.BASE_URL}context/city/${cityBlockFile(bx, by)}`)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`city block ${key}: HTTP ${r.status}`)
+        const all = decodeContext(new Uint8Array(await r.arrayBuffer()))
+        const of = (layer: string): ContextCollection => ({
+          type: 'FeatureCollection',
+          features: all.features.filter((f) => f.properties._layer === layer),
+        })
+        s.preparing.push(prepareCitySteps({ buildings: of('buildings'), roads: of('roads'), green: of('green'), rails }, projection, ground, heightfield.railY))
+      })
+      // Asked again when the camera next comes near.
+      .catch((err) => {
+        console.warn(err)
+        s.asked.delete(key)
+      })
+      .finally(() => s.fetching--)
+  }
+
   useFrame(() => {
     const s = state.current
     if (!s.tiles) return
     const { x, y, z } = camera.position
     const height = Math.max(0, y - ground(x, z))
     const reach = Math.min(MAX_REACH_M, REACH_M + height * REACH_PER_HEIGHT)
+
+    // The city's blocks within reach, nearest first; a prepared block's tiles join the band's,
+    // and a tile already built with less in it is built again.
+    if (s.city) {
+      const [lon, lat] = projection.toGeo(x, z)
+      const dLat = (reach + KEEP_BEYOND_M) / M_PER_DEG_LAT
+      const dLon = dLat / Math.cos((lat * Math.PI) / 180)
+      const [x0, y0] = cityBlock(lon - dLon, lat - dLat)
+      const [x1, y1] = cityBlock(lon + dLon, lat + dLat)
+      const [hx, hy] = cityBlock(lon, lat)
+      const near: [string, number][] = []
+      for (let bx = x0; bx <= x1; bx++)
+        for (let by = y0; by <= y1; by++) {
+          const key = `${bx},${by}`
+          if (s.city.blocks[key] && !s.asked.has(key)) near.push([key, Math.hypot(bx - hx, by - hy)])
+        }
+      near.sort((a, b) => a[1] - b[1])
+      for (const [key] of near) {
+        if (s.fetching >= BLOCK_FETCHES) break
+        fetchBlock(key)
+      }
+      const steps = s.preparing[0]
+      if (steps) {
+        const r = steps.next()
+        if (r.done) {
+          s.preparing.shift()
+          for (const [key, t] of r.value) {
+            const had = s.tiles.get(key)
+            if (!had) s.tiles.set(key, t)
+            else {
+              had.buildings.push(...t.buildings)
+              had.roads.push(...t.roads)
+              had.green.push(...t.green)
+            }
+            const built = s.built.get(key)
+            if (built) {
+              built.dispose()
+              s.built.delete(key)
+            }
+          }
+        }
+      }
+    }
+
     // Distance from the camera to a tile's nearest point.
     const away = (key: string) => {
       const [cx, cz] = key.split(',').map(Number)
@@ -172,6 +258,11 @@ export function City({
       },
       get built() {
         return [...state.current.built.keys()]
+      },
+      /** City blocks beyond the band (#142): asked for, and how many there are. */
+      get blocks() {
+        const c = state.current
+        return { asked: [...c.asked], of: c.city ? Object.keys(c.city.blocks).length : 0, preparing: c.preparing.length }
       },
     }
     return () => {
