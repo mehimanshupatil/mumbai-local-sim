@@ -27,7 +27,14 @@ import {
 } from './coach-livery'
 
 /** The coach types the Rake Plan uses, and C-plain: a C inside the Rake, with no cab. */
-export type CoachModelType = 'A' | 'B' | 'C' | 'C-plain'
+/** The coach of a non-AC Rake: A trailer, B motor coach, C cab coach, C-plain a C inside the Rake. */
+export type BaseCoachType = 'A' | 'B' | 'C' | 'C-plain'
+/** A model the sim loads: a base coach, or its AC twin (#57: closed sliding doors, sealed windows, roof AC units). */
+export type CoachModelType = BaseCoachType | `${BaseCoachType}-ac`
+export const BASE_COACH_TYPES: readonly BaseCoachType[] = ['A', 'B', 'C', 'C-plain']
+export const COACH_TYPES: readonly CoachModelType[] = [...BASE_COACH_TYPES, ...BASE_COACH_TYPES.map((t) => `${t}-ac` as const)]
+/** The base coach a model is built on. */
+export const baseOf = (t: CoachModelType): BaseCoachType => t.replace(/-ac$/, '') as BaseCoachType
 
 /** The model's parts, as sim_export.py names them. */
 export type CoachPartName =

@@ -94,6 +94,9 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { kind: 'coach', id: 'coach-B', title: 'B, motor coach', type: 'B', note: HOW.coach },
       { kind: 'coach', id: 'coach-C', title: 'C, cab coach', type: 'C', note: HOW.coach },
       { kind: 'coach', id: 'coach-C-plain', title: 'C inside the rake', type: 'C-plain', note: HOW.coach },
+      { kind: 'coach', id: 'coach-A-ac', title: 'AC trailer', type: 'A-ac', note: `${HOW.coach} The AC coach: closed sliding doors, sealed windows, an AC unit on the roof at each end.` },
+      { kind: 'coach', id: 'coach-B-ac', title: 'AC motor coach', type: 'B-ac', note: HOW.coach },
+      { kind: 'coach', id: 'coach-C-ac', title: 'AC cab coach', type: 'C-ac', note: HOW.coach },
     ],
   },
   {
@@ -101,7 +104,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
     entries: [
       { kind: 'rake', id: 'rake-12', title: '12 coaches', cars: 12, note: HOW.rake },
       { kind: 'rake', id: 'rake-15', title: '15 coaches', cars: 15, note: HOW.rake },
-      { kind: 'rake', id: 'rake-12-ac', title: 'AC, 12 coaches', cars: 12, ac: true, note: `${HOW.rake} An AC Service's coaches are drawn in the AC colours (coach-livery.ts, AC).` },
+      { kind: 'rake', id: 'rake-12-ac', title: 'AC, 12 coaches', cars: 12, ac: true, note: `${HOW.rake} An AC Service runs the AC coaches, in the AC colours (coach-livery.ts, AC).` },
     ],
   },
   {

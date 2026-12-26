@@ -135,7 +135,9 @@ Type and Stock together, never by the Line a Service runs on.
 Our coach (ADR 0006) wears two: the non-AC Livery (cream body, purple band)
 on Slow, Fast and Express Services, and the AC Livery (steel-grey body, deep
 blue band, #57) on AC Services, chosen per coach in one material
-(`src/scene/coach-livery.ts`). Express keeps the non-AC one until its own
+(`src/scene/coach-livery.ts`). An AC Service also runs its own Stock: the
+AC coach (`A-ac` … `C-plain-ac`), closed sliding doors, sealed windows and an
+AC unit on the roof at each end. Express keeps the non-AC one until its own
 stock is modelled.
 _Avoid_: paint, colours, skin, texture
 

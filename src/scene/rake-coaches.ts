@@ -6,7 +6,7 @@
  */
 import rakePlan from '../data/western-rake-plan.json'
 import type { RakeLength } from '../sim/types'
-import type { CoachModelType } from './coach-model'
+import { BASE_COACH_TYPES, type BaseCoachType, baseOf, COACH_TYPES, type CoachModelType } from './coach-model'
 
 type PlanType = 'A' | 'B' | 'C'
 type Kind = keyof typeof rakePlan.kinds
@@ -21,12 +21,17 @@ interface PlanCoach {
  * +Z), coupler face to coupler face, or to the nose on a cab coach. coach-model.test.ts
  * holds these to the baked models.
  */
-export const COACH_EXTENT: Record<CoachModelType, { minZ: number; maxZ: number }> = {
+const BASE_EXTENT: Record<BaseCoachType, { minZ: number; maxZ: number }> = {
   A: { minZ: -10.67, maxZ: 10.67 },
   B: { minZ: -10.67, maxZ: 10.67 },
   C: { minZ: -11.82, maxZ: 12.943 },
   'C-plain': { minZ: -11.82, maxZ: 11.82 },
 }
+/** An AC coach is coupled as its base coach is (its deeper gangway bellows meet the next one's). */
+export const COACH_EXTENT = Object.fromEntries(COACH_TYPES.map((t) => [t, BASE_EXTENT[baseOf(t)]])) as Record<
+  CoachModelType,
+  { minZ: number; maxZ: number }
+>
 
 /**
  * How many of a type's doorways (per side, in its own order from the +Z end) are in its
@@ -51,8 +56,8 @@ export const DOOR_STYLE: Record<Kind, number> = {
 }
 
 export interface RakeCoach {
-  /** The model: an inner C is drawn as C-plain, with no cab. */
-  type: CoachModelType
+  /** The model: an inner C is drawn as C-plain, with no cab (an AC Rake draws each as its `-ac` twin). */
+  type: BaseCoachType
   /** Stands with its +Z end toward Virar (the Virar-end Unit runs A B C). */
   turned: boolean
   /** Style of each doorway in the model's own order, four per coach, 0 past its last. */
@@ -70,7 +75,7 @@ function build(cars: RakeLength): RakeCoach[] {
   return plan.map((c, i) => {
     const turned = i >= plan.length - UNIT
     const end = i === 0 || i === plan.length - 1
-    const type: CoachModelType = c.type === 'C' && !end ? 'C-plain' : c.type
+    const type: BaseCoachType = c.type === 'C' && !end ? 'C-plain' : c.type
     // Doors from the coach's south end, split into its halves; a half with fewer kinds
     // than doors gives the rest of its doors its last kind.
     // Turned, the coach's own south half faces Virar.
@@ -106,11 +111,12 @@ export function rakeLengthM(cars: RakeLength): number {
 
 /** The most coaches of each model any Rake holds: the Fleet's instance capacity per Rake. */
 export const MOST_PER_RAKE: Record<CoachModelType, number> = (() => {
-  const most = { A: 0, B: 0, C: 0, 'C-plain': 0 }
+  const most: Record<BaseCoachType, number> = { A: 0, B: 0, C: 0, 'C-plain': 0 }
   for (const coaches of Object.values(RAKES)) {
-    const n = { A: 0, B: 0, C: 0, 'C-plain': 0 }
+    const n: Record<BaseCoachType, number> = { A: 0, B: 0, C: 0, 'C-plain': 0 }
     for (const c of coaches) n[c.type]++
-    for (const t of Object.keys(n) as CoachModelType[]) most[t] = Math.max(most[t], n[t])
+    for (const t of BASE_COACH_TYPES) most[t] = Math.max(most[t], n[t])
   }
-  return most
+  // An AC Rake is the same Plan in the AC models.
+  return Object.fromEntries(COACH_TYPES.map((t) => [t, most[baseOf(t)]])) as Record<CoachModelType, number>
 })()

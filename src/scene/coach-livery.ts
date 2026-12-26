@@ -268,6 +268,7 @@ vec3 livery() {
     float lower = step(0.3, d.r) * (abs(s - 2.0) < 0.5 ? 1.0 : 0.0);
     float region = abs(s - 5.0) < 0.5 ? d.b : max(upper, lower);
     region *= step(0.5, s) * (1.0 - step(6.5, s)); // plain second, senior and luggage: no panel colour
+    region *= 1.0 - vAc; // the AC coach has no compartment panels
     c = mix(c, panel(s), region);
   }
   c = mix(c, uLight, m.g);

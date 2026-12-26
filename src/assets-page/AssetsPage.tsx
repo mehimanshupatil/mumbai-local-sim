@@ -17,7 +17,7 @@ import { CATALOGUE, type Assembly, type Entry, type Kit } from './catalogue'
 import oheLayout from '../../scripts/ohe/layout.json'
 import { coachMeshes, type Placement } from './coach-meshes'
 import { RailsPlan } from './RailsPlan'
-import { loadCoachModel, type CoachModel, type CoachModelType, type CoachPartName } from '../scene/coach-model'
+import { BASE_COACH_TYPES, baseOf, loadCoachModel, type CoachModel, type CoachModelType, type CoachPartName } from '../scene/coach-model'
 import { LAMP_UNIFORMS } from '../scene/coach-livery'
 import { TIER_PARTS } from '../scene/coach-fleet'
 import { rakeCoaches } from '../scene/rake-coaches'
@@ -81,21 +81,21 @@ function useAsync<T>(make: () => Promise<T>, deps: unknown[]): T | null {
 function Coach({ type, level, doorStyles }: { type: CoachModelType; level: Level; doorStyles: number[] }) {
   const m = useAsync(() => model(type), [type])
   const meshes = useMemo(
-    () => (m ? coachMeshes(m, LEVEL_PARTS[level], [{ matrix: new Matrix4(), doorStyles, lead: type === 'C' ? 1 : 0 }]) : []),
+    () => (m ? coachMeshes(m, LEVEL_PARTS[level], [{ matrix: new Matrix4(), doorStyles, lead: type === 'C' || type === 'C-ac' ? 1 : 0, ac: type.endsWith('-ac') ? 1 : 0 }]) : []),
     [m, level, doorStyles, type],
   )
   return <Shown objects={meshes} />
 }
 
 function Rake({ cars, level, ac }: { cars: 12 | 15; level: Level; ac: boolean }) {
-  const all = useAsync(() => Promise.all((['A', 'B', 'C', 'C-plain'] as const).map(model)), [])
+  const all = useAsync(() => Promise.all(BASE_COACH_TYPES.map((t) => model(ac ? `${t}-ac` : t))), [ac])
   const meshes = useMemo(() => {
     if (!all) return []
     const coaches = rakeCoaches(cars)
     return all.flatMap((m) => {
       const at: Placement[] = coaches
         .map((c, i) => ({ c, i }))
-        .filter(({ c }) => c.type === m.type)
+        .filter(({ c }) => c.type === baseOf(m.type))
         .map(({ c, i }) => ({
           // Churchgate end at 0, the rake running north along −Z; a turned coach faces the other way.
           matrix: new Matrix4().makeTranslation(0, 0, -c.originM).multiply(new Matrix4().makeRotationY(c.turned ? Math.PI : 0)),

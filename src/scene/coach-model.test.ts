@@ -24,8 +24,11 @@ const PARTS: Record<string, string[]> = {
   C: [...COMMON, 'cab', 'cab_door', 'display_left', 'display_right'],
   'C-plain': COMMON,
 }
+// The AC twins (#57) have the same parts, and run no posters.
+for (const t of Object.keys(PARTS)) PARTS[`${t}-ac`] = PARTS[t].filter((p) => p !== 'ads')
 /** Body length (m), and how far an end cab coach's nose reaches past it. */
 const LENGTH: Record<string, number> = { A: 20.7, B: 20.7, C: 23.0 + 0.9, 'C-plain': 23.0 }
+for (const t of Object.keys(LENGTH)) LENGTH[`${t}-ac`] = LENGTH[t]
 
 const tris = (node: Node) =>
   node.getMesh()!.listPrimitives().reduce((n, p) => n + (p.getIndices()?.getCount() ?? p.getAttribute('POSITION')!.getCount()) / 3, 0)
@@ -64,13 +67,13 @@ describe.each(Object.keys(PARTS))('the sim coach %s', (type) => {
     const { min, max } = getBounds(nodes.get('far')!)
     expect(Math.abs(min[1])).toBeLessThan(0.02) // on the rail plane
     expect(max[1]).toBeGreaterThan(3.7) // roof gear about 4 m up,
-    expect(max[1]).toBeLessThan(type === 'B' ? 5.6 : 4.6) // the exhaust box, or a raised pantograph up to the wire
+    expect(max[1]).toBeLessThan(type.startsWith('B') ? 5.6 : 4.6) // the exhaust box, or a raised pantograph up to the wire
     expect(max[2] - min[2]).toBeGreaterThan(LENGTH[type] - 0.1)
     expect(max[2] - min[2]).toBeLessThan(LENGTH[type] + 1.2) // couplers and gangways beyond the body
     expect(max[0] - min[0]).toBeLessThan(3.8) // within the loading gauge, mirrors and all
   })
 
-  it.runIf(type === 'C')('has its cab, and the camera for the cab view, at +Z', () => {
+  it.runIf(type === 'C' || type === 'C-ac')('has its cab, and the camera for the cab view, at +Z', () => {
     const cab = getBounds(nodes.get('cab')!)
     expect(cab.max[2]).toBeGreaterThan(11)
     expect(nodes.has('cab_camera')).toBe(true)

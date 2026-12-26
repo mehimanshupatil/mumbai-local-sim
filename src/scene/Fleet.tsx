@@ -8,7 +8,7 @@ import { trainStates, type Timetable } from '../sim/simulate'
 import { CoachFleet } from './coach-fleet'
 import { DisplayAtlas, type DisplayService } from './coach-displays'
 import { LAMP_UNIFORMS } from './coach-livery'
-import { type CoachModelType, loadCoachModel } from './coach-model'
+import { COACH_TYPES, type CoachModelType, loadCoachModel } from './coach-model'
 import { coachSettings } from './coach-settings'
 import { followedRake, publishFollowed } from './followed-rake'
 import type { Heightfield } from './heightfield'
@@ -51,7 +51,6 @@ const MARKER_COLOR: Record<ServiceType, Color> = {
 /** Height of a marker above the rail, about the roof. */
 const MARKER_Y = 4.2
 
-const COACH_TYPES: CoachModelType[] = ['A', 'B', 'C', 'C-plain']
 
 let warnedCapacity = false
 
@@ -286,8 +285,11 @@ export function Fleet({
         followedRake.dirSign = dirSign
         followedRake.parked = !!yardTrack
       }
+      // An AC Rake is the same Plan in the AC coaches (#57).
+      const ac = state.serviceType === 'ac'
       for (let i = 0; fleet && i < coaches.length; i++) {
         const coach = coaches[i]
+        const type: CoachModelType = ac ? `${coach.type}-ac` : coach.type
         // The nose is the Virar end going down, the Churchgate end coming up.
         const behindNoseM = dirSign === 1 ? lengthM - coach.originM : coach.originM
         const alongOffset = refOffset - dirSign * behindNoseM
@@ -311,15 +313,15 @@ export function Fleet({
         // The cab at the nose shows its headlights, the one at the tail its red lamps.
         const leads = !yardTrack && (i === 0 ? dirSign === -1 : i === coaches.length - 1 && dirSign === 1)
         fleet.place({
-          type: coach.type,
+          type,
           matrix: dummy.matrix,
           doorStyles: coach.doorStyles,
           lead: leads ? 1 : 0,
-          ac: state.serviceType === 'ac' ? 1 : 0,
+          ac: ac ? 1 : 0,
           display,
           rakeId: state.rakeId,
         })
-        if (followed) publishFollowed(i, coach.type, coach.turned, dummy.matrix)
+        if (followed) publishFollowed(i, type, coach.turned, dummy.matrix)
       }
       // The far view: a cab marker at the middle of the rake.
       const mid = poseAt(track, trackChainageM, refOffset - (dirSign * lengthM) / 2)
