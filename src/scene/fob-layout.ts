@@ -25,7 +25,7 @@
  * whose +x runs along the bridge's direction b stands turned by
  * yaw = atan2(-b.z, b.x); a stair, whose +y runs down it, by yawOf(its way down).
  */
-import { at, cross, facingSides, RailIndex, right, spine, yawOf, type Placement, type Pt, type Sample } from './platform-layout'
+import { at, cross, facingSides, inside, RailIndex, right, spine, yawOf, type Placement, type Pt, type Sample, type StationKitInfo } from './platform-layout'
 
 /** The kit's measurements the layout needs (public/models/fob/kit.json). */
 export interface FobKitInfo {
@@ -55,6 +55,8 @@ export interface BridgeDressing {
   ends: [Pt, Pt]
   /** Where each stair comes down onto a platform: its foot, and the platform's index (-1: beyond the platforms). */
   stairs: { foot: Pt; top: Pt; platform: number }[]
+  /** The Station's entrances this bridge gives it (#129): where each booking office stands, and the outline of each piece there. */
+  entrances: { office: Pt; outlines: Pt[][] }[]
 }
 
 interface Platformish {
@@ -173,16 +175,6 @@ export function bridgeLines(platforms: Platformish[], ways: Pt[][], place: FobKi
 /** A stair beyond the platforms keeps this far from every rail. */
 const END_STAIR_CLEAR_M = 1.7
 
-function inside(ring: Pt[], p: Pt): boolean {
-  let c = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) c = !c
-  }
-  return c
-}
-
 /** A stair's outline on the ground, from its top and foot: its corners and the middle of each long side. */
 export function stairCorners(top: Pt, foot: Pt, w: number): Pt[] {
   const d: Pt = [foot[0] - top[0], foot[1] - top[1]]
@@ -199,6 +191,63 @@ export function stairCorners(top: Pt, foot: Pt, w: number): Pt[] {
 /** Whether a stair's outline lies on the platform (if one), and this far from every rail. */
 function fits(outline: Pt[], ring: Pt[] | null, rails: RailIndex, clearM: number): boolean {
   return outline.every((p) => (!ring || inside(ring, p)) && rails.nearest(p) > clearM)
+}
+
+/** A box's outline on the ground: its middle, the way its +x faces, half its depth (x) and half its length (y). */
+function box(c: Pt, x: Pt, hx: number, hy: number): Pt[] {
+  const y: Pt = [-x[1], x[0]]
+  return [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+    [0, -1],
+    [0, 1],
+  ].map(([i, j]) => [c[0] + x[0] * hx * i + y[0] * hy * j, c[1] + x[1] * hx * i + y[1] * hy * j] as Pt)
+}
+
+/** A piece whose +x faces v stands turned by this. */
+const facingYaw = (v: Pt) => Math.atan2(-v[1], v[0])
+
+/**
+ * A Station's entrance at the foot of a stair coming down beyond its tracks
+ * (#129), each piece kept RAIL_CLEAR from every rail or left out: the booking
+ * office past the foot, its windows facing it; ATVMS ticket machines beside the
+ * foot facing across it; the entrance indicator across from them. None without
+ * the office.
+ */
+function entrance(foot: Pt, d: Pt, stairW: number, equip: StationKitInfo, rails: RailIndex, ground?: Pt, platforms: Pt[][] = []) {
+  const P = equip.place
+  const n = right(d)
+  const at = (u: number, v: number): Pt => [foot[0] + d[0] * u + n[0] * v, foot[1] + d[1] * u + n[1] * v]
+  const ok = (outline: Pt[]) => outline.every((p) => rails.nearest(p) > P.RAIL_CLEAR && !platforms.some((r) => inside(r, p)))
+  const placements: Placement[] = []
+  const outlines: Pt[][] = []
+  const O = equip.office
+  const office = at(2.5 + O.d / 2, 0)
+  const back: Pt = [-d[0], -d[1]]
+  // Its footprint, the canopy slab over its windows included.
+  const officeOutline = box(at(2.5 + (O.d - O.over) / 2, 0), back, (O.d + O.over) / 2, O.l / 2)
+  if (!ok(officeOutline)) return null
+  placements.push({ piece: 'booking-office', x: office[0], z: office[1], yaw: facingYaw(back), scaleX: 1, ...(ground && { ground }) })
+  outlines.push(officeOutline)
+  const side = stairW / 2 + 1.2
+  for (let i = 0; i < P.ATVMS; i++) {
+    const c = at(1.2 + i * (equip.atvm.w + 0.3), side)
+    const face: Pt = [-n[0], -n[1]]
+    const outline = box(c, face, equip.atvm.d / 2 + 0.6, equip.atvm.w / 2)
+    if (!ok(outline)) continue
+    placements.push({ piece: 'atvm', x: c[0], z: c[1], yaw: facingYaw(face), scaleX: 1, ...(ground && { ground }) })
+    outlines.push(outline)
+  }
+  // The board runs along the way in, ending short of the office's canopy.
+  const ind = at(2.5 - O.over - equip.entrance.w / 2 - 0.4, -side - 0.3)
+  const indOutline = box(ind, n, 0.3, equip.entrance.w / 2)
+  if (ok(indOutline)) {
+    placements.push({ piece: 'entrance-indicator', x: ind[0], z: ind[1], yaw: facingYaw(n), scaleX: 1, ...(ground && { ground }) })
+    outlines.push(indOutline)
+  }
+  return { placements, office, outlines }
 }
 
 /** A small stable hash, for each bridge's own choice of deck and roof. */
@@ -227,7 +276,7 @@ function sAt(sp: Sample[], p: Pt): number {
 }
 
 /** One bridge across a Station's platforms: its pieces, and what it keeps clear on them. */
-export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: FobKitInfo, rails: RailIndex): BridgeDressing | null {
+export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: FobKitInfo, rails: RailIndex, equip?: StationKitInfo): BridgeDressing | null {
   const { o, b } = line
   const P = kit.place
   const cache = new Map<Pt[], Sample[]>()
@@ -278,6 +327,7 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
 
   const clear = new Map<Pt[], [number, number][]>()
   const stairs: BridgeDressing['stairs'] = []
+  const entrances: BridgeDressing['entrances'] = []
   const sw = kit.stair.width
   const side = kit.width / 2 + 0.14
   for (const c of crossed) {
@@ -349,19 +399,71 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
       if (!fits(stairCorners(w.top, foot, sw), null, rails, END_STAIR_CLEAR_M)) continue
       out.push({ piece: 'fob-stair', x: w.top[0], z: w.top[1], yaw: yawOf(w.d), scaleX: 1, ground: mid })
       stairs.push({ foot, top: w.top, platform: -1 })
+      if (equip) {
+        const e = entrance(foot, w.d, sw, equip, rails, mid, platforms.map((q) => q.ring))
+        if (e) {
+          out.push(...e.placements)
+          entrances.push({ office: e.office, outlines: e.outlines })
+        }
+      }
       break
     }
   }
-  return { placements: out, clear, ends: [along(o, b, lo), along(o, b, hi)], stairs }
+  return { placements: out, clear, ends: [along(o, b, lo), along(o, b, hi)], stairs, entrances }
 }
 
 /** Every Station's bridges, placed: from OSM's footbridges (footbridgeWays) and the platforms. */
-export function stationBridges(platforms: Platformish[], rails: Pt[][], ways: Pt[][], kit: FobKitInfo): { line: BridgeLine; dressing: BridgeDressing }[] {
+export function stationBridges(platforms: Platformish[], rails: Pt[][], ways: Pt[][], kit: FobKitInfo, equip?: StationKitInfo): { line: BridgeLine; dressing: BridgeDressing }[] {
   const index = new RailIndex(rails)
   const out: { line: BridgeLine; dressing: BridgeDressing }[] = []
   for (const line of bridgeLines(platforms, ways, kit.place)) {
-    const dressing = dressBridge(line, platforms, kit, index)
+    const dressing = dressBridge(line, platforms, kit, index, equip)
     if (dressing) out.push({ line, dressing })
   }
+  if (equip) for (const b of out) if (!out.some((o) => o.line.stationId === b.line.stationId && o.dressing.entrances.length)) streetEntrance(b, out, platforms, index, equip)
   return out
+}
+
+/**
+ * A Station none of whose bridges comes down beyond its tracks gets its entrance
+ * behind a platform with a track along one side only, at a stair: past the
+ * platform's back edge, on the street, the office facing the platform; failing
+ * that, past the end of a platform where its tracks end (a terminus's concourse).
+ */
+function streetEntrance(first: { line: BridgeLine; dressing: BridgeDressing }, all: { line: BridgeLine; dressing: BridgeDressing }[], platforms: Platformish[], rails: RailIndex, equip: StationKitInfo) {
+  const rings = platforms.map((p) => p.ring)
+  for (const b of all) {
+    if (b.line.stationId !== first.line.stationId) continue
+    for (const st of b.dressing.stairs) {
+      if (st.platform < 0) continue
+      const sp = spine(platforms[st.platform].ring)
+      if (sp.length < 3) continue
+      const facing = facingSides(sp, rails)
+      if (facing.length !== 1) continue
+      // Out through the platform's back edge, beside the stair's foot.
+      const q = at(sp, sAt(sp, st.foot))
+      const r = right(q.d)
+      const back: Pt = [-r[0] * facing[0], -r[1] * facing[0]]
+      const edge: Pt = [q.c[0] + back[0] * (q.w / 2), q.c[1] + back[1] * (q.w / 2)]
+      const e = entrance(edge, back, 0, equip, rails, undefined, rings)
+      if (!e) continue
+      b.dressing.placements.push(...e.placements)
+      b.dressing.entrances.push({ office: e.office, outlines: e.outlines })
+      return
+    }
+  }
+  for (const p of platforms) {
+    if (p.stationId !== first.line.stationId) continue
+    const sp = spine(p.ring)
+    if (sp.length < 3) continue
+    for (const q of [sp[0], sp[sp.length - 1]]) {
+      const out: Pt = q === sp[0] ? [-q.d[0], -q.d[1]] : q.d
+      const edge: Pt = [q.c[0] + out[0] * 1.5, q.c[1] + out[1] * 1.5]
+      const e = entrance(edge, out, 0, equip, rails, undefined, rings)
+      if (!e) continue
+      first.dressing.placements.push(...e.placements)
+      first.dressing.entrances.push({ office: e.office, outlines: e.outlines })
+      return
+    }
+  }
 }

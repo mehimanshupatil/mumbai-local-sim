@@ -35,7 +35,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Heightfield } from './heightfield'
 import type { PlatformOutline } from './railway-context'
 import { PLATFORM_H } from './StationDressing'
-import { dressPlatform, RailIndex, type FaceIndex, type FloorBand, type Placement, type PlatformKitInfo, type Pt } from './platform-layout'
+import { dressPlatform, RailIndex, type FaceIndex, type FloorBand, type Placement, type PlatformKitInfo, type Pt, type StationKitInfo } from './platform-layout'
 import type { BridgeDressing, BridgeLine } from './fob-layout'
 
 const base = `${import.meta.env.BASE_URL}models/platform/`
@@ -67,9 +67,18 @@ export const PIECES = [
 /** The foot-over-bridge kit's pieces (`pnpm bake:fob`), drawn with the platforms they cross. */
 const fobBase = `${import.meta.env.BASE_URL}models/fob/`
 export const FOB_PIECES = ['fob-span', 'fob-span-truss', 'fob-pier', 'fob-stair'] as const
+/** The station equipment kit's pieces (`pnpm bake:station`, #129): stalls, coolers, bins and shelters on the platforms, the entrances' offices, machines and indicators. */
+const stationBase = `${import.meta.env.BASE_URL}models/station/`
+export const STATION_PIECES = ['booking-office', 'atvm', 'entrance-indicator', 'stall-snack', 'stall-chai', 'water-cooler', 'dustbin', 'shelter'] as const
+/** The station kit's faces: its own atlases, in its own folder. */
+const STATION_FACES: Record<string, { atlas: string; glow: number }> = {
+  office_face: { atlas: 'office', glow: 0 },
+  entrance_face: { atlas: 'entrance', glow: 0.6 },
+  stall_face: { atlas: 'stalls', glow: 0 },
+}
 
 /** Face material → the atlas it shows (faces.json) and how much it lights itself. */
-const FACE_ATLAS: Record<string, { atlas: string; glow: number }> = {
+const PLATFORM_FACES: Record<string, { atlas: string; glow: number }> = {
   board_face: { atlas: 'board', glow: 0 },
   classic_face: { atlas: 'classic', glow: 0 },
   canopy_face: { atlas: 'canopy', glow: 0 },
@@ -87,6 +96,8 @@ const FACE_ATLAS: Record<string, { atlas: string; glow: number }> = {
   clock_face: { atlas: 'clock', glow: 1 },
   clock_back: { atlas: 'clock', glow: 1 },
 }
+
+const FACE_ATLAS = { ...PLATFORM_FACES, ...STATION_FACES }
 
 interface Atlas {
   tileW: number
@@ -117,6 +128,8 @@ export interface Kitset {
   tubes: MeshStandardMaterial[]
   /** Every material's baked colour, by name: what a painted part takes. */
   colors: Map<string, Color>
+  /** The station equipment kit's measurements, when it loaded. */
+  station: StationKitInfo | null
 }
 
 /** A material showing one tile of its atlas per instance (attribute aTile). */
@@ -154,15 +167,29 @@ async function loadKitset(): Promise<Kitset> {
   ])
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const textures = new TextureLoader()
-  const atlasNames = [...new Set(Object.values(FACE_ATLAS).map((f) => f.atlas)), 'floor-edge']
+  // The station kit is an extra too: without it, the platforms stand without their stalls and entrances.
+  const station = await Promise.all([
+    fetch(`${stationBase}kit.json`).then((r) => (r.ok ? (r.json() as Promise<StationKitInfo>) : Promise.reject(new Error(`HTTP ${r.status}`)))),
+    fetch(`${stationBase}faces.json`).then((r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : Promise.reject(new Error(`HTTP ${r.status}`)))),
+    Promise.all(STATION_PIECES.map((p) => loader.loadAsync(`${stationBase}${p}.glb`))),
+  ]).catch((err) => {
+    console.error('the station equipment kit failed to load, the Stations have no stalls or booking offices:', err)
+    return null
+  })
+  if (station) Object.assign(faces, Object.fromEntries(Object.entries(station[1]).filter(([k]) => k !== '_')))
+  const atlasNames = [
+    ...new Set(Object.values(PLATFORM_FACES).map((f) => f.atlas)),
+    'floor-edge',
+    ...(station ? [...new Set(Object.values(STATION_FACES).map((f) => `station/${f.atlas}`))] : []),
+  ]
   const tex = new Map<string, Texture>()
   await Promise.all(
     atlasNames.map(async (n) => {
-      const t = await textures.loadAsync(`${base}${n}.png`)
+      const t = await textures.loadAsync(n.startsWith('station/') ? `${stationBase}${n.slice(8)}.png` : `${base}${n}.png`)
       t.colorSpace = SRGBColorSpace
       t.flipY = false
       t.anisotropy = 4
-      tex.set(n, t)
+      tex.set(n.replace(/^station\//, ''), t)
     }),
   )
   // The bridges are extras: without their kit, the platforms stand without them.
@@ -170,8 +197,8 @@ async function loadKitset(): Promise<Kitset> {
     console.error('the bridge kit failed to load, the Stations have no foot-over-bridges:', err)
     return []
   })
-  const names: string[] = [...PIECES, ...(fobScenes.length ? FOB_PIECES : [])]
-  const scenes = [...(await Promise.all(PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)))), ...fobScenes]
+  const names: string[] = [...PIECES, ...(fobScenes.length ? FOB_PIECES : []), ...(station ? STATION_PIECES : [])]
+  const scenes = [...(await Promise.all(PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)))), ...fobScenes, ...(station?.[2] ?? [])]
   const shared = new Map<string, MeshStandardMaterial>()
   const tubes: MeshStandardMaterial[] = []
   const pieces = new Map<string, Part[]>()
@@ -229,6 +256,7 @@ async function loadKitset(): Promise<Kitset> {
     floor,
     tubes,
     colors: baked,
+    station: station?.[0] ?? null,
   }
 }
 
@@ -266,6 +294,8 @@ interface Station {
   outlines: PlatformOutline[]
   bridges: BridgeDressing[]
   group: Group | null
+  /** Once built, where its station equipment stands (DEV readout). */
+  equipment?: { piece: string; x: number; z: number }[]
 }
 
 function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Heightfield): Group {
@@ -280,13 +310,15 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
     for (const [ring, c] of b.clear) clear.set(ring, [...(clear.get(ring) ?? []), ...c])
   }
   for (const p of s.outlines) {
-    const d = dressPlatform(p.ring, p.stationId, p.ref, k.kit, k.faces, rails, clear.get(p.ring))
+    const d = dressPlatform(p.ring, p.stationId, p.ref, k.kit, k.faces, rails, clear.get(p.ring), k.station ?? undefined)
     if (!d) continue
     placements.push(...d.placements)
     bands.push(...d.floor)
   }
   const top = (x: number, z: number) => heightfield.railY(x, z) + PLATFORM_H
   for (const o of placeKit(k, placements, top, bands)) group.add(o)
+  const equipment = new Set<string>(STATION_PIECES)
+  s.equipment = placements.filter((p) => equipment.has(p.piece)).map(({ piece, x, z }) => ({ piece, x, z }))
   return group
 }
 
@@ -429,9 +461,13 @@ export function PlatformKit({
       get shown() {
         return stations.filter((s) => s.group?.visible).map((s) => s.key)
       },
-      /** Each Station's foot-over-bridges: the deck's ends and where their stairs come down, to aim a camera at. */
+      /** Each Station's foot-over-bridges: the deck's ends, where their stairs come down and the entrances' booking offices, to aim a camera at. */
       get bridges() {
-        return stations.flatMap((s) => s.bridges.map((b) => ({ station: s.key, ends: b.ends, stairs: b.stairs.map((st) => st.foot) })))
+        return stations.flatMap((s) => s.bridges.map((b) => ({ station: s.key, ends: b.ends, stairs: b.stairs.map((st) => st.foot), entrances: b.entrances.map((e) => e.office) })))
+      },
+      /** Where each built Station's equipment stands (#129): stalls, coolers, bins, shelters, offices, machines, indicators. */
+      get equipment() {
+        return Object.fromEntries(stations.filter((s) => s.equipment).map((s) => [s.key, s.equipment]))
       },
       get instances() {
         let n = 0

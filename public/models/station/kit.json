@@ -1,0 +1,37 @@
+{
+ "_": "Written by pnpm bake:station from scripts/station/layout.json: what the sim places the pieces by. Frame: x across (a piece faces +x), y along, z up (glTF: x, y up, -z along).",
+ "office": {
+  "l": 6.0,
+  "d": 3.5,
+  "over": 1.0
+ },
+ "atvm": {
+  "w": 0.7,
+  "d": 0.55
+ },
+ "entrance": {
+  "w": 3.2
+ },
+ "stall": {
+  "l": 2.4,
+  "d": 2.2
+ },
+ "cooler": {
+  "w": 1.1,
+  "d": 0.9
+ },
+ "shelter": {
+  "l": 4.0,
+  "w": 3.0
+ },
+ "stalls": 8,
+ "place": {
+  "STALL_EVERY": 48,
+  "CLEAR": 2.4,
+  "COOLER_EVERY": 90,
+  "BIN_EVERY": 30,
+  "SHELTER_EVERY": 45,
+  "ATVMS": 2,
+  "RAIL_CLEAR": 2.0
+ }
+}
