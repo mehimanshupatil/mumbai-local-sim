@@ -1,0 +1,31 @@
+{
+ "_": "Written by pnpm bake:station (scripts/station/faces.ts). Each atlas: its tile size in px, columns and rows; tile i sits at column i % cols, row floor(i / cols), from the top left.",
+ "stallNames": [
+  "KESAR TEA POINT",
+  "SAGAR SNACKS",
+  "AMRUT REFRESHMENTS",
+  "MORYA VADA PAV",
+  "GULMOHAR STALL",
+  "NEELKAMAL CHAI",
+  "CHANDAN FOODS",
+  "PRABHAT SNACKS"
+ ],
+ "stalls": {
+  "tileW": 512,
+  "tileH": 96,
+  "cols": 2,
+  "rows": 4
+ },
+ "office": {
+  "tileW": 1024,
+  "tileH": 94,
+  "cols": 1,
+  "rows": 1
+ },
+ "entrance": {
+  "tileW": 512,
+  "tileH": 256,
+  "cols": 1,
+  "rows": 1
+ }
+}

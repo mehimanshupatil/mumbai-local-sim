@@ -1,0 +1,74 @@
+{
+  "_": "Our station equipment kit, metres (#129): our own approximations of what stands at a Western line Station's entrances and on its platforms, read off reference footage in round figures; no drawing or model is copied, and every name on a stall is made up. Frame: x across (the side a piece faces is +x), y along, z up from the floor it stands on.",
+  "OFFICE": {
+    "_": "The booking office at an entrance: a small rendered room, cream above a maroon dado, a flat roof slab running on OVER in front as a canopy over its WINDOWS ticket windows (each a grilled opening with a counter ledge, SILL up), a board along the top of its front (office_face: its name in Marathi, Hindi and English). Its foot goes BURY below the floor.",
+    "L": 6.0,
+    "D": 3.5,
+    "H": 3.2,
+    "OVER": 1.0,
+    "WINDOWS": 3,
+    "WINDOW_W": 0.7,
+    "WINDOW_H": 0.55,
+    "SILL": 1.0,
+    "DADO": 1.0,
+    "SIGN_H": 0.55,
+    "BURY": 1.0,
+    "WALL": "e6dcc4",
+    "DADO_COLOUR": "7a3328"
+  },
+  "ATVM": {
+    "_": "A ticket vending machine: a cabinet W by D, H high, white with a blue front panel, its touch screen tilted back in a hood, a slot and a tray under it.",
+    "W": 0.7,
+    "D": 0.55,
+    "H": 1.75,
+    "SCREEN": 0.42
+  },
+  "ENTRANCE": {
+    "_": "The train indicator at a Station's entrance: a board W by H on two posts, its bottom BOTTOM up, a dark window of LED rows under a heading (entrance_face, double sided: the sim shows it idle).",
+    "W": 3.2,
+    "H": 1.6,
+    "BOTTOM": 2.4,
+    "POST": 0.12
+  },
+  "STALL": {
+    "_": "A platform stall: a steel kiosk L along the platform, D deep, H high, open on its front (+x) over a counter, its shutter rolled up under an awning; shelves of packets inside (the snack stall) or an urn and glasses on the counter (the chai stall); a board on top, both ways, a made-up name on each (stall_face, a tile per name).",
+    "L": 2.4,
+    "D": 1.6,
+    "H": 2.4,
+    "COUNTER": 1.0,
+    "SIGN_H": 0.45,
+    "AWNING": 0.6,
+    "BODY": "3f7a4a"
+  },
+  "COOLER": {
+    "_": "A drinking water cooler: a stainless cabinet W by D, H high, four taps over a drip tray along its front, on a tiled plinth.",
+    "W": 1.1,
+    "D": 0.55,
+    "H": 1.35,
+    "TAPS": 4,
+    "PLINTH": 0.15
+  },
+  "DUSTBIN": {
+    "_": "A pair of bins on a post, green for wet and blue for dry, R round and H high, their lids domed.",
+    "R": 0.22,
+    "H": 0.6,
+    "POST": 0.9
+  },
+  "SHELTER": {
+    "_": "A shelter on a platform beyond its roof: a short gable of the roof's grey sheet on a single row of POSTS posts, L long and W wide, its eaves EAVES up, a backless bench under it.",
+    "L": 4.0,
+    "W": 3.0,
+    "EAVES": 2.7,
+    "POSTS": 2
+  },
+  "PLACE": {
+    "_": "Where the sim stands them (platform-layout.ts and fob-layout.ts read these from kit.json). Under a platform's roof, down its middle between the benches (or along its back, beside a track on one side), a stall every STALL_EVERY where it leaves CLEAR to each track edge; a water cooler every COOLER_EVERY and dustbins every BIN_EVERY beside the columns; beyond the roof, a shelter every SHELTER_EVERY. At each entrance (the foot of a bridge's stair beyond the tracks): the booking office past the stair's foot, facing it, ATVMS ticket machines beside the foot, the entrance indicator across from them; all clear of every rail by RAIL_CLEAR.",
+    "STALL_EVERY": 48,
+    "CLEAR": 2.4,
+    "COOLER_EVERY": 90,
+    "BIN_EVERY": 30,
+    "SHELTER_EVERY": 45,
+    "ATVMS": 2,
+    "RAIL_CLEAR": 2.0
+  }
+}

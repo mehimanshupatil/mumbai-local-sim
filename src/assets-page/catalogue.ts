@@ -10,6 +10,7 @@ import signsLayout from '../../scripts/signs/layout.json'
 import linesideLayout from '../../scripts/lineside/layout.json'
 import oheLayout from '../../scripts/ohe/layout.json'
 import fobLayout from '../../scripts/fob/layout.json'
+import stationLayout from '../../scripts/station/layout.json'
 
 /** Which made-up platform the page puts together: an island (Dadar's roof), one with the butterfly roof (Bandra's), a side platform. */
 export type Assembly = 'island' | 'butterfly' | 'side' | 'bridge'
@@ -34,6 +35,7 @@ export const HOW = {
     "Broad gauge (1676 mm) on 60 kg rail, from published standard figures: our own approximations, no drawing copied. Every crossing joined as the real ones are: point rails, wing and check rails. Baked in Blender by pnpm bake:track (scripts/track/kit.py, measurements in scripts/track/layout.json).",
   platform:
     "Modelled in Blender from published Indian Railways signage standards and reference photos of Western Railway platforms (both stay private; nothing from them ships). Lettering set by us in Kohinoor Devanagari and Helvetica, station names from OpenStreetMap (© OpenStreetMap contributors); the departures shown are made up. Baked by pnpm bake:platform (scripts/platform/, measurements in scripts/platform/layout.json).",
+  station: 'Our own approximations of the Western line\'s station equipment, read off reference footage (it stays private; nothing from it ships); every name on a stall is made up. Baked in Blender by pnpm bake:station (scripts/station/kit.py, measurements in scripts/station/layout.json; signs drawn by scripts/station/faces.ts).',
   fob: 'Our own approximations of the Western line\'s foot-over-bridges, read off reference footage (it stays private; nothing from it ships); no drawing copied. Placed where OpenStreetMap maps each Station\'s footbridges (© OpenStreetMap contributors). Baked in Blender by pnpm bake:fob (scripts/fob/kit.py, measurements in scripts/fob/layout.json).',
   signs:
     "Our own approximations of the posts and boards along Indian Railways lines; no drawing copied, the wording our own. The kilometre figures are set by us and drawn into an atlas, a plate per kilometre. Baked in Blender by pnpm bake:signs (scripts/signs/kit.py, measurements in scripts/signs/layout.json).",
@@ -60,6 +62,7 @@ const turnout = (n: '8.5' | '12', side: 'L' | 'R'): Entry => {
 
 const P = platformLayout
 const F = fobLayout
+const ST = stationLayout
 const m = (v: number) => `${v} m`
 const platformPieces: [string, string, [string, string][]][] = [
   ['canopy-bay', 'Roof bay', [['Bay', m(P.CANOPY.BAY)], ['Width', `${m(P.CANOPY.WIDTH)}, stretched ${P.CANOPY.WIDTH_MIN}–${P.CANOPY.WIDTH_MAX} m`], ['Eaves', m(P.CANOPY.EAVES)]]],
@@ -202,6 +205,19 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { kind: 'platform', id: 'fob-span-truss', title: 'Deck bay, truss', piece: 'fob-span-truss', facts: [['Bay', `${m(F.DECK.BAY)}, stretched to fit`], ['Where', 'the older bridges, Vasai Road and Khar Road among them']], note: HOW.fob },
       { kind: 'platform', id: 'fob-pier', title: 'Pier', piece: 'fob-pier', facts: [['Columns', `${m(F.PIER.D)} round, concrete`], ['Where', 'on each platform, and at a deck\'s end beyond them']], note: HOW.fob },
       { kind: 'platform', id: 'fob-stair', title: 'Staircase', piece: 'fob-stair', facts: [['Width', m(F.STAIR.WIDTH)], ['Steps', `${F.STAIR.TREAD} m treads, risers up to ${F.STAIR.RISER} m, a landing halfway`]], note: HOW.fob },
+    ],
+  },
+  {
+    group: 'Station equipment',
+    entries: [
+      { kind: 'platform', id: 'booking-office', title: 'Booking office', piece: 'booking-office', facts: [['Room', `${ST.OFFICE.L} × ${ST.OFFICE.D} m, ${m(ST.OFFICE.H)} high`], ['Windows', `${ST.OFFICE.WINDOWS}, under a canopy slab`], ['Where', 'at each entrance, past the foot of a bridge\'s stair']], note: HOW.station },
+      { kind: 'platform', id: 'atvm', title: 'Ticket machine', piece: 'atvm', facts: [['Size', `${ST.ATVM.W} × ${ST.ATVM.D} m, ${m(ST.ATVM.H)} high`], ['Where', `${ST.PLACE.ATVMS} beside each entrance\'s stair`]], note: HOW.station },
+      { kind: 'platform', id: 'entrance-indicator', title: 'Entrance indicator', piece: 'entrance-indicator', facts: [['Board', `${ST.ENTRANCE.W} × ${ST.ENTRANCE.H} m, ${m(ST.ENTRANCE.BOTTOM)} up`], ['Shows', 'idle: its heading over dark rows']], note: HOW.station },
+      { kind: 'platform', id: 'stall-snack', title: 'Snack stall', piece: 'stall-snack', facts: [['Size', `${ST.STALL.L} × ${ST.STALL.D} m`], ['Board', 'one of eight made-up names, Marathi over English'], ['Where', `under the roof every ${m(ST.PLACE.STALL_EVERY)} or so, ${m(ST.PLACE.CLEAR)} in from a track`]], note: HOW.station },
+      { kind: 'platform', id: 'stall-chai', title: 'Tea stall', piece: 'stall-chai', facts: [['Size', `${ST.STALL.L} × ${ST.STALL.D} m`], ['Counter', 'an urn and glasses']], note: HOW.station },
+      { kind: 'platform', id: 'water-cooler', title: 'Water cooler', piece: 'water-cooler', facts: [['Taps', `${ST.COOLER.TAPS}`], ['Where', `beside a column, every ${m(ST.PLACE.COOLER_EVERY)} or so`]], note: HOW.station },
+      { kind: 'platform', id: 'dustbin', title: 'Dustbins', piece: 'dustbin', facts: [['Bins', 'wet and dry, on a post'], ['Where', `beside a column, every ${m(ST.PLACE.BIN_EVERY)} or so`]], note: HOW.station },
+      { kind: 'platform', id: 'shelter', title: 'Shelter', piece: 'shelter', facts: [['Roof', `${ST.SHELTER.L} × ${ST.SHELTER.W} m over a bench`], ['Where', 'beyond the end of a platform\'s roof']], note: HOW.station },
     ],
   },
   {

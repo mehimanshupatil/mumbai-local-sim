@@ -38,6 +38,19 @@ export interface PlatformKitInfo {
   }
 }
 
+/** The station equipment kit's measurements the layouts need (public/models/station/kit.json, #129). */
+export interface StationKitInfo {
+  office: { l: number; d: number; over: number }
+  atvm: { w: number; d: number }
+  entrance: { w: number }
+  stall: { l: number; d: number }
+  cooler: { w: number; d: number }
+  shelter: { l: number; w: number }
+  /** How many made-up names the stalls' atlas holds. */
+  stalls: number
+  place: { STALL_EVERY: number; CLEAR: number; COOLER_EVERY: number; BIN_EVERY: number; SHELTER_EVERY: number; ATVMS: number; RAIL_CLEAR: number }
+}
+
 /** Which tile of the face atlases each Station and number is (faces.json). */
 export interface FaceIndex {
   stations: string[]
@@ -222,6 +235,17 @@ export class RailIndex {
   }
 }
 
+/** Whether p lies inside the ring. */
+export function inside(ring: Pt[], p: Pt): boolean {
+  let c = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i]
+    const [xj, zj] = ring[j]
+    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) c = !c
+  }
+  return c
+}
+
 /** A small stable hash, for each Station's own choice of roof and board. */
 function hash(s: string): number {
   let h = 2166136261
@@ -263,6 +287,14 @@ export function facingSides(sp: Sample[], rails: RailIndex): number[] {
 }
 
 /**
+ * `equip`: the station equipment kit, whose stalls, water coolers, dustbins
+ * and shelters stand on the platform (#129): under the roof, a stall at a bay
+ * boundary no bench takes, every STALL_EVERY, down the middle facing either
+ * track in turn (or along the back of a platform with a track along one side,
+ * facing it); a water cooler beside a column every COOLER_EVERY, dustbins
+ * beside the columns every BIN_EVERY; beyond the roof, a shelter every
+ * SHELTER_EVERY. Each leaves CLEAR to every edge with a track.
+ *
  * `clear`: stretches of the platform (distance along its spine) kept clear of
  * the roof and everything standing or hung, where a foot-over-bridge's stair
  * comes down (fob-layout.ts).
@@ -275,6 +307,7 @@ export function dressPlatform(
   faces: FaceIndex,
   rails: RailIndex,
   clear: [number, number][] = [],
+  equip?: StationKitInfo,
 ): PlatformDressing | null {
   const sp = spine(ring)
   if (sp.length < 3) return null
@@ -383,6 +416,64 @@ export function dressPlatform(
     if (w >= 5.5) put(k % (2 * benchEvery) === 1 ? 'bench-island' : 'bench-row', s, 0, 0)
     else if (w >= 3.6) put('bench-row', s, 0, 0)
   }
+  if (equip) {
+    const E = equip.place
+    const tile = (k: number) => (h + k * 7) % equip.stalls
+    /** How far a piece reaching `half` either side of `off` leaves to the nearest edge with a track. */
+    const pointAt = (s: number, off: number): Pt => {
+      const q = at(sp, s)
+      const r = right(q.d)
+      return [q.c[0] + r[0] * off, q.c[1] + r[1] * off]
+    }
+    const room = (s: number, off: number, half: number) => {
+      const w = at(sp, s).w
+      return Math.min(...(facing.length ? facing : [-1, 1]).map((f) => w / 2 - (f * off + half)))
+    }
+    // Stalls at the bay boundaries the benches leave.
+    let last = -Infinity
+    for (let k = 2; k < nb; k++) {
+      if ((k - 1) % benchEvery === 0) continue
+      const s = r0 + k * kit.bay
+      if (s - last < E.STALL_EVERY || cleared(s - equip.stall.l / 2 - 4, s + equip.stall.l / 2 + 4)) continue
+      const w = at(sp, s).w
+      // Facing: either track in turn down an island's middle; the track, from the back of a single one.
+      const face = single || (k % 4 < 2 ? 1 : -1)
+      const off = single ? -single * (w / 2 - equip.stall.d / 2 - 0.2) : 0
+      // Its footprint, awning and all, sits a little forward of its middle.
+      if (room(s, off + face * 0.3, equip.stall.d / 2 + 0.1) < E.CLEAR) continue
+      // Its whole footprint on the platform (OSM's outline, narrower than the spine's width in places).
+      const corners = [-1, 1].flatMap((i) => [off - face * (equip.stall.d / 2 - 0.3), off + face * (equip.stall.d / 2 + 0.3)].map((o) => pointAt(s + (i * equip.stall.l) / 2, o)))
+      if (!corners.every((c) => inside(ring, c))) continue
+      put(k % 3 === 0 ? 'stall-chai' : 'stall-snack', s, off, face > 0 ? 0 : Math.PI, 1, { stall_face: tile(k) })
+      last = s
+    }
+    // Water coolers and dustbins beside the columns (at each bay's middle).
+    let lastCooler = -Infinity
+    let lastBin = -Infinity
+    for (let k = 1; k < nb - 1; k++) {
+      const s = r0 + k * kit.bay + kit.bay / 2
+      if (cleared(s - 1.5, s + 1.5)) continue
+      const r = roofAt(s)
+      const side = single || (k % 2 ? 1 : -1)
+      // Clear of the column's painted base.
+      const beside = 0.3
+      if (s - lastCooler >= E.COOLER_EVERY && s > r0 + roofLen * 0.3) {
+        const off = r.col + side * (beside + equip.cooler.d / 2)
+        if (room(s, off, equip.cooler.d / 2) >= E.CLEAR) {
+          put('water-cooler', s, off, side > 0 ? 0 : Math.PI)
+          lastCooler = s
+          continue
+        }
+      }
+      if (s - lastBin >= E.BIN_EVERY) {
+        const off = r.col - side * (beside + 0.24)
+        if (room(s, off, 0.1) >= E.CLEAR) {
+          put('dustbin', s, off, 0)
+          lastBin = s
+        }
+      }
+    }
+  }
   for (const side of facing)
     for (let s = r0 + kit.bay / 2; s < r0 + roofLen; s += P.BENCH_EVERY) {
       const w = at(sp, s).w
@@ -434,6 +525,23 @@ export function dressPlatform(
       [r0 + roofLen + 6, length - P.END_BOARD_IN - 8],
     ])
       for (let s = from + P.BOARD_EVERY / 4; s < to; s += P.BOARD_EVERY) if (!cleared(s - 1, s + 1)) put('secondary-board', s, 0, 0, 1, { secondary_face: station })
+
+  // Shelters beyond the roof, between the secondary boards: down an island's middle, along a single one's back.
+  if (equip)
+    for (const [from, to] of [
+      [P.END_BOARD_IN + 8, r0 - 6],
+      [r0 + roofLen + 6, length - P.END_BOARD_IN - 8],
+    ])
+      for (let s = from + (P.BOARD_EVERY * 3) / 4; s < to; s += equip.place.SHELTER_EVERY) {
+        const half = equip.shelter.l / 2
+        if (cleared(s - half - 1, s + half + 1)) continue
+        if (named && (((s - from - P.BOARD_EVERY / 4) % P.BOARD_EVERY) + P.BOARD_EVERY) % P.BOARD_EVERY < half + 3) continue
+        const w = at(sp, s).w
+        const off = single ? -single * (w / 2 - equip.shelter.w / 2 - 0.3) : 0
+        const near = Math.min(...(facing.length ? facing : [-1, 1]).map((f) => w / 2 - (f * off + equip.shelter.w / 2)))
+        if (near < equip.place.CLEAR) continue
+        put('shelter', s, off, 0)
+      }
 
   return { placements: out, floor, length, facing }
 }
