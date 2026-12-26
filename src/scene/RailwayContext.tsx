@@ -34,6 +34,7 @@ import { createTrackTexture } from './track-texture'
 import { holedForNearTrack } from './near-track-disc'
 import { buildTrainTrack } from './track-geometry'
 import { stationBridges, type BridgeDressing, type BridgeLine, type FobKitInfo } from './fob-layout'
+import type { StationKitInfo } from './platform-layout'
 
 /** Side of a culling tile. */
 const TILE_M = 2000
@@ -53,13 +54,13 @@ export interface RailwayContextData {
 
 /** The OSM railway layers, loaded once and turned into scene geometry. */
 export function useRailwayContext(network: NetworkData, projection: Projection): RailwayContextData | null {
-  const [layers, setLayers] = useState<{ railway: ContextCollection; water: ContextCollection; footbridges: ContextCollection | null; fobKit: FobKitInfo | null } | null>(null)
+  const [layers, setLayers] = useState<{ railway: ContextCollection; water: ContextCollection; footbridges: ContextCollection | null; fobKit: FobKitInfo | null; stationKit: StationKitInfo | null } | null>(null)
   useEffect(() => {
     let cancelled = false
     // The bridges are extras: without their layer or kit, the platforms stand without them.
     const optional = <T,>(p: Promise<T>, what: string) =>
       p.catch((err) => {
-        console.error(`${what} failed to load, the Stations have no foot-over-bridges:`, err)
+        console.error(`${what} failed to load, the Stations go without it:`, err)
         return null
       })
     Promise.all([
@@ -73,9 +74,16 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
         }),
         'the bridge kit',
       ),
+      optional(
+        fetch(`${import.meta.env.BASE_URL}models/station/kit.json`).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`)
+          return r.json() as Promise<StationKitInfo>
+        }),
+        'the station equipment kit',
+      ),
     ])
-      .then(([railway, water, footbridges, fobKit]) => {
-        if (!cancelled) setLayers({ railway, water, footbridges, fobKit })
+      .then(([railway, water, footbridges, fobKit, stationKit]) => {
+        if (!cancelled) setLayers({ railway, water, footbridges, fobKit, stationKit })
       })
       .catch((err) => console.error('railway context failed to load, the running Tracks stand alone:', err))
     return () => {
@@ -89,7 +97,7 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
     const rails = osmRails(layers.railway, projection)
     return {
       rails,
-      bridges: layers.footbridges && layers.fobKit ? stationBridges(platforms, rails, footbridgeWays(layers.footbridges, projection), layers.fobKit) : [],
+      bridges: layers.footbridges && layers.fobKit ? stationBridges(platforms, rails, footbridgeWays(layers.footbridges, projection), layers.fobKit, layers.stationKit ?? undefined) : [],
       fobKit: layers.fobKit,
       platforms,
       crossings: crossings(layers.railway, layers.water, projection, locate),
