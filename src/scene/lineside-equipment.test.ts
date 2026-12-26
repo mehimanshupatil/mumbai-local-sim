@@ -37,6 +37,7 @@ const eq = linesideEquipment(network, trackLayout, track, {
   turnouts: index.turnouts,
   crossings: crossings(railway, ctx('water'), projection, locate),
   fenceFrom: 'virar',
+  railingBay: kit.pieces.railing.length,
 })
 const end = Math.max(...network.stations.map((s) => s.chainageM))
 const railIndex = new RailIndex(rails)
@@ -85,6 +86,25 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
         expect(railIndex.nearest(p)).toBeGreaterThanOrEqual(P.WALL_CLEAR)
         expect(road.covers(p)).toBe(false)
         expect(built.contains(p)).toBe(false)
+      }
+    }
+  })
+
+  it('runs railings between the tracks at most stations, every bay clear of every rail', () => {
+    const bay = kit.pieces.railing.length
+    const plat = new AreaIndex(platforms)
+    const withRailing = network.stations.filter((s) => {
+      const at = poseAt(track, s.chainageM)
+      return eq.railings.some((r) => Math.hypot(r.a[0] - at.x, r.a[1] - at.z) < P.RAILING_REACH)
+    })
+    expect(withRailing.length / network.stations.length).toBeGreaterThan(0.7)
+    for (const r of eq.railings) {
+      expect(Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1])).toBeLessThan(bay * 1.25)
+      const mid: Pt = [(r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2]
+      for (const p of [r.a, mid, r.b]) {
+        expect(railIndex.nearest(p)).toBeGreaterThanOrEqual(P.RAILING_CLEAR)
+        expect(plat.contains(p)).toBe(false)
+        expect(road.covers(p)).toBe(false)
       }
     }
   })

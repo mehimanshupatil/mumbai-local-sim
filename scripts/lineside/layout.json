@@ -23,11 +23,17 @@
     "_": "Fence a bay at a time: angle-iron posts and strands of wire.",
     "BAY": 3.0, "H": 1.8, "POST": 0.05, "STRANDS": 5, "WIRE": 0.012, "FOOT": 0.4
   },
+  "RAILING": {
+    "_": "Railing between tracks, a bay at a time (read off reference footage at Kandivali and Nallasopara): painted steel, dark, about 1.2 m high: square posts every BAY with a stay down to the ballast on one side, a flat top rail and a bottom rail, upright bars every PITCH between them, on a low concrete kerb. The sim stretches a bay a little along y to meet the next, as it does the walls.",
+    "BAY": 2.4, "H": 1.2, "POST": 0.05, "FOOT": 0.3, "TOP": [0.05, 0.012], "BOTTOM": 0.16, "RAIL": 0.035,
+    "BAR": 0.016, "PITCH": 0.13, "STAY": [0.3, 0.45], "KERB": [0.2, 0.12]
+  },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/lineside-equipment.ts reads these from kit.json): gaps from the outermost Track's centre, and the least clearance from any OSM rail.",
+    "_": "Where the sim stands them (src/scene/lineside-equipment.ts reads these from kit.json): gaps from the outermost Track's centre, and the least clearance from any OSM rail. Railings: between neighbouring tracks RAILING_GAP to RAILING_GAP_MAX apart (centre to centre), along each station and RAILING_REACH either side of its middle, a sample every RAILING.BAY, each at least RAILING_CLEAR from every rail.",
     "TROUGH_GAP": 3.3, "TROUGH_CLEAR": 3.0,
     "BOX_CLEAR": 2.4,
     "HUT_GAP": 5.0, "HUT_CLEAR": 4.0, "HUT_FROM_STATION": 220,
-    "WALL_GAP": 5.0, "WALL_CLEAR": 4.0, "WALL_STEP": 3.0, "STATION_GAP": 250
+    "WALL_GAP": 5.0, "WALL_CLEAR": 4.0, "WALL_STEP": 3.0, "STATION_GAP": 250,
+    "RAILING_GAP": 4.0, "RAILING_GAP_MAX": 7.5, "RAILING_REACH": 330, "RAILING_CLEAR": 2.0
   }
 }

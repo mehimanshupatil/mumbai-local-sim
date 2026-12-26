@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dressPlatform, platformNumbers, RailIndex, spine, type FaceIndex, type PlatformKitInfo, type Pt } from './platform-layout'
+import { network } from '../app-data'
+import { dressPlatform, platformNumbers, RailIndex, roofIsBlue, spine, type FaceIndex, type PlatformKitInfo, type Pt } from './platform-layout'
 
 const KIT: PlatformKitInfo = {
   bay: 6,
@@ -8,7 +9,7 @@ const KIT: PlatformKitInfo = {
   widthMax: 11,
   hangAt: 0.62,
   benches: { island: 2.8, side: 1.25, row: 2.2 },
-  platform: { CANOPY_SHARE: 0.7, END_BOARD_IN: 5, SIGN_EVERY: 100, ROUNDEL_COLUMNS: 4, BOARD_EVERY: 90, BENCH_EVERY: 24, SIDE_BENCH_IN: 2.93 },
+  platform: { CANOPY_SHARE: 0.7, END_BOARD_IN: 5, SIGN_EVERY: 100, ROUNDEL_COLUMNS: 4, BOARD_EVERY: 90, BENCH_EVERY: 24, SIDE_BENCH_IN: 2.93, BLUE_SHARE: 0.2 },
 }
 const FACES: FaceIndex = { stations: ['dadar'], labels: ['4', '4|5', '5', '5|4'], singles: ['4', '5'] }
 
@@ -164,5 +165,16 @@ describe('the platform kit on a platform', () => {
     expect(platformNumbers('4 - 5')).toEqual(['4', '5'])
     expect(platformNumbers('1A')).toEqual(['1A'])
     expect(platformNumbers(undefined)).toEqual([])
+  })
+
+  it('roofs most Stations in grey sheet and some in blue, every bay of a Station alike', () => {
+    const blue = network.stations.filter((st) => roofIsBlue(st.id, ISLAND, KIT.platform.BLUE_SHARE))
+    expect(blue.length).toBeGreaterThan(0)
+    expect(blue.length / network.stations.length).toBeLessThan(0.35)
+    const paints = (id: string) =>
+      new Set(dressPlatform(ISLAND, id, '4;5', KIT, { ...FACES, stations: [id] }, BOTH)!.placements.filter((p) => p.piece.startsWith('canopy-bay')).map((p) => p.paint?.roof ?? 'roof'))
+    expect([...paints(blue[0].id)]).toEqual(['roof_blue'])
+    const grey = network.stations.find((st) => !blue.includes(st))!
+    expect([...paints(grey.id)]).toEqual(['roof'])
   })
 })

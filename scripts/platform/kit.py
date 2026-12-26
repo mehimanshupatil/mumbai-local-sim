@@ -90,7 +90,8 @@ def mat(name, hex_, rough=0.7, metal=0.0, emit=0.0):
     MATS[name] = m
     return m
 
-mat('roof', '2f6fae', 0.45, 0.3)          # the blue corrugated sheet
+mat('roof', '8f969a', 0.55, 0.3)          # the corrugated sheet, weathered grey; the sim paints some Stations' blue
+mat('roof_blue', '2f6fae', 0.45, 0.3)     # the blue sheet: the striped roof's, and the newer roofs' edge band
 mat('roof_under', 'aeb5ba', 0.7, 0.2)     # its galvanised underside
 mat('roof_white', 'e9ecee', 0.45, 0.3)    # the striped roof's white sheets
 mat('steel', '3c4650', 0.5, 0.5)          # trusses, purlins, rods
@@ -188,7 +189,7 @@ class Build:
         objs = []
         for m, bm in self.bm.items():
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces) if m not in ('bench_perf', 'roof', 'roof_white', 'roof_under', 'canopy_face', 'board_face', 'classic_face', 'secondary_face', 'roundel_face', 'sign_face', 'sign_back', 'indicator1_face', 'indicator1_back', 'indicator2_face', 'indicator2_back', 'train_board_face', 'train_board_back', 'clock_face', 'clock_back') else None
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces) if m not in ('bench_perf', 'roof', 'roof_blue', 'roof_white', 'roof_under', 'canopy_face', 'board_face', 'classic_face', 'secondary_face', 'roundel_face', 'sign_face', 'sign_back', 'indicator1_face', 'indicator1_back', 'indicator2_face', 'indicator2_back', 'train_board_face', 'train_board_back', 'clock_face', 'clock_back') else None
             me = bpy.data.meshes.new(f'{name}:{m}')
             bm.to_mesh(me)
             bm.free()
@@ -218,7 +219,7 @@ def edge_band(b, ys, x, s, z):
     its ribs upright, hung from the edge's height z down VALANCE: the newer
     roofs' edge, in place of a fascia board (read off a reference photo)."""
     zt, zb = z + C['RIB_HEIGHT'] + 0.04, z - C['VALANCE']
-    for layer, m, dx in (('out', 'roof', 0.0), ('in', 'roof_under', -C['SHEET'])):
+    for layer, m, dx in (('out', 'roof_blue', 0.0), ('in', 'roof_under', -C['SHEET'])):
         bm = b.get(m)
         for i in range(len(ys) - 1):
             y0, y1 = ys[i], ys[i + 1]
@@ -247,8 +248,8 @@ def canopy_bay(striped=False, single=False, valley=False):
             for i in range(len(ys) - 1):
                 # Striped: the sheets alternate blue and white every STRIPE along the bay.
                 mm = m
-                if striped and layer == 'top' and int(((ys[i] + ys[i + 1]) / 2) // C['STRIPE']) % 2:
-                    mm = 'roof_white'
+                if striped and layer == 'top':
+                    mm = 'roof_white' if int(((ys[i] + ys[i + 1]) / 2) // C['STRIPE']) % 2 else 'roof_blue'
                 bm = b.get(mm)
                 y0, y1 = ys[i], ys[i + 1]
                 quad = (bm.verts.new((0.0, y0, R + rib(y0) + dz)), bm.verts.new((0.0, y1, R + rib(y1) + dz)),

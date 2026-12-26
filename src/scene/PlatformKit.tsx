@@ -96,8 +96,13 @@ interface Part {
   material: MeshStandardMaterial
   /** The face material's name, when its tile is chosen per instance. */
   face?: string
+  /** A material painted per instance (PAINTED): its own colour, which instances keep or swap. */
+  paint?: { name: string; color: Color }
   own: Matrix4
 }
+
+/** Materials whose colour a placement may swap for another's (Placement.paint). */
+const PAINTED = new Set(['roof'])
 
 export interface Kitset {
   kit: PlatformKitInfo
@@ -105,6 +110,8 @@ export interface Kitset {
   pieces: Map<string, Part[]>
   floor: MeshStandardMaterial
   tubes: MeshStandardMaterial[]
+  /** Every material's baked colour, by name: what a painted part takes. */
+  colors: Map<string, Color>
 }
 
 /** A material showing one tile of its atlas per instance (attribute aTile). */
@@ -157,6 +164,8 @@ async function loadKitset(): Promise<Kitset> {
   const shared = new Map<string, MeshStandardMaterial>()
   const tubes: MeshStandardMaterial[] = []
   const pieces = new Map<string, Part[]>()
+  /** Each material's colour as baked, before PAINTED ones are whitened for instance colours. */
+  const baked = new Map<string, Color>()
   PIECES.forEach((name, i) => {
     const root = scenes[i].scene
     root.updateMatrixWorld(true)
@@ -179,8 +188,16 @@ async function loadKitset(): Promise<Kitset> {
           }
         }
         shared.set(src.name, material)
+        baked.set(src.name, material.color.clone())
+        if (PAINTED.has(src.name)) material.color = new Color('#ffffff')
       }
-      parts.push({ geometry: o.geometry, material, face: face ? src.name : undefined, own: o.matrixWorld.clone() })
+      parts.push({
+        geometry: o.geometry,
+        material,
+        face: face ? src.name : undefined,
+        paint: PAINTED.has(src.name) ? { name: src.name, color: baked.get(src.name)! } : undefined,
+        own: o.matrixWorld.clone(),
+      })
     })
     pieces.set(name, parts)
   })
@@ -200,6 +217,7 @@ async function loadKitset(): Promise<Kitset> {
     pieces,
     floor,
     tubes,
+    colors: baked,
   }
 }
 
@@ -274,6 +292,10 @@ export function placeKit(k: Kitset, placements: Placement[], top: (x: number, z:
         sc.set(p.scaleX, 1, 1)
         m.compose(at, q, sc).multiply(part.own)
         mesh.setMatrixAt(i, m)
+        if (part.paint) {
+          const other = p.paint?.[part.paint.name]
+          mesh.setColorAt(i, (other && k.colors.get(other)) || part.paint.color)
+        }
         if (tiles && atlas) {
           const t = p.tiles?.[part.face!] ?? 0
           tiles[2 * i] = t % atlas.cols

@@ -24,7 +24,7 @@
  */
 import type { NetworkData } from '../data/network-types'
 import type { TrackLayout } from '../data/track-layout'
-import { AreaIndex, BED_REACH_M, frameAt, type Pt } from './lineside-place'
+import { AreaIndex, BED_REACH_M, frameAt, SegGrid, type Pt } from './lineside-place'
 import { RailIndex } from './platform-layout'
 import type { TrainTrack } from './track-geometry'
 
@@ -139,42 +139,6 @@ interface Crossing {
   rail: number
   s: number
   at: Pt
-}
-
-class SegGrid {
-  private cells = new Map<string, [number, number][]>()
-  constructor(private rails: Pt[][], private cell = 50) {
-    rails.forEach((r, ri) => {
-      for (let i = 0; i < r.length - 1; i++) {
-        const [a, b] = [r[i], r[i + 1]]
-        for (let kx = Math.floor(Math.min(a[0], b[0]) / cell); kx <= Math.floor(Math.max(a[0], b[0]) / cell); kx++)
-          for (let kz = Math.floor(Math.min(a[1], b[1]) / cell); kz <= Math.floor(Math.max(a[1], b[1]) / cell); kz++) {
-            const key = `${kx},${kz}`
-            const l = this.cells.get(key)
-            if (l) l.push([ri, i])
-            else this.cells.set(key, [[ri, i]])
-          }
-      }
-    })
-  }
-  /** Rail segments near the segment p–q. */
-  near(p: Pt, q: Pt): [number, number][] {
-    const seen = new Set<string>()
-    const out: [number, number][] = []
-    for (let kx = Math.floor(Math.min(p[0], q[0]) / this.cell); kx <= Math.floor(Math.max(p[0], q[0]) / this.cell); kx++)
-      for (let kz = Math.floor(Math.min(p[1], q[1]) / this.cell); kz <= Math.floor(Math.max(p[1], q[1]) / this.cell); kz++)
-        for (const e of this.cells.get(`${kx},${kz}`) ?? []) {
-          const k = `${e[0]}:${e[1]}`
-          if (!seen.has(k)) {
-            seen.add(k)
-            out.push(e)
-          }
-        }
-    return out
-  }
-  get(ri: number) {
-    return this.rails[ri]
-  }
 }
 
 export function oheLayout(network: NetworkData, layout: TrackLayout, track: TrainTrack, input: OheInput): Ohe {

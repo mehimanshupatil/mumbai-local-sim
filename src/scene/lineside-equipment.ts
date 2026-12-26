@@ -9,7 +9,10 @@
  * - a relay hut at each station, a little way off its platforms' ends;
  * - boundary walls along the railway's edge through the city, south of
  *   Virar, and a fence beyond, broken at stations, bridges, roads and
- *   buildings, never closer than WALL_CLEAR to any rail.
+ *   buildings, never closer than WALL_CLEAR to any rail;
+ * - railings between neighbouring tracks along each station and beyond its
+ *   ends (#147), halfway between them, broken wherever a rail comes within
+ *   RAILING_CLEAR (a crossover), a platform, a road or a bridge.
  *
  * Troughs and boxes stand on the ballast bed, huts and walls on the ground.
  * Pieces are posed by `away`, the unit vector from the track outward: the
@@ -17,7 +20,7 @@
  */
 import type { NetworkData } from '../data/network-types'
 import type { TrackLayout } from '../data/track-layout'
-import { AreaIndex, BED_REACH_M, frameAt, StripIndex, type Pt } from './lineside-place'
+import { AreaIndex, BED_REACH_M, frameAt, SegGrid, StripIndex, type Pt } from './lineside-place'
 import { RailIndex } from './platform-layout'
 import type { TrainTrack } from './track-geometry'
 
@@ -32,6 +35,10 @@ export interface EquipmentPlace {
   WALL_CLEAR: number
   WALL_STEP: number
   STATION_GAP: number
+  RAILING_GAP: number
+  RAILING_GAP_MAX: number
+  RAILING_REACH: number
+  RAILING_CLEAR: number
 }
 
 export type WallStyle = 'wall-precast' | 'wall-brick' | 'fence'
@@ -56,6 +63,8 @@ export interface Equipment {
   boxes: Spot[]
   huts: (Spot & { stationId: string })[]
   bays: Bay[]
+  /** Railing bays between tracks, from `a` to `b`, standing on the ballast bed. */
+  railings: { a: Pt; b: Pt; away: Pt }[]
 }
 
 export interface EquipmentInput {
@@ -70,6 +79,8 @@ export interface EquipmentInput {
   crossings: { fromM: number; toM: number }[]
   /** The station walls give way to a fence beyond (Virar). */
   fenceFrom: string
+  /** The railing's bay: one sample along the line per bay. */
+  railingBay: number
 }
 
 const TROUGH_STEP_M = 10
@@ -78,6 +89,10 @@ const HUT_PUSH_M = 20
 const WALL_PUSH_M = 25
 /** A bridge's ends: no trough or wall within this of one. */
 const BRIDGE_MARGIN_M = 20
+/** The cut across the line that railings look for neighbouring tracks on, each way. */
+const RAILING_CUT_M = 30
+/** Crossings of a cut this close are one track (a turnout's two roads). */
+const SAME_TRACK_M = 1.2
 
 /** Consecutive samples further apart than this are not joined. */
 const joinable = (a: Pt, b: Pt, step: number) => Math.hypot(b[0] - a[0], b[1] - a[1]) < step * 1.25
@@ -174,7 +189,50 @@ export function linesideEquipment(network: NetworkData, layout: TrackLayout, tra
       prev = here
     }
   }
-  return { troughs, boxes, huts, bays }
+  // Railings: across the line every bay near each station, halfway between
+  // every two neighbouring tracks a railing's width apart; a bay joins two
+  // such spots that are one bay apart, both clear.
+  const railings: Equipment['railings'] = []
+  const grid = new SegGrid(input.rails)
+  const step = input.railingBay
+  for (const s of stations) {
+    let prev: Pt[] = []
+    for (let c = Math.max(0, s.chainageM - P.RAILING_REACH); c <= Math.min(end, s.chainageM + P.RAILING_REACH); c += step) {
+      const here: Pt[] = []
+      if (!onBridge(c)) {
+        const f = frameAt(track, layout, c, 1)
+        const at = (u: number): Pt => [f.x + f.lx * u, f.z + f.lz * u]
+        const tracks: number[] = []
+        for (const u of grid.across(at(-RAILING_CUT_M), at(RAILING_CUT_M)).map((d) => d - RAILING_CUT_M))
+          if (!tracks.length || u - tracks[tracks.length - 1] >= SAME_TRACK_M) tracks.push(u)
+        for (let k = 0; k + 1 < tracks.length; k++) {
+          const gap = tracks[k + 1] - tracks[k]
+          if (gap < P.RAILING_GAP || gap > P.RAILING_GAP_MAX) continue
+          const m = at((tracks[k] + tracks[k + 1]) / 2)
+          if (rails.nearest(m) < P.RAILING_CLEAR || platforms.contains(m) || roads.covers(m)) continue
+          here.push(m)
+        }
+      }
+      for (const m of here) {
+        const from = prev.find((p) => joinable(p, m, step))
+        if (!from) continue
+        // Clear along the whole bay, not only at its ends: a crossover's rail can pass between.
+        const mid: Pt = [(from[0] + m[0]) / 2, (from[1] + m[1]) / 2]
+        if (rails.nearest(mid) < P.RAILING_CLEAR) continue
+        railings.push({ a: from, b: m, away: leftOf(from, m) })
+      }
+      prev = here
+    }
+  }
+  return { troughs, boxes, huts, bays, railings }
+}
+
+/** The way across a bay from a to b: its left, unit (the stay's side; either does). */
+function leftOf(a: Pt, b: Pt): Pt {
+  const dx = b[0] - a[0]
+  const dz = b[1] - a[1]
+  const n = Math.hypot(dx, dz) || 1
+  return [dz / n, -dx / n]
 }
 
 /** South of `fenceFrom`, a wall whose style changes from one station to the next; beyond, a fence. */

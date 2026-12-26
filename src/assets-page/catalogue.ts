@@ -196,6 +196,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       kit('lineside', 'wall-precast', 'Wall, precast panels', [['Bay', m(LS.WALL.BAY)], ['Height', m(LS.WALL.PRECAST.H)], ['Panels', String(LS.WALL.PRECAST.PANELS)]]),
       kit('lineside', 'wall-brick', 'Wall, brick', [['Bay', m(LS.WALL.BAY)], ['Height', m(LS.WALL.BRICK.H)]]),
       kit('lineside', 'fence', 'Fence', [['Bay', m(LS.FENCE.BAY)], ['Height', m(LS.FENCE.H)], ['Strands', String(LS.FENCE.STRANDS)], ['Where', 'north of Virar']]),
+      kit('lineside', 'railing', 'Railing between tracks', [['Bay', m(LS.RAILING.BAY)], ['Height', m(LS.RAILING.H)], ['Bars', `every ${mm(LS.RAILING.PITCH)}`], ['Where', `between neighbouring tracks at every station, ${LS.PLACE.RAILING_REACH} m each way`]]),
     ],
   },
   {
