@@ -24,8 +24,8 @@ const PARTS: Record<string, string[]> = {
   C: [...COMMON, 'cab', 'cab_door', 'display_left', 'display_right'],
   'C-plain': COMMON,
 }
-// The AC twins (#57) have the same parts, and run no posters.
-for (const t of Object.keys(PARTS)) PARTS[`${t}-ac`] = PARTS[t].filter((p) => p !== 'ads')
+// The AC twins (#57) have the same parts; their 'ads' is a wrap over the whole side (#153).
+for (const t of Object.keys(PARTS)) PARTS[`${t}-ac`] = PARTS[t]
 /** Body length (m), and how far an end cab coach's nose reaches past it. */
 const LENGTH: Record<string, number> = { A: 20.7, B: 20.7, C: 23.0 + 0.9, 'C-plain': 23.0 }
 for (const t of Object.keys(LENGTH)) LENGTH[`${t}-ac`] = LENGTH[t]

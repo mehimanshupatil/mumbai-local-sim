@@ -78,7 +78,7 @@ def box(name, c, s, material):
 # floor up, or hollowing the saloon would cut a slot through the skin along the floor.
 prof = [(0, FLOOR - 0.12), (HW - 0.13, FLOOR - 0.12), (HW - 0.05, FLOOR - 0.02), (HW - 0.02, FLOOR + 0.2),
         (HW, BAND[1]), (HW, WIN_LO), (HW, WIN_HI), (HW, LINE[0]), (HW, LINE[1]), (HW, CANT)]
-SH = 0.34   # shoulder radius
+SH = globals().get('SHOULDER', 0.34)   # shoulder radius (the AC coach's is wider)
 for i in range(1, 7):   # rounded shoulder
     a = i / 6 * math.pi / 2 * 0.78
     prof.append((HW - SH + SH * math.cos(a), CANT + SH * math.sin(a)))
@@ -209,7 +209,7 @@ for y, w in WIN:
 # into the recess; a tall pill-shaped window in each, and a dark seam between them.
 if AC:
     M['door_leaf'] = mat('door_leaf', srgb(AC_DOOR['LEAF']), 0.4)
-    R_ = AC_DOOR['RECESS']; gw, gh, gz = AC_DOOR['GLASS']
+    R_ = AC_DOOR['RECESS']; gw, gh, gz, gr = AC_DOOR['GLASS']
     leaf_w = DOOR_W / 2 - 0.02
     for y in DOORS:
         for sx in (1, -1):
@@ -217,9 +217,9 @@ if AC:
             for dy in (-1, 1):
                 yc = y + dy * (leaf_w / 2 + AC_DOOR['SEAM'] / 2)
                 leaf = box('acdoor', (sx * (HW - R_ - 0.005), yc, zc), (0.05, leaf_w, DOOR_TOP - FLOOR - 0.02), 'door_leaf')
-                cut(leaf, (sx * (HW - R_), yc, gz + gh / 2), (0.2, gw, gh), gw / 2 - 0.005)
+                cut(leaf, (sx * (HW - R_), yc, gz + gh / 2), (0.2, gw, gh), gr)
                 box('acdoorglass', (sx * (HW - R_ - 0.005), yc, gz + gh / 2), (0.01, gw + 0.01, gh + 0.01), 'glass')
-            box('acdoorseam', (sx * (HW - R_ + 0.02), y, zc), (0.004, AC_DOOR['SEAM'], DOOR_TOP - FLOOR - 0.04), 'dark')
+            box('acdoorseam', (sx * (HW - R_ + 0.002), y, zc), (0.004, AC_DOOR['SEAM'], DOOR_TOP - FLOOR - 0.04), 'dark')
 
 # The single door. A motor coach's equipment room door is closed, set 35 mm into the side as
 # on the real coach, in body colour (the cut's faces come in dark and are put back to body),
@@ -446,6 +446,21 @@ if AD_PANELS:
     nt.links.new(at.outputs['Color'], mm.inputs[6]); nt.links.new(ad_ao.outputs['Color'], mm.inputs[7])
     nt.links.new(mm.outputs[2], b.inputs['Base Color'])
     bm = bmesh.new(); auv = bm.loops.layers.uv.new('UVMap')
+    wraps = [a_ for a_ in AD_PANELS if a_.get('wrap')]
+    AD_PANELS = [a_ for a_ in AD_PANELS if not a_.get('wrap')]
+    # The AC coach's wrap: a panel per stretch between doors (the doors stay plain), cut
+    # through at the windows below.
+    for a_ in wraps:
+        right = a_['side'] == 0
+        gaps = [(d - DOOR_W / 2 - 0.02, d + DOOR_W / 2 + 0.02) for d in DOORS]
+        if SINGLE_DOOR: gaps.append((SINGLE_DOOR[0] - SINGLE_DOOR[1] / 2 - 0.03, SINGLE_DOOR[0] + SINGLE_DOOR[1] / 2 + 0.03))
+        if CAB: gaps.append((min(CAB), max(CAB)))
+        edges = [-L / 2 + 0.08] + [e for g in sorted(gaps) for e in g] + [L / 2 - 0.08]
+        for y0, y1 in zip(edges[::2], edges[1::2]):
+            y0, y1 = max(y0, -L / 2 + 0.08), min(y1, L / 2 - 0.08)
+            if y1 - y0 > 0.05:
+                side_ys = (y0, y1) if right else (-y1, -y0)   # the panel list is per side, as seen from it
+                AD_PANELS.append({'side': a_['side'], 'y0': side_ys[0], 'y1': side_ys[1], 'z0': a_['z0'], 'z1': a_['z1']})
     for a_ in AD_PANELS:
         right = a_['side'] == 0
         sx = 1 if right else -1                     # the left side is laid out as seen from the left
@@ -457,6 +472,12 @@ if AD_PANELS:
         for l in f.loops: l[auv].uv = side_uv(l.vert.co, right)
     ads = bpy.data.objects.new('ads', bpy.data.meshes.new('ads')); bm.to_mesh(ads.data); bm.free()
     ads.data.materials.append(am); scene.collection.objects.link(ads)
+    if wraps:
+        # Through the wrap at every window (cut() adds its material; the cut faces are edges).
+        for y, w in WIN:
+            for sx in (1, -1):
+                cut(ads, (sx * HW, y, (WIN_LO + WIN_HI) / 2), (0.3, w + 0.02, WIN_HI - WIN_LO + 0.02), WIN_R)
+        for p in ads.data.polygons: p.material_index = 0
     ads['part'] = 'ads'
 def textured(name, base_hex, rough, metal=0.0):
     m = bpy.data.materials.new(name); m.use_nodes = True

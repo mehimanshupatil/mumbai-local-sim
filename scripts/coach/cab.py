@@ -53,16 +53,21 @@ def weather(m, amount, scale=6.0):
     Lk(rough.outputs['Result'], b.inputs['Roughness'])
     return m
 
-M['cab_yellow'] = weather(mat('cab_yellow', srgb('dea224'), 0.3), 0.55)   # a slight gloss
-M['cab_cream'] = weather(mat('cab_cream', srgb('e6e0cc'), 0.45), 0.6)
+# The AC cab (#153, after the AC rake photos): a brighter yellow face in a deep blue surround
+# that wraps round its sides and under it, the front below grey like the body, grey lamp rings.
+CAB_HEX = {'cab_yellow': 'f2c21b', 'cab_cream': 'b9bdc3', 'cab_line': '2b3d99', 'lamp_ring': 'a9adb1'} if AC else \
+          {'cab_yellow': 'dea224', 'cab_cream': 'e6e0cc', 'cab_line': '5d3b7a', 'lamp_ring': '74306f'}
+M['cab_yellow'] = weather(mat('cab_yellow', srgb(CAB_HEX['cab_yellow']), 0.3), 0.55)   # a slight gloss
+M['cab_cream'] = weather(mat('cab_cream', srgb(CAB_HEX['cab_cream']), 0.45), 0.6)
 M['cab_black'] = weather(mat('cab_black', srgb('1d1d1e'), 0.55), 0.3)
-M['cab_line'] = mat('cab_line', srgb('5d3b7a'), 0.45)
+M['cab_line'] = mat('cab_line', srgb(CAB_HEX['cab_line']), 0.45)
 M['surround'] = weather(mat('surround', srgb('bdbdb5'), 0.6), 0.45, 10.0)
 M['lamp'] = mat('lamp', srgb('d8d8d4'), 0.08, 0.9)
 M['lens'] = mat('lens', srgb('f4f2ea'), 0.05)
-M['lamp_ring'] = weather(mat('lamp_ring', srgb('74306f'), 0.45), 0.35, 10.0)
+M['lamp_ring'] = weather(mat('lamp_ring', srgb(CAB_HEX['lamp_ring']), 0.45), 0.35, 10.0)
 M['red'] = mat('red', srgb('c8202a'), 0.5)
-M['tail_lamp'] = mat('tail_lamp', srgb('c8202a'), 0.3)   # the red lamps, lit by the sim at the Rake's rear
+M['tail_lamp'] = mat('tail_lamp', srgb('c8202a'), 0.3)
+   # the red lamps, lit by the sim at the Rake's rear
 M['white'] = weather(mat('white', srgb('eeece4'), 0.6), 0.4, 12.0)
 M['cab_desk'] = mat('cab_desk', srgb('4b5552'), 0.7)
 M['seat'] = mat('seat', srgb('2a3a52'), 0.8)
@@ -123,6 +128,7 @@ for p in nose.data.polygons:
     face = (c.y < YF + 0.02 or (front and c.z > CANT - 0.3)) and abs(c.x) < HW - R + 0.02
     if 1.13 < c.z < 1.19: p.material_index = 3                       # violet line all round
     elif face and c.z > 1.31: p.material_index = 1                    # yellow face
+    elif AC and c.z > 1.13 and not (not front and c.z > CANT + 0.01): p.material_index = 3   # the AC cab's blue surround
     elif not front and c.z > CANT + 0.01: p.material_index = 4        # roof
     else: p.material_index = 0
 # Give it a skin: thickened inward, the inner faces in the cab's lining colour.
@@ -227,6 +233,12 @@ bpy.ops.object.text_add(location=(0, YF - 0.008, 2.3), rotation=(math.pi / 2, 0,
 num = bpy.context.active_object; num.name = 'cab_number'
 num.data.body = NUMBER[:-1]; num.data.size = 0.17; num.data.align_x = 'CENTER'; num.data.align_y = 'CENTER'
 num.data.extrude = 0.003; num.data.materials.append(M['cab_black'])
+if AC:
+    # Under the left windscreen, as on the AC cab.
+    bpy.ops.object.text_add(location=(-0.74, YF - 0.008, 1.84), rotation=(math.pi / 2, 0, 0))
+    acl = bpy.context.active_object; acl.name = 'cab_ac_lettering'
+    acl.data.body = 'AIR CONDITIONED'; acl.data.size = 0.06; acl.data.align_x = 'CENTER'; acl.data.align_y = 'CENTER'
+    acl.data.extrude = 0.002; acl.data.materials.append(M['cab_black'])
 
 # Horns on the roof corners, pointing ahead.
 for sx in (1, -1):

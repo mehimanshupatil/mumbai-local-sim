@@ -55,29 +55,43 @@ def exhaust_box(yc, face):
     for sx in (1, -1):
         box('exhaust_sticker', (sx * 0.5, ye - face * 0.02, zm + 0.02), (0.12, 0.05, 0.09), 'sticker')
 
-def rmpu(yc):
-    """The AC coach's roof-mounted air-conditioning unit (layout.json AC.RMPU): a long low
-    casing with sloped ends on a frame, louvred grilles along its sides, two fan rings on top."""
-    l, w, h = RMPU['L'], RMPU['W'], RMPU['H']
-    z0 = roof_z(w / 2) + 0.03
-    for sx in (1, -1):
-        zr = roof_z(w / 2 - 0.1)
-        box('rmpu_frame', (sx * (w / 2 - 0.1), yc, (zr + z0) / 2), (0.08, l - 0.2, z0 - zr + 0.02), 'dark')
-    hull('rmpu', [(w / 2, l / 2, z0, yc), (w / 2, l / 2 - 0.12, z0 + h * 0.75, yc), (w / 2 - 0.12, l / 2 - 0.3, z0 + h, yc)], 'rmpu')
-    for sx in (1, -1):
-        for k in range(3):
-            box('rmpu_grille', (sx * (w / 2 + 0.002), yc + (k - 1) * l * 0.28, z0 + h * 0.38), (0.006, l * 0.22, h * 0.45), 'dark')
-    for dy in (-l * 0.22, l * 0.22):
-        disc(0.32, 0.03, (0, yc + dy, z0 + h + 0.005), 'dark', verts=20)
-        disc(0.26, 0.04, (0, yc + dy, z0 + h + 0.01), 'rmpu', verts=20)
+RMPU_MATS = {'MAT_Metal_Galvanised': 'rmpu', 'MAT_Metal_Grille': 'dark', 'MAT_Paint_FrameDark': 'dark'}
+def rmpu_part():
+    """The AC coach's roof-mounted air-conditioning unit, modelled in Blender as a part of its own
+    after the AC rake photos (layout.json AC.RMPU.PART): a tall block at one end with chamfered top
+    edges, a middle with condenser grilles on its sloped sides, a low hipped hood at the other end,
+    all on a dark frame with brackets that stands it clear of the roof. Its origin is the frame's
+    foot at the middle, its tall block towards +y. Checked against RMPU's L, W and H."""
+    path = os.path.join(os.path.dirname(__file__), '..', '..', RMPU['PART'])
+    with bpy.data.libraries.load(path) as (src, dst): dst.objects = list(src.objects)
+    objs = [o for o in dst.objects if o]
+    pts = [o.matrix_basis @ Vector(c) for o in objs for c in o.bound_box]
+    size = [max(p[i] for p in pts) - min(p[i] for p in pts) for i in range(3)]
+    size[2] = max(p.z for p in pts)
+    for got, want in zip(size, (RMPU['W'], RMPU['L'], RMPU['H'])):
+        assert abs(got - want) < 0.03, f'{RMPU["PART"]} is {size}, layout.json AC.RMPU says W, L, H {RMPU["W"]}, {RMPU["L"]}, {RMPU["H"]}'
+    for o in objs:
+        for i, m in enumerate(o.data.materials):   # the lifting eyes share one mesh: swap once
+            if m.name in RMPU_MATS: o.data.materials[i] = M[RMPU_MATS[m.name]]
+    return objs
+
+def rmpu(yc, objs):
+    """Place a copy of the part with its tall block towards the coach's nearer end."""
+    z0 = roof_z(RMPU['W'] / 2 - 0.05)
+    place = Matrix.Translation((0, yc, z0)) @ Matrix.Rotation(0 if yc > 0 else math.pi, 4, 'Z')
+    for o in objs:
+        c = o.copy(); c.data = o.data.copy()
+        c.matrix_world = place @ o.matrix_basis
+        scene.collection.objects.link(c)
 
 if AC:
-    M['rmpu'] = mat('rmpu', srgb('c9cccf'), 0.5, 0.2)
+    M['rmpu'] = mat('rmpu', srgb('c3c7c9'), 0.45, 0.6)
+    rmpu_objs = rmpu_part()
     for sy in (1, -1):
         yc = sy * (L / 2 - RMPU['AT'])
         # Clear of a motor coach's pantograph.
         if PANTOGRAPH is not None and abs(yc - PANTOGRAPH) < RMPU['L'] / 2 + 1.5: continue
-        rmpu(yc)
+        rmpu(yc, rmpu_objs)
 elif 'EXHAUST' in globals():
     yc, face = EXHAUST
     exhaust_box(yc, face)
