@@ -3,11 +3,11 @@
   "HUT": {
     "_": "Relay hut: a small painted brick building with a flat concrete roof, its steel door facing the track.",
     "L": 4.2, "W": 3.0, "H": 2.8, "ROOF_OVER": 0.2, "ROOF_T": 0.15, "PLINTH": 0.3,
-    "DOOR_W": 1.0, "DOOR_H": 2.0, "VENT": [0.6, 0.3]
+    "DOOR_W": 1.0, "DOOR_H": 2.0, "VENT": [0.6, 0.3], "SHADE": [0.45, 0.06], "WINDOW": [0.8, 0.7, 1.1]
   },
   "BOX": {
     "_": "Location box: a steel cabinet on a concrete plinth, its doors facing the track.",
-    "L": 0.8, "W": 0.5, "H": 1.25, "PLINTH": 0.25, "LID_RISE": 0.06
+    "L": 0.8, "W": 0.5, "H": 1.25, "PLINTH": 0.25, "LID_RISE": 0.06, "HOOD": 0.05, "LOUVRES": 5
   },
   "TROUGH": {
     "_": "Cable trough: a concrete channel along the cess, standing on the ballast bed beyond the track's shoulder (near-track.ts reaches 3 m). The sim sweeps this section along the line (kit.json `trough`); the piece is 2 m of it to look at.",
@@ -16,12 +16,12 @@
   "WALL": {
     "_": "Boundary walls a bay at a time, BAY long, a footing reaching below the ground so a slope leaves no gap. precast: concrete panels slotted between posts; brick: a plastered brick wall with piers, a dark band at its foot.",
     "BAY": 3.0, "FOOT": 0.6,
-    "PRECAST": { "H": 2.4, "POST": 0.22, "PANEL_T": 0.07, "PANELS": 4, "GAP": 0.03, "CAP": 0.06 },
+    "PRECAST": { "H": 2.4, "POST": 0.22, "PANEL_T": 0.07, "PANELS": 4, "GAP": 0.03, "CAP": 0.06, "GRIME": 0.35 },
     "BRICK": { "H": 2.1, "T": 0.23, "PIER": 0.36, "PIER_H": 2.25, "BAND": 0.35, "COPING": 0.05 }
   },
   "FENCE": {
     "_": "Fence a bay at a time: angle-iron posts and strands of wire.",
-    "BAY": 3.0, "H": 1.8, "POST": 0.05, "STRANDS": 5, "WIRE": 0.012, "FOOT": 0.4
+    "BAY": 3.0, "H": 1.8, "POST": 0.05, "STRANDS": 5, "WIRE": 0.012, "FOOT": 0.4, "ARM": [0.4, 45], "BARBS": 3
   },
   "RAILING": {
     "_": "Railing between tracks, a bay at a time (read off reference footage at Kandivali and Nallasopara): painted steel, dark, about 1.2 m high: square posts every BAY with a stay down to the ballast on one side, a flat top rail and a bottom rail, upright bars every PITCH between them, on a low concrete kerb. The sim stretches a bay a little along y to meet the next, as it does the walls.",

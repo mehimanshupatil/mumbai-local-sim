@@ -46,7 +46,9 @@ mat('cabinet', 'a7acae', 0.5, 0.4)
 mat('plaster', 'cbbd9f', 0.9)
 mat('plaster_band', '6b5a48', 0.9)
 mat('iron', '4a4844', 0.6, 0.5)
-mat('railing', '35302c', 0.6, 0.4)   # painted steel, dark brown-black, weathered
+mat('railing', '35302c', 0.6, 0.4)
+mat('grime', '6e695f', 0.95)          # the wet, dirty foot of a wall (#156)
+mat('glass', '2a3033', 0.2)   # painted steel, dark brown-black, weathered
 
 class Build:
     def __init__(self):
@@ -113,9 +115,27 @@ def relay_hut():
     dw, dh = H['DOOR_W'], H['DOOR_H']
     b.box('hut_band', (-w / 2 - 0.02, l / 2 - dw / 2 - 0.08, p), (-w / 2 + 0.001, l / 2 + dw / 2 + 0.08, p + dh + 0.08), bottom=False)
     b.box('steel_door', (-w / 2 - 0.035, l / 2 - dw / 2, p), (-w / 2 - 0.015, l / 2 + dw / 2, p + dh), bottom=False)
+    # A concrete rain shade (chajja) over the door.
+    sd, st = H['SHADE']
+    b.box('concrete', (-w / 2 - sd, l / 2 - dw / 2 - 0.25, p + dh + 0.12), (-w / 2, l / 2 + dw / 2 + 0.25, p + dh + 0.12 + st))
+    # Louvred vents high on the far side: a frame and slats.
     vw, vh = H['VENT']
     for y in (l * 0.25, l * 0.75):
-        b.box('iron', (w / 2 - 0.001, y - vw / 2, h - 0.35 - vh - 0.15), (w / 2 + 0.02, y + vw / 2, h - 0.5), bottom=False)
+        z0, z1 = h - 0.5 - vh, h - 0.5
+        b.box('iron', (w / 2 - 0.001, y - vw / 2, z0), (w / 2 + 0.02, y + vw / 2, z1), bottom=False)
+        for k in range(4):
+            z = z0 + 0.04 + k * (vh - 0.06) / 4
+            b.box('hut_band', (w / 2 + 0.02, y - vw / 2 + 0.03, z), (w / 2 + 0.05, y + vw / 2 - 0.03, z + 0.025), top_dx=0.02, bottom=False)
+    # A barred window in the end wall.
+    ww, wh, wz = H['WINDOW']
+    b.box('hut_band', (-ww / 2 - 0.05, l, p + wz - 0.05), (ww / 2 + 0.05, l + 0.015, p + wz + wh + 0.05), bottom=False)
+    b.box('glass', (-ww / 2, l + 0.015, p + wz), (ww / 2, l + 0.02, p + wz + wh), bottom=False)
+    for k in range(5):
+        x = -ww / 2 + (k + 1) * ww / 6
+        b.box('iron', (x - 0.008, l + 0.02, p + wz), (x + 0.008, l + 0.036, p + wz + wh), bottom=False)
+    # Cables in: pipes from the ground into the plinth on the track's side.
+    for y in (0.5, 0.8, 1.1):
+        b.box('iron', (-w / 2 - 0.12, y - 0.04, -0.1), (-w / 2 - 0.04, y + 0.04, p - 0.05))
     KIT['pieces']['relay-hut'] = {'length': l, 'width': w}
     return b
 
@@ -128,6 +148,17 @@ def location_box():
     b.box('iron', (-w / 2 - 0.01, l / 2 - 0.006, p + 0.08), (-w / 2 + 0.001, l / 2 + 0.006, p + h - 0.12), bottom=False)
     for s in (-1, 1):
         b.box('iron', (-w / 2 - 0.03, l / 2 + s * 0.06 - 0.01, p + h * 0.5), (-w / 2, l / 2 + s * 0.06 + 0.01, p + h * 0.5 + 0.12), bottom=False)
+        # Hinges down each door's outer edge.
+        for zf in (0.2, 0.8):
+            y = l / 2 + s * (l / 2 - 0.03)
+            b.box('iron', (-w / 2 - 0.02, y - 0.015, p + h * zf), (-w / 2, y + 0.015, p + h * zf + 0.08), bottom=False)
+    # A hood over the lid, overhanging all round, and louvred vents in each end.
+    o = B['HOOD']
+    b.box('cabinet', (-w / 2 - o, -o, p + h - 0.02), (w / 2 + o, l + o, p + h + 0.03), top_dx=B['LID_RISE'])
+    for ye, s in ((0.0, -1), (l, 1)):
+        for k in range(B['LOUVRES']):
+            z = p + h * 0.55 + k * 0.06
+            b.box('iron', (-w / 2 + 0.08, min(ye, ye + s * 0.02), z), (w / 2 - 0.08, max(ye, ye + s * 0.02), z + 0.025), top_dx=0.015, bottom=False)
     KIT['pieces']['location-box'] = {'length': l, 'width': w}
     return b
 
@@ -142,6 +173,10 @@ def wall_precast():
     W = L['WALL']; P = W['PRECAST']; b = Build()
     bay, foot, ps = W['BAY'], W['FOOT'], P['POST']
     b.box('concrete_dark', (-ps / 2, 0, -foot), (ps / 2, ps, P['H'] + P['CAP']))
+    # A cap on the post, a little wider, and the grime up the panels' foot on both faces.
+    b.box('concrete_dark', (-ps / 2 - 0.02, -0.02, P['H'] + P['CAP']), (ps / 2 + 0.02, ps + 0.02, P['H'] + P['CAP'] + 0.06))
+    t2 = P['PANEL_T'] / 2
+    b.box('grime', (-t2 - 0.002, ps, -foot), (t2 + 0.002, bay, P['GRIME']), bottom=False)
     n, gap = P['PANELS'], P['GAP']
     ph = (P['H'] + foot - (n - 1) * gap) / n
     for k in range(n):
@@ -158,6 +193,7 @@ def wall_brick():
     b.box('concrete', (-t / 2 - 0.03, 0, B['H']), (t / 2 + 0.03, bay, B['H'] + B['COPING']), bottom=False)
     pr = B['PIER']
     b.box('plaster', (-pr / 2, 0, -foot), (pr / 2, pr, B['PIER_H']))
+    b.box('concrete', (-pr / 2 - 0.03, -0.03, B['PIER_H']), (pr / 2 + 0.03, pr + 0.03, B['PIER_H'] + 0.06))
     KIT['pieces']['wall-brick'] = {'length': bay, 'height': B['H']}
     return b
 
@@ -169,6 +205,13 @@ def fence():
     for k in range(F['STRANDS']):
         z = 0.2 + k * (h - 0.25) / (F['STRANDS'] - 1)
         b.box('iron', (-wr / 2, ps, z), (wr / 2, bay, z + wr), bottom=False)
+    # The post's top arm leaning out, carrying barbed strands.
+    al, ang = F['ARM']
+    ax, az = al * math.sin(math.radians(ang)), al * math.cos(math.radians(ang))
+    b.bar('iron', (0, ps / 2, h + 0.05), (ax, ps / 2, h + 0.05 + az), ps * 0.8)
+    for k in range(F['BARBS']):
+        f = (k + 1) / F['BARBS']
+        b.box('iron', (ax * f - wr / 2, ps, h + 0.05 + az * f), (ax * f + wr / 2, bay, h + 0.05 + az * f + wr), bottom=False)
     KIT['pieces']['fence'] = {'length': bay, 'height': h}
     return b
 
