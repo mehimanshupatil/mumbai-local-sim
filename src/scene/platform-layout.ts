@@ -55,6 +55,8 @@ export interface Placement {
   tiles?: Record<string, number>
   /** Material name → the material whose colour it is painted instead (a blue roof's sheet). */
   paint?: Record<string, string>
+  /** Where its standing height is read, when not at (x, z): a bridge's pieces all stand at one level. */
+  ground?: Pt
 }
 
 /** The floor's edge band along one side: edge and inner points, distance along. */
@@ -74,7 +76,7 @@ export interface PlatformDressing {
   facing: number[]
 }
 
-interface Sample {
+export interface Sample {
   c: Pt
   d: Pt
   w: number
@@ -90,11 +92,11 @@ const MIN_ROOF_W = 3.2
 const ROOF_INSET = 0.6
 const FLOOR_BAND_M = 2.8
 
-const yawOf = (d: Pt) => Math.atan2(-d[0], -d[1])
-const right = (d: Pt): Pt => [-d[1], d[0]]
+export const yawOf = (d: Pt) => Math.atan2(-d[0], -d[1])
+export const right = (d: Pt): Pt => [-d[1], d[0]]
 
 /** Where a line o + t·n crosses the ring: the least and greatest t. */
-function cross(ring: Pt[], o: Pt, n: Pt): [number, number] | null {
+export function cross(ring: Pt[], o: Pt, n: Pt): [number, number] | null {
   let lo = Infinity
   let hi = -Infinity
   for (let i = 0; i < ring.length; i++) {
@@ -160,7 +162,7 @@ export function spine(ring: Pt[]): Sample[] {
 }
 
 /** The spine at distance s along it, between its samples. */
-function at(sp: Sample[], s: number): Sample {
+export function at(sp: Sample[], s: number): Sample {
   if (s <= sp[0].s) return sp[0]
   for (let i = 1; i < sp.length; i++) {
     if (sp[i].s >= s) {
@@ -242,22 +244,9 @@ export function platformNumbers(ref: string | undefined): string[] {
     .slice(0, 2)
 }
 
-export function dressPlatform(
-  ring: Pt[],
-  stationId: string | null,
-  ref: string | undefined,
-  kit: PlatformKitInfo,
-  faces: FaceIndex,
-  rails: RailIndex,
-): PlatformDressing | null {
-  const sp = spine(ring)
-  if (sp.length < 3) return null
+/** Which long sides of a platform have a track along them: most of their length a rail just outside. */
+export function facingSides(sp: Sample[], rails: RailIndex): number[] {
   const length = sp[sp.length - 1].s
-  const P = kit.platform
-  const out: Placement[] = []
-  const floor: FloorBand[] = []
-
-  // Which long sides have a track along them: most of their length a rail just outside.
   const facing: number[] = []
   for (const side of [-1, 1]) {
     let hits = 0
@@ -270,6 +259,33 @@ export function dressPlatform(
     }
     if (hits >= Math.ceil(probes / 2)) facing.push(side)
   }
+  return facing
+}
+
+/**
+ * `clear`: stretches of the platform (distance along its spine) kept clear of
+ * the roof and everything standing or hung, where a foot-over-bridge's stair
+ * comes down (fob-layout.ts).
+ */
+export function dressPlatform(
+  ring: Pt[],
+  stationId: string | null,
+  ref: string | undefined,
+  kit: PlatformKitInfo,
+  faces: FaceIndex,
+  rails: RailIndex,
+  clear: [number, number][] = [],
+): PlatformDressing | null {
+  const sp = spine(ring)
+  if (sp.length < 3) return null
+  const length = sp[sp.length - 1].s
+  const P = kit.platform
+  const out: Placement[] = []
+  const floor: FloorBand[] = []
+
+  const facing = facingSides(sp, rails)
+  /** Whether s along the platform is kept clear (a foot-over-bridge's stair stands there). */
+  const cleared = (a: number, b = a) => clear.some(([c0, c1]) => b > c0 && a < c1)
 
   // The floor's band along each side with a track.
   for (const side of facing) {
@@ -301,7 +317,7 @@ export function dressPlatform(
   if (named && length > 2 * P.END_BOARD_IN + 10) {
     const newer = h % 3 !== 0
     const tiles: Record<string, number> = newer ? { board_face: station } : { classic_face: station }
-    for (const s of [P.END_BOARD_IN, length - P.END_BOARD_IN]) put(newer ? 'name-board' : 'name-board-classic', s, 0, Math.PI / 2, 1, tiles)
+    for (const s of [P.END_BOARD_IN, length - P.END_BOARD_IN]) if (!cleared(s - 1.5, s + 1.5)) put(newer ? 'name-board' : 'name-board-classic', s, 0, Math.PI / 2, 1, tiles)
   }
 
   const minW = Math.min(...sp.map((q) => q.w))
@@ -341,6 +357,7 @@ export function dressPlatform(
   const paint = roofIsBlue(stationId, ring, P.BLUE_SHARE) ? { roof: 'roof_blue' } : undefined
   for (let k = 0; k < nb; k++) {
     const s = r0 + k * kit.bay
+    if (cleared(s, s + kit.bay)) continue
     const r = roofAt(s + kit.bay / 2)
     // A single roof falling to the left is the piece turned round, from the bay's far end.
     if (single < 0) put(bay, s + kit.bay, r.col, Math.PI, r.sx, undefined, paint)
@@ -351,7 +368,7 @@ export function dressPlatform(
     if (named && k % P.ROUNDEL_COLUMNS === 1) put('roundel', s, r.col, 0, 1, { roundel_face: station })
   }
   // The roof's ends: a board in its outline at some Stations, facing along (a gable's only).
-  if (named && !single && !valley && h % 2 === 0) {
+  if (named && !single && !valley && h % 2 === 0 && !cleared(r0, r0 + kit.bay) && !cleared(r0 + roofLen - kit.bay, r0 + roofLen)) {
     put('canopy-board', r0, 0, 0, roofAt(r0 + kit.bay / 2).sx, { canopy_face: station })
     put('canopy-board', r0 + roofLen, 0, Math.PI, roofAt(r0 + roofLen - kit.bay / 2).sx, { canopy_face: station })
   }
@@ -361,6 +378,7 @@ export function dressPlatform(
   const benchEvery = Math.max(1, Math.round(P.BENCH_EVERY / kit.bay / 2))
   for (let k = 1; k < nb; k += benchEvery) {
     const s = r0 + k * kit.bay
+    if (cleared(s - 1.5, s + 1.5)) continue
     const w = at(sp, s).w
     if (w >= 5.5) put(k % (2 * benchEvery) === 1 ? 'bench-island' : 'bench-row', s, 0, 0)
     else if (w >= 3.6) put('bench-row', s, 0, 0)
@@ -368,7 +386,7 @@ export function dressPlatform(
   for (const side of facing)
     for (let s = r0 + kit.bay / 2; s < r0 + roofLen; s += P.BENCH_EVERY) {
       const w = at(sp, s).w
-      if (w / 2 < P.SIDE_BENCH_IN + 0.9) continue
+      if (w / 2 < P.SIDE_BENCH_IN + 0.9 || cleared(s, s + kit.bay / 2)) continue
       put('bench-side', s + kit.bay / 4, side * (w / 2 - P.SIDE_BENCH_IN), side > 0 ? 0 : Math.PI)
     }
 
@@ -389,8 +407,9 @@ export function dressPlatform(
   for (const [i, side] of facing.entries()) {
     const used = new Set<number>()
     const hang = (piece: string, k: number, tiles?: Record<string, number>) => {
-      while (used.has(k) && k < nb - 1) k++
-      if (used.has(k) || k < 0 || k >= nb) return
+      const bare = (j: number) => used.has(j) || cleared(r0 + j * kit.bay, r0 + (j + 1) * kit.bay)
+      while (bare(k) && k < nb - 1) k++
+      if (bare(k) || k < 0 || k >= nb) return
       used.add(k)
       const s = r0 + k * kit.bay + kit.bay / 2
       const r = roofAt(s)
@@ -414,7 +433,7 @@ export function dressPlatform(
       [P.END_BOARD_IN + 8, r0 - 6],
       [r0 + roofLen + 6, length - P.END_BOARD_IN - 8],
     ])
-      for (let s = from + P.BOARD_EVERY / 4; s < to; s += P.BOARD_EVERY) put('secondary-board', s, 0, 0, 1, { secondary_face: station })
+      for (let s = from + P.BOARD_EVERY / 4; s < to; s += P.BOARD_EVERY) if (!cleared(s - 1, s + 1)) put('secondary-board', s, 0, 0, 1, { secondary_face: station })
 
   return { placements: out, floor, length, facing }
 }

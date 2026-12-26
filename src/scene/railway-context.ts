@@ -218,6 +218,14 @@ export class RailSegments {
   }
 }
 
+/** OSM's footbridges as lines in scene metres (pnpm bake:context's footbridges layer): footways and paths on bridges, steps left out, since they come down onto the platforms. */
+export function footbridgeWays(footbridges: ContextCollection, projection: Projection): Point[][] {
+  const out: Point[][] = []
+  for (const f of footbridges.features)
+    if (f.properties.highway !== 'steps') for (const line of lines(f.geometry)) out.push(line.map((p) => projection.toScene(p as [number, number])))
+  return out
+}
+
 export interface PlatformOutline {
   /** Outline in scene metres, without the closing repeat. */
   ring: Point[]

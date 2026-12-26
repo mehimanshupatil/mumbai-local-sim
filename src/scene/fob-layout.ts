@@ -1,0 +1,367 @@
+/**
+ * Where a Station's foot-over-bridges stand (#148), and what they put on its
+ * platforms: the kit (`pnpm bake:fob`, scripts/fob/) placed across the tracks.
+ *
+ * A bridge is a straight line across the Station. Where OSM maps footbridges
+ * (a footway or path on a bridge) crossing a Station's platforms, each one is
+ * fitted with a line through its points; bridges nearer each other than
+ * APART along the platforms are one, the one crossing more platforms kept, at
+ * most MAX a Station. A Station OSM maps none at gets one, AT of the way along
+ * its longest platform, square across it.
+ *
+ * Each bridge then crosses every platform its line meets within the OSM
+ * bridge's reach: its deck from the first platform to the last, on over the
+ * tracks beyond the outermost ones, END past their last rail; a pier on each
+ * platform, and at a deck's end that stands beyond the platforms; a stair down
+ * onto each platform wide enough for one, along it from the deck's side toward
+ * its longer end, down its middle (an island) or along its back (a platform
+ * with a track along one side only), and the stretch it covers kept clear of
+ * the platform's roof and furniture (`clear`, for dressPlatform); and at a
+ * deck's end beyond the platforms, a stair down along the bridge. Every piece
+ * of a bridge stands at the level of its middle (`ground`). Pure: no
+ * three.js, scene metres (+x east, -z north), no heights.
+ *
+ * The pieces are built with x along the bridge and y across it, so a piece
+ * whose +x runs along the bridge's direction b stands turned by
+ * yaw = atan2(-b.z, b.x); a stair, whose +y runs down it, by yawOf(its way down).
+ */
+import { at, cross, facingSides, RailIndex, right, spine, yawOf, type Placement, type Pt, type Sample } from './platform-layout'
+
+/** The kit's measurements the layout needs (public/models/fob/kit.json). */
+export interface FobKitInfo {
+  bay: number
+  width: number
+  soffit: number
+  walk: number
+  stair: { width: number; run: number; risers: number }
+  place: { MAX: number; APART: number; AT: number; END: number; STAIR_CLEAR: number }
+}
+
+/** One bridge across a Station: a line o + t·b, and how far along it the OSM bridge reaches (all of it, for one of our own). */
+export interface BridgeLine {
+  stationId: string
+  o: Pt
+  b: Pt
+  reach: [number, number]
+  /** Whether OSM maps it (false: our own, where OSM maps none). */
+  mapped: boolean
+}
+
+export interface BridgeDressing {
+  placements: Placement[]
+  /** By the platform's outline: the stretches along its spine its stair covers. */
+  clear: Map<Pt[], [number, number][]>
+  /** The deck's two ends, for tests and for keeping the wires' supports clear. */
+  ends: [Pt, Pt]
+  /** Where each stair comes down onto a platform: its foot, and the platform's index (-1: beyond the platforms). */
+  stairs: { foot: Pt; top: Pt; platform: number }[]
+}
+
+interface Platformish {
+  ring: Pt[]
+  stationId: string | null
+}
+
+/** Two bridges nearer than this along a footway's own line are one bridge's ways. */
+const SAME_LINE_M = 6
+/** A footway must run this square across a platform (sine of the angle) to cross it. */
+const ACROSS = Math.sin((50 * Math.PI) / 180)
+
+const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]]
+const dot = (a: Pt, b: Pt) => a[0] * b[0] + a[1] * b[1]
+const along = (o: Pt, b: Pt, t: number): Pt => [o[0] + b[0] * t, o[1] + b[1] * t]
+
+/** The main axis of some points: their centre and unit direction. */
+function axis(pts: Pt[]): { c: Pt; d: Pt } {
+  const n = pts.length
+  const c: Pt = [pts.reduce((s, p) => s + p[0], 0) / n, pts.reduce((s, p) => s + p[1], 0) / n]
+  let xx = 0
+  let xz = 0
+  let zz = 0
+  for (const [x, z] of pts) {
+    xx += (x - c[0]) ** 2
+    xz += (x - c[0]) * (z - c[1])
+    zz += (z - c[1]) ** 2
+  }
+  const ang = 0.5 * Math.atan2(2 * xz, xx - zz)
+  return { c, d: [Math.cos(ang), Math.sin(ang)] }
+}
+
+/** A platform's spine and length, kept per ring. */
+function spineOf(cache: Map<Pt[], Sample[]>, ring: Pt[]): Sample[] {
+  let sp = cache.get(ring)
+  if (!sp) cache.set(ring, (sp = spine(ring)))
+  return sp
+}
+
+/**
+ * Every Station's bridges, from OSM's footbridges (`ways`: footways and paths on
+ * bridges, scene metres) and its platforms.
+ */
+export function bridgeLines(platforms: Platformish[], ways: Pt[][], place: FobKitInfo['place']): BridgeLine[] {
+  const byStation = new Map<string, Pt[][]>()
+  for (const p of platforms) if (p.stationId) byStation.set(p.stationId, [...(byStation.get(p.stationId) ?? []), p.ring])
+  const cache = new Map<Pt[], Sample[]>()
+  const out: BridgeLine[] = []
+  for (const [stationId, rings] of byStation) {
+    const plats = rings.map((ring) => ({ ring, sp: spineOf(cache, ring) })).filter((p) => p.sp.length >= 3)
+    if (!plats.length) continue
+    // The Station's main axis, along its platforms: where each bridge stands along it.
+    const main = axis(rings.flat())
+    const lo = rings.flat().reduce((m, p) => Math.min(m, dot(sub(p, main.c), main.d)), Infinity)
+    const hi = rings.flat().reduce((m, p) => Math.max(m, dot(sub(p, main.c), main.d)), -Infinity)
+    const wide = rings.flat().reduce((m, p) => Math.max(m, Math.abs(dot(sub(p, main.c), right(main.d)))), 0)
+    const candidates: { line: BridgeLine; crossed: number; s: number }[] = []
+    for (const way of ways) {
+      // The way's points over the Station, near enough its platforms.
+      const pts = way.filter((p) => {
+        const u = dot(sub(p, main.c), main.d)
+        return u > lo - 10 && u < hi + 10 && Math.abs(dot(sub(p, main.c), right(main.d))) < wide + 25
+      })
+      if (pts.length < 2) continue
+      const { c, d } = axis(pts)
+      const ts = pts.map((p) => dot(sub(p, c), d))
+      const reach: [number, number] = [Math.min(...ts), Math.max(...ts)]
+      if (reach[1] - reach[0] < 3) continue
+      // The platforms it crosses, square enough across them.
+      let crossed = 0
+      for (const { ring, sp } of plats) {
+        const q = at(sp, sp[sp.length - 1].s / 2)
+        if (Math.abs(q.d[0] * d[1] - q.d[1] * d[0]) < ACROSS) continue
+        const t = cross(ring, c, d)
+        if (t && t[1] > reach[0] - 1 && t[0] < reach[1] + 1) crossed++
+      }
+      if (!crossed) continue
+      candidates.push({ line: { stationId, o: c, b: d, reach, mapped: true }, crossed, s: dot(sub(c, main.c), main.d) })
+    }
+    // Ways of one bridge, end to end along one line: joined, their reaches together.
+    const joined: typeof candidates = []
+    for (const cand of candidates.sort((p, q) => p.s - q.s)) {
+      const same = joined.find((j) => {
+        const off = Math.abs(dot(sub(cand.line.o, j.line.o), right(j.line.b)))
+        return off < SAME_LINE_M && Math.abs(dot(cand.line.b, j.line.b)) > 0.95
+      })
+      if (!same) {
+        joined.push({ ...cand, line: { ...cand.line } })
+        continue
+      }
+      const flip = dot(cand.line.b, same.line.b) < 0 ? -1 : 1
+      const t0 = dot(sub(cand.line.o, same.line.o), same.line.b)
+      const r = [t0 + flip * cand.line.reach[0], t0 + flip * cand.line.reach[1]]
+      same.line.reach = [Math.min(same.line.reach[0], ...r), Math.max(same.line.reach[1], ...r)]
+      same.crossed = Math.max(same.crossed, cand.crossed)
+    }
+    // The ones crossing most platforms first, each at least APART from those kept.
+    const kept: typeof candidates = []
+    for (const j of joined.sort((p, q) => q.crossed - p.crossed || q.line.reach[1] - q.line.reach[0] - (p.line.reach[1] - p.line.reach[0]) || p.s - q.s)) {
+      if (kept.length >= place.MAX) break
+      if (kept.some((k) => Math.abs(k.s - j.s) < place.APART)) continue
+      kept.push(j)
+    }
+    if (kept.length) {
+      for (const k of kept.sort((p, q) => p.s - q.s)) out.push(k.line)
+      continue
+    }
+    // None mapped: our own, AT of the way along the longest platform, square across it.
+    const longest = plats.map((p) => p.sp).reduce((m, sp) => (sp[sp.length - 1].s > m[m.length - 1].s ? sp : m))
+    const q = at(longest, longest[longest.length - 1].s * place.AT)
+    out.push({ stationId, o: q.c, b: right(q.d), reach: [-Infinity, Infinity], mapped: false })
+  }
+  return out
+}
+
+/** A stair beyond the platforms keeps this far from every rail. */
+const END_STAIR_CLEAR_M = 1.7
+
+function inside(ring: Pt[], p: Pt): boolean {
+  let c = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i]
+    const [xj, zj] = ring[j]
+    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) c = !c
+  }
+  return c
+}
+
+/** A stair's outline on the ground, from its top and foot: its corners and the middle of each long side. */
+export function stairCorners(top: Pt, foot: Pt, w: number): Pt[] {
+  const d: Pt = [foot[0] - top[0], foot[1] - top[1]]
+  const l = Math.hypot(d[0], d[1]) || 1
+  const n: Pt = [(-d[1] / l) * (w / 2), (d[0] / l) * (w / 2)]
+  const out: Pt[] = []
+  for (const f of [0, 0.5, 1]) {
+    const p: Pt = [top[0] + d[0] * f, top[1] + d[1] * f]
+    out.push([p[0] + n[0], p[1] + n[1]], [p[0] - n[0], p[1] - n[1]])
+  }
+  return out
+}
+
+/** Whether a stair's outline lies on the platform (if one), and this far from every rail. */
+function fits(outline: Pt[], ring: Pt[] | null, rails: RailIndex, clearM: number): boolean {
+  return outline.every((p) => (!ring || inside(ring, p)) && rails.nearest(p) > clearM)
+}
+
+/** A small stable hash, for each bridge's own choice of deck and roof. */
+function hash(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+/** Distance along a spine nearest to p. */
+function sAt(sp: Sample[], p: Pt): number {
+  let best = 0
+  let bd = Infinity
+  for (let i = 0; i < sp.length - 1; i++) {
+    const a = sp[i].c
+    const e = sub(sp[i + 1].c, a)
+    const l2 = dot(e, e) || 1
+    const f = Math.max(0, Math.min(1, dot(sub(p, a), e) / l2))
+    const d = Math.hypot(p[0] - a[0] - e[0] * f, p[1] - a[1] - e[1] * f)
+    if (d < bd) {
+      bd = d
+      best = sp[i].s + (sp[i + 1].s - sp[i].s) * f
+    }
+  }
+  return best
+}
+
+/** One bridge across a Station's platforms: its pieces, and what it keeps clear on them. */
+export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: FobKitInfo, rails: RailIndex): BridgeDressing | null {
+  const { o, b } = line
+  const P = kit.place
+  const cache = new Map<Pt[], Sample[]>()
+  // The platforms it crosses, in order along it.
+  const crossed: { i: number; t: [number, number]; sp: Sample[] }[] = []
+  platforms.forEach((p, i) => {
+    if (p.stationId !== line.stationId) return
+    const sp = spineOf(cache, p.ring)
+    if (sp.length < 3) return
+    const t = cross(p.ring, o, b)
+    if (!t || t[1] - t[0] < 2.5) return
+    if (t[1] < line.reach[0] - 2 || t[0] > line.reach[1] + 2) return
+    crossed.push({ i, t, sp })
+  })
+  if (!crossed.length) return null
+  crossed.sort((p, q) => p.t[0] - q.t[0])
+  // On from the outermost platforms over the tracks beyond, END past their last rail.
+  const beyond = (from: number, dir: 1 | -1): number | null => {
+    let last: number | null = null
+    for (let d = 1; d <= 30; d += 0.5) {
+      const t = from + dir * d
+      if (rails.nearest(along(o, b, t)) < 0.9) last = t
+      else if (last === null ? d > 8 : Math.abs(t - last) > 8) break
+    }
+    return last === null ? null : last + dir * P.END
+  }
+  const first = crossed[0].t[0]
+  const last = crossed[crossed.length - 1].t[1]
+  const outLo = beyond(first, -1)
+  const outHi = beyond(last, 1)
+  const lo = outLo ?? first + 0.6
+  const hi = outHi ?? last - 0.6
+  if (hi - lo < kit.bay) return null
+  const mid = along(o, b, (lo + hi) / 2)
+  const h = hash(`${line.stationId}:${Math.round(o[0])},${Math.round(o[1])}`)
+  const yaw = Math.atan2(-b[1], b[0])
+  const out: Placement[] = []
+  const put = (piece: string, t: number, scaleX = 1, paint?: Record<string, string>) => {
+    const [x, z] = along(o, b, t)
+    out.push({ piece, x, z, yaw, scaleX, ground: mid, ...(paint && { paint }) })
+  }
+  // The deck, bay by bay, stretched to fit; the older truss at some, a bright roof at some.
+  const n = Math.max(1, Math.round((hi - lo) / kit.bay))
+  const sx = (hi - lo) / n / kit.bay
+  const span = h % 3 === 0 ? 'fob-span-truss' : 'fob-span'
+  const paint = span === 'fob-span' && h % 5 === 1 ? { fob_roof: 'fob_roof_bright' } : undefined
+  for (let k = 0; k < n; k++) put(span, lo + k * kit.bay * sx, sx, paint)
+
+  const clear = new Map<Pt[], [number, number][]>()
+  const stairs: BridgeDressing['stairs'] = []
+  const sw = kit.stair.width
+  const side = kit.width / 2 + 0.14
+  for (const c of crossed) {
+    const length = c.sp[c.sp.length - 1].s
+    const centre = along(o, b, (c.t[0] + c.t[1]) / 2)
+    const s0 = sAt(c.sp, centre)
+    const q = at(c.sp, s0)
+    const r = right(q.d)
+    const facing = facingSides(c.sp, rails)
+    // Down its middle, or along the back of a platform with a track along one side.
+    let off: number | null = null
+    if (facing.length === 1) {
+      if (q.w >= sw + P.STAIR_CLEAR + 0.6) off = -facing[0] * (q.w / 2 - sw / 2 - 0.3)
+    } else if (q.w >= sw + 2 * P.STAIR_CLEAR) off = 0
+    // Toward its longer end, or the other way if it fits only there: on the platform, clear of its tracks.
+    const ring = platforms[c.i].ring
+    let busy: [number, number] | null = null
+    const first = s0 < length / 2 ? 1 : -1
+    for (const dir of off === null ? [] : [first, -first]) {
+      const sTop = s0 + dir * side
+      const sFoot = sTop + dir * kit.stair.run
+      if (sFoot < 0.5 || sFoot > length - 0.5) continue
+      const point = (sAlong: number): Pt => {
+        const qq = at(c.sp, sAlong)
+        const rr = right(qq.d)
+        return [qq.c[0] + rr[0] * off!, qq.c[1] + rr[1] * off!]
+      }
+      const top = point(sTop)
+      const foot = point(sFoot)
+      if (!fits(stairCorners(top, foot, sw), ring, rails, P.STAIR_CLEAR)) continue
+      const qt = at(c.sp, sTop)
+      out.push({ piece: 'fob-stair', x: top[0], z: top[1], yaw: yawOf([qt.d[0] * dir, qt.d[1] * dir]), scaleX: 1, ground: mid })
+      stairs.push({ foot, top, platform: c.i })
+      clear.set(ring, [...(clear.get(ring) ?? []), [Math.min(sTop, sFoot) - 1, Math.max(sTop, sFoot) + 1]])
+      // Where it stands across the bridge's line, to keep the pier off it.
+      const tc = dot(sub([q.c[0] + r[0] * off!, q.c[1] + r[1] * off!], o), b)
+      busy = [tc - sw / 2 - 0.5, tc + sw / 2 + 0.5]
+      break
+    }
+    // A pier on the platform: in its middle, or the widest stretch the stair leaves.
+    const free: [number, number][] = []
+    const [a0, a1] = [c.t[0] + 0.7, c.t[1] - 0.7]
+    if (!busy) free.push([a0, a1])
+    else {
+      if (busy[0] > a0) free.push([a0, Math.min(a1, busy[0])])
+      if (busy[1] < a1) free.push([Math.max(a0, busy[1]), a1])
+    }
+    const best = free.filter(([p, q2]) => q2 - p >= 0).sort((p, q2) => q2[1] - q2[0] - (p[1] - p[0]))[0]
+    if (best && best[0] >= lo && best[1] <= hi) put('fob-pier', (best[0] + best[1]) / 2)
+  }
+  // Beyond the platforms: a pier at the deck's end and a stair down along the bridge.
+  for (const [end, dir, out_] of [
+    [lo, -1, outLo],
+    [hi, 1, outHi],
+  ] as const) {
+    if (out_ === null) continue
+    put('fob-pier', end - dir * 0.4)
+    // On along the bridge, or turned to either side along the tracks: whichever lands clear of every rail.
+    const n = right(b)
+    const ways: { top: Pt; d: Pt }[] = [
+      { top: along(o, b, end), d: [b[0] * dir, b[1] * dir] },
+      ...[1, -1].map((k) => {
+        const e = along(o, b, end - dir * (sw / 2 + 0.2))
+        return { top: [e[0] + n[0] * k * side, e[1] + n[1] * k * side] as Pt, d: [n[0] * k, n[1] * k] as Pt }
+      }),
+    ]
+    for (const w of ways) {
+      const foot: Pt = [w.top[0] + w.d[0] * kit.stair.run, w.top[1] + w.d[1] * kit.stair.run]
+      if (!fits(stairCorners(w.top, foot, sw), null, rails, END_STAIR_CLEAR_M)) continue
+      out.push({ piece: 'fob-stair', x: w.top[0], z: w.top[1], yaw: yawOf(w.d), scaleX: 1, ground: mid })
+      stairs.push({ foot, top: w.top, platform: -1 })
+      break
+    }
+  }
+  return { placements: out, clear, ends: [along(o, b, lo), along(o, b, hi)], stairs }
+}
+
+/** Every Station's bridges, placed: from OSM's footbridges (footbridgeWays) and the platforms. */
+export function stationBridges(platforms: Platformish[], rails: Pt[][], ways: Pt[][], kit: FobKitInfo): { line: BridgeLine; dressing: BridgeDressing }[] {
+  const index = new RailIndex(rails)
+  const out: { line: BridgeLine; dressing: BridgeDressing }[] = []
+  for (const line of bridgeLines(platforms, ways, kit.place)) {
+    const dressing = dressBridge(line, platforms, kit, index)
+    if (dressing) out.push({ line, dressing })
+  }
+  return out
+}

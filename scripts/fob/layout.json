@@ -1,0 +1,59 @@
+{
+  "_": "Our foot-over-bridge kit, metres (#148): our own approximations, read off reference footage of the Western line's bridges (Andheri, Mira Road, Vasai Road, Khar Road, Goregaon) in round figures; no drawing or model is copied. Frame: x along the bridge (across the tracks), y across its walkway, z up from the platform's top, as the platform kit's (scripts/platform/layout.json).",
+  "DECK": {
+    "_": "One BAY of the bridge's deck, which the sim repeats along the bridge and stretches to fit: a walkway WIDTH wide between its railings, on two plate girders GIRDER deep, faced along each side with a fascia plate; its underside SOFFIT above the platform's top, which with the platform's 0.9 m puts it 7.5 m above rail, clear of the catenary (6.9 m, scripts/ohe/layout.json) by more than the 0.3 m 25 kV needs. The railing RAIL high, posts every bay and a mesh between. Over the walkway a shallow gable of pale blue sheet on posts at each bay's start, its eaves EAVES above the walk, RISE higher at the ridge, OVER past the railings (read off Andheri's and Mira Road's bridges).",
+    "BAY": 4.0,
+    "WIDTH": 4.0,
+    "SOFFIT": 6.6,
+    "GIRDER": 0.8,
+    "SLAB": 0.2,
+    "RAIL": 1.2,
+    "EAVES": 2.6,
+    "RISE": 0.45,
+    "OVER": 0.35,
+    "RIB_PITCH": 0.2,
+    "RIB_HEIGHT": 0.025
+  },
+  "TRUSS": {
+    "_": "The older bridge's deck (Vasai Road, Khar Road): the same walkway between two Warren trusses, their top chords carrying the roof, its eaves at the truss's top; along each side a band of bright blue sheet from just under the walk to CLAD above it.",
+    "CHORD": 0.18,
+    "WEB": 0.1,
+    "CLAD": 0.9
+  },
+  "PIER": {
+    "_": "A pier under the deck: two round concrete columns D across under the girders, a crosshead CAP deep joining their tops under the soffit, each column's foot banded red and white as the platform's columns are. Its feet go BURY below the platform's top, so a platform a little lower than the bridge's reference still meets them.",
+    "D": 0.55,
+    "CAP": 0.6,
+    "BURY": 1.5,
+    "RED": 1.0,
+    "WHITE": 0.15
+  },
+  "STAIR": {
+    "_": "A staircase down onto a platform, along it, from the deck's side: WIDTH wide between its railings, risers no higher than RISER, treads TREAD, a LANDING halfway and a TOP landing at the deck; concrete treads on steel stringers, railings both sides, posts under its landing, and a pale blue roof over it EAVES above the steps' line (read off Andheri's, Goregaon's and Mira Road's stairs). Its foot goes BURY below the platform's top.",
+    "WIDTH": 3.0,
+    "RISER": 0.17,
+    "TREAD": 0.28,
+    "LANDING": 1.8,
+    "TOP": 1.2,
+    "EAVES": 2.4,
+    "BURY": 0.6
+  },
+  "COLOURS": {
+    "_": "Read off the reference footage: the girders and fascia a light blue-grey, the railings darker, the roofs a pale blue sheet, the older bridges' cladding a bright blue.",
+    "GIRDER": "9cb8c6",
+    "RAILING": "4f6b7a",
+    "ROOF": "86bcd8",
+    "ROOF_BRIGHT": "2f8fd2",
+    "TRUSS": "5d6b70",
+    "CONCRETE": "c9c5bc",
+    "TREAD": "8d8a84"
+  },
+  "PLACE": {
+    "_": "Where the sim stands them (src/scene/fob-layout.ts reads these from kit.json): a bridge where OSM maps one across a Station's platforms (a footway or steps on a bridge), at most MAX a Station, none nearer another than APART along the platforms; a Station OSM maps none at gets one, AT of the way along its longest platform. Over a track beyond the outermost platform the deck runs on END past it. A stair needs a platform STAIR_CLEAR wider than itself either side (or, along one side only, on the side away from its track).",
+    "MAX": 4,
+    "APART": 25,
+    "AT": 0.35,
+    "END": 3.0,
+    "STAIR_CLEAR": 1.6
+  }
+}

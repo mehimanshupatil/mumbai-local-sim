@@ -35,7 +35,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Heightfield } from './heightfield'
 import type { PlatformOutline } from './railway-context'
 import { PLATFORM_H } from './StationDressing'
-import { dressPlatform, RailIndex, type FaceIndex, type FloorBand, type Placement, type PlatformKitInfo } from './platform-layout'
+import { dressPlatform, RailIndex, type FaceIndex, type FloorBand, type Placement, type PlatformKitInfo, type Pt } from './platform-layout'
+import type { BridgeDressing, BridgeLine } from './fob-layout'
 
 const base = `${import.meta.env.BASE_URL}models/platform/`
 /** Built and shown within this of the camera, and only below SHOW_BELOW_M. */
@@ -63,6 +64,9 @@ export const PIECES = [
   'train-board',
   'clock',
 ] as const
+/** The foot-over-bridge kit's pieces (`pnpm bake:fob`), drawn with the platforms they cross. */
+const fobBase = `${import.meta.env.BASE_URL}models/fob/`
+export const FOB_PIECES = ['fob-span', 'fob-span-truss', 'fob-pier', 'fob-stair'] as const
 
 /** Face material → the atlas it shows (faces.json) and how much it lights itself. */
 const FACE_ATLAS: Record<string, { atlas: string; glow: number }> = {
@@ -103,7 +107,7 @@ interface Part {
 }
 
 /** Materials whose colour a placement may swap for another's (Placement.paint). */
-const PAINTED = new Set(['roof'])
+const PAINTED = new Set(['roof', 'fob_roof'])
 
 export interface Kitset {
   kit: PlatformKitInfo
@@ -161,13 +165,19 @@ async function loadKitset(): Promise<Kitset> {
       tex.set(n, t)
     }),
   )
-  const scenes = await Promise.all(PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)))
+  // The bridges are extras: without their kit, the platforms stand without them.
+  const fobScenes = await Promise.all(FOB_PIECES.map((p) => loader.loadAsync(`${fobBase}${p}.glb`))).catch((err) => {
+    console.error('the bridge kit failed to load, the Stations have no foot-over-bridges:', err)
+    return []
+  })
+  const names: string[] = [...PIECES, ...(fobScenes.length ? FOB_PIECES : [])]
+  const scenes = [...(await Promise.all(PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)))), ...fobScenes]
   const shared = new Map<string, MeshStandardMaterial>()
   const tubes: MeshStandardMaterial[] = []
   const pieces = new Map<string, Part[]>()
   /** Each material's colour as baked, before PAINTED ones are whitened for instance colours. */
   const baked = new Map<string, Color>()
-  PIECES.forEach((name, i) => {
+  names.forEach((name, i) => {
     const root = scenes[i].scene
     root.updateMatrixWorld(true)
     const parts: Part[] = []
@@ -254,6 +264,7 @@ interface Station {
   key: string
   centre: [number, number]
   outlines: PlatformOutline[]
+  bridges: BridgeDressing[]
   group: Group | null
 }
 
@@ -262,8 +273,14 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
   group.name = `platforms:${s.key}`
   const placements: Placement[] = []
   const bands: FloorBand[] = []
+  // The bridges first: their stairs keep stretches of the platforms clear.
+  const clear = new Map<Pt[], [number, number][]>()
+  for (const b of s.bridges) {
+    placements.push(...b.placements)
+    for (const [ring, c] of b.clear) clear.set(ring, [...(clear.get(ring) ?? []), ...c])
+  }
   for (const p of s.outlines) {
-    const d = dressPlatform(p.ring, p.stationId, p.ref, k.kit, k.faces, rails)
+    const d = dressPlatform(p.ring, p.stationId, p.ref, k.kit, k.faces, rails, clear.get(p.ring))
     if (!d) continue
     placements.push(...d.placements)
     bands.push(...d.floor)
@@ -288,7 +305,7 @@ export function placeKit(k: Kitset, placements: Placement[], top: (x: number, z:
       const tiles = part.face ? new Float32Array(list.length * 2) : null
       const atlas = part.face ? (k.faces[FACE_ATLAS[part.face].atlas] as Atlas) : null
       list.forEach((p, i) => {
-        at.set(p.x, top(p.x, p.z), p.z)
+        at.set(p.x, p.ground ? top(p.ground[0], p.ground[1]) : top(p.x, p.z), p.z)
         q.setFromAxisAngle(UP, p.yaw)
         sc.set(p.scaleX, 1, 1)
         m.compose(at, q, sc).multiply(part.own)
@@ -319,11 +336,14 @@ export function placeKit(k: Kitset, placements: Placement[], top: (x: number, z:
 
 export function PlatformKit({
   platforms,
+  bridges = [],
   rails,
   heightfield,
   night,
 }: {
   platforms: PlatformOutline[]
+  /** Each Station's foot-over-bridges, placed (fob-layout.ts). */
+  bridges?: { line: BridgeLine; dressing: BridgeDressing }[]
   rails: [number, number][][]
   heightfield: Heightfield
   night: number
@@ -343,10 +363,11 @@ export function PlatformKit({
         key,
         centre: [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length] as [number, number],
         outlines,
+        bridges: bridges.filter((b) => b.line.stationId === key).map((b) => b.dressing),
         group: null,
       }
     })
-  }, [platforms])
+  }, [platforms, bridges])
 
   useEffect(() => {
     state.current.index = null
@@ -407,6 +428,10 @@ export function PlatformKit({
       },
       get shown() {
         return stations.filter((s) => s.group?.visible).map((s) => s.key)
+      },
+      /** Each Station's foot-over-bridges: the deck's ends and where their stairs come down, to aim a camera at. */
+      get bridges() {
+        return stations.flatMap((s) => s.bridges.map((b) => ({ station: s.key, ends: b.ends, stairs: b.stairs.map((st) => st.foot) })))
       },
       get instances() {
         let n = 0

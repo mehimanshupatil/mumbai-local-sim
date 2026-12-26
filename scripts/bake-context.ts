@@ -67,6 +67,11 @@ const LAYERS: Record<ContextLayer, { query: string; tags: string[] }> = {
     query: 'node["railway"="buffer_stop"]({poly});',
     tags: ['railway'],
   },
+  // Footbridges as OSM maps them, for the foot-over-bridges across each Station (#148).
+  footbridges: {
+    query: 'way["highway"~"^(footway|path|pedestrian|steps|corridor)$"]["bridge"]["bridge"!="no"]({poly});',
+    tags: ['highway', 'bridge', 'layer', 'covered', 'name'],
+  },
   water: {
     query:
       'way["natural"~"^(water|coastline|wetland|beach)$"]({poly});' +

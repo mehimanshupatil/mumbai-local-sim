@@ -8,7 +8,7 @@ import * as geobuf from 'geobuf'
 import { PbfReader } from 'pbf'
 import type { FeatureCollection, Geometry } from 'geojson'
 
-export const CONTEXT_LAYERS = ['railway', 'water', 'green', 'roads', 'buildings', 'buffers'] as const
+export const CONTEXT_LAYERS = ['railway', 'water', 'green', 'roads', 'buildings', 'buffers', 'footbridges'] as const
 export type ContextLayer = (typeof CONTEXT_LAYERS)[number]
 
 export interface ContextMeta {
