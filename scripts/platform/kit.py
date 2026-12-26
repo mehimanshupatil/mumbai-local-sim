@@ -95,7 +95,8 @@ mat('roof_blue', '2f6fae', 0.45, 0.3)     # the blue sheet: the striped roof's, 
 mat('roof_under', 'aeb5ba', 0.7, 0.2)     # its galvanised underside
 mat('roof_white', 'e9ecee', 0.45, 0.3)    # the striped roof's white sheets
 mat('steel', '3c4650', 0.5, 0.5)          # trusses, purlins, rods
-mat('fascia', 'e6e3dc', 0.6)
+mat('fascia', '6f7472', 0.7)               # weathered grey, as the eaves read in the reference footage (#154)
+mat('fan', 'dcd9d2', 0.5)                  # ceiling fans
 mat('gutter', '7d8186', 0.45, 0.6)
 mat('tube', 'f4f6f8', 0.3, 0.0, 0.0)      # tube lights; the sim lights them after dark
 mat('column', '3d4b55', 0.5, 0.4)
@@ -299,6 +300,18 @@ def canopy_bay(striped=False, single=False, valley=False):
         # Ridge cap; the tube lights under the ridge.
         b.box('roof', (-0.18, 0, R + C['RIB_HEIGHT']), (0.18, BAY, R + C['RIB_HEIGHT'] + 0.03))
         tx = 0.0
+    # Ceiling fans from the truss over each slope: a down-rod, the motor, three blades.
+    F = C['FAN']
+    for s in ((1,) if single else (-1, 1)):
+        fx, fy = s * F['AT'] * (half - 0.4), BAY / 2
+        zc = chord_z(fx)
+        zb = zc - F['DROP']
+        b.pipe('steel', (fx, fy, zc), (fx, fy, zb + 0.08), 0.015, 8)
+        b.pipe('fan', (fx, fy, zb + 0.08), (fx, fy, zb - 0.02), 0.11, 16)
+        for k in range(3):
+            a = math.radians(30 + 120 * k)
+            b.beam('fan', Vector((fx + 0.1 * math.cos(a), fy + 0.1 * math.sin(a), zb)),
+                   Vector((fx + F['R'] * math.cos(a), fy + F['R'] * math.sin(a), zb)), 0.11, 0.008)
     tz = chord_z(tx)
     # A longitudinal tie along the chord, and the tubes hung from it.
     b.box('steel', (tx - 0.04, 0, tz - 0.02), (tx + 0.04, BAY, tz + 0.06))

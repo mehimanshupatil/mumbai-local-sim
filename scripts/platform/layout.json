@@ -19,7 +19,8 @@
     "FASCIA": 0.32,
     "TUBES": 2,
     "TUBE_LENGTH": 1.2,
-    "STRIPE": 1.0
+    "STRIPE": 1.0,
+  "FAN": {"_": "Ceiling fans hung from each truss over the platform, as at Khar Road and Kandivali (#154): AT of the way out along the truss on each slope, the blades DROP below its bottom chord, R long, three of them.", "AT": 0.5, "DROP": 0.6, "R": 0.62}
   },
   "CANOPY_BOARD": {
     "_": "The station's name on the end of the roof, at some platforms (read off reference photos): a corrugated sheet painted deep yellow, its ribs upright, in the roof's own outline (its top edges rising with the slopes to the ridge, OVER_ROOF above the sheet so the sheet lies on it), the full roof wide (stretched with the bays, as the roof is), BELOW_EAVES deep under the eaves, leaning out TILT degrees at the top so it reads from below. Its names in the rectangle under the eaves: Hindi and Marathi side by side, English under them.",
