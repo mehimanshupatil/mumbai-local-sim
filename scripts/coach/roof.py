@@ -85,7 +85,17 @@ def rmpu(yc, objs):
         scene.collection.objects.link(c)
 
 if AC:
+    # Galvanised sheet, mottled with grime: noise over the coach's own coordinates, blending
+    # clean into dirty. A GLB cannot carry it, so the sim draws its twin (coach-livery.ts, rmpu).
     M['rmpu'] = mat('rmpu', srgb('c3c7c9'), 0.45, 0.6)
+    nt = M['rmpu'].node_tree
+    pos = nt.nodes.new('ShaderNodeNewGeometry')
+    noise = nt.nodes.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value = 9; noise.inputs['Detail'].default_value = 4
+    ramp = nt.nodes.new('ShaderNodeValToRGB'); ramp.color_ramp.elements[0].position = 0.3; ramp.color_ramp.elements[1].position = 0.7
+    ramp.color_ramp.elements[0].color = (*srgb('aeb2b4'), 1); ramp.color_ramp.elements[1].color = (*srgb('c3c7c9'), 1)
+    nt.links.new(pos.outputs['Position'], noise.inputs['Vector'])
+    nt.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
+    nt.links.new(ramp.outputs['Color'], nt.nodes['Principled BSDF'].inputs['Base Color'])
     rmpu_objs = rmpu_part()
     for sy in (1, -1):
         yc = sy * (L / 2 - RMPU['AT'])
