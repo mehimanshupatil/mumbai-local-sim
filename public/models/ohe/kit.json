@@ -1,29 +1,73 @@
 {
  "pieces": {
   "mast": {
-   "height": 9.2
+   "height": 10.6
+  },
+  "mast-i": {
+   "height": 10.6
   },
   "cantilever": {
-   "reach": 3.0
+   "reach": 3.0,
+   "start": 0.76
   },
-  "portal-boom": {
-   "z": 8.65
+  "cantilever-arm": {
+   "length": 2.24
   },
-  "drop": {},
+  "cantilever-end": {},
+  "steady": {},
+  "drop-end": {
+   "top": 8.5
+  },
+  "portal-bay": {
+   "bay": 1.2,
+   "top": 9.7
+  },
+  "drop": {
+   "girder": 9.1
+  },
   "anchor": {
    "contact_at": 6.3,
    "catenary_at": 7.4,
-   "insulator": 0.7999999999999999
+   "insulator": 0.8999999999999999
   }
  },
  "place": {
-  "SPAN": 54,
+  "SPAN": 72,
+  "SPANS": [
+   [
+    1800,
+    72
+   ],
+   [
+    1200,
+    63
+   ],
+   [
+    900,
+    58.5
+   ],
+   [
+    700,
+    54
+   ],
+   [
+    500,
+    49.5
+   ],
+   [
+    0,
+    45
+   ]
+  ],
   "MAST_GAP": 2.9,
   "MAST_CLEAR": 2.6,
   "CUT_REACH": 40,
   "GROUP_GAP": 8,
   "PORTAL_FROM": 3,
-  "PUSH": 10
+  "PUSH": 10,
+  "I_SHARE": 0.3,
+  "KIND_BLOCK": 1000,
+  "PORTAL_MERGE": 30
  },
  "anchor": {
   "RUN": 14,

@@ -6,12 +6,9 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  BufferAttribute,
   BufferGeometry,
   Group,
   InstancedMesh,
-  LineBasicMaterial,
-  LineSegments,
   Matrix4,
   Mesh,
   type MeshStandardMaterial,
@@ -21,6 +18,9 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { network, trackLayout } from '../app-data'
 import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
@@ -32,17 +32,32 @@ import { osmRails, type Crossing } from './railway-context'
 import type { TrainTrack } from './track-geometry'
 
 const base = `${import.meta.env.BASE_URL}models/ohe/`
-const PIECES = ['mast', 'cantilever', 'portal-boom', 'drop', 'anchor'] as const
+const PIECES = ['mast', 'mast-i', 'cantilever', 'cantilever-arm', 'cantilever-end', 'steady', 'drop-end', 'portal-bay', 'drop', 'anchor'] as const
 type Piece = (typeof PIECES)[number]
 const TILE_M = 1000
 const NEAR_M = 1500
+/**
+ * The wires' width on screen, in pixels, whatever the distance: a 12 mm wire
+ * is far under a pixel from a few metres off, and drawn true it vanished,
+ * where in the reference footage the wires read as a web even far off; grey, as the weathered copper is against the sky and ground both.
+ */
+const WIRE_PX = 1.4
 
 interface Kit {
   place: OhePlace
   wire: OheWire
   anchor: OheAnchor
   bed: number
-  pieces: { mast: { height: number }; cantilever: { reach: number }; anchor: { contact_at: number; catenary_at: number; insulator: number } }
+  pieces: {
+    mast: { height: number }
+    'mast-i': { height: number }
+    cantilever: { reach: number; start: number }
+    'cantilever-arm': { length: number }
+    'portal-bay': { bay: number; top: number }
+    'drop-end': { top: number }
+    drop: { girder: number }
+    anchor: { contact_at: number; catenary_at: number; insulator: number }
+  }
 }
 interface Part {
   geometry: BufferGeometry
@@ -117,33 +132,58 @@ interface TileItems {
   anchors: Ohe['anchors']
 }
 
-function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: LineBasicMaterial): Group {
+function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: LineMaterial): Group {
   const g = new Group()
   const { kit } = ld
   const bed = (p: Pt) => hf.railY(p[0], p[1]) - kit.bed
   const H = kit.pieces.mast.height
   // Masts reach from their foot to their track's bed level plus a mast's height.
+  const mastPose = (m: Ohe['masts'][number]) => {
+    const foot = m.onBed ? hf.railY(m.x, m.z) - kit.bed : hf.groundY(m.x, m.z)
+    const sy = Math.max(1, (bed(m.ref) + H - foot) / H)
+    return { foot, sy, matrix: pose(m.x, foot, m.z, m.away, 1, sy) }
+  }
+  /** The span from a to b in bays of the girder, each stretched a little to fit. */
+  const bays = (p: Ohe['portals'][number]) => {
+    const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
+    const l = Math.hypot(d[0], d[1]) || 1
+    const dir: Pt = [d[0] / l, d[1] / l]
+    const bay = kit.pieces['portal-bay'].bay
+    const n = Math.max(1, Math.round(l / bay))
+    return Array.from({ length: n }, (_, k) => pose(p.a[0] + d[0] * (k / n), bed(p.ref), p.a[1] + d[1] * (k / n), dir, l / n / bay))
+  }
   const pieces = [
+    ...instanced(ld, 'mast', t.masts.filter((m) => m.kind !== 'i').map((m) => mastPose(m).matrix)),
+    ...instanced(ld, 'mast-i', t.masts.filter((m) => m.kind === 'i').map((m) => mastPose(m).matrix)),
+    // The arm's mast end and track end keep their size; only its tubes stretch between.
+    ...instanced(ld, 'cantilever', t.cantilevers.map((c) => pose(c.x, bed(c.ref), c.z, c.away))),
     ...instanced(
       ld,
-      'mast',
-      t.masts.map((m) => {
-        const foot = m.onBed ? hf.railY(m.x, m.z) - kit.bed : hf.groundY(m.x, m.z)
-        return pose(m.x, foot, m.z, m.away, 1, Math.max(1, (bed(m.ref) + H - foot) / H))
+      'cantilever-arm',
+      t.cantilevers.map((c) => {
+        const st = kit.pieces.cantilever.start
+        return pose(c.x - c.away[0] * st, bed(c.ref), c.z - c.away[1] * st, c.away, Math.max(0.1, (c.reach - st) / kit.pieces['cantilever-arm'].length))
       }),
     ),
-    ...instanced(
-      ld,
-      'cantilever',
-      t.cantilevers.map((c) => pose(c.x, bed(c.ref), c.z, c.away, c.reach / kit.pieces.cantilever.reach)),
-    ),
-    ...instanced(
-      ld,
-      'portal-boom',
-      t.portals.map((p) => {
+    ...instanced(ld, 'cantilever-end', t.cantilevers.map((c) => pose(c.x - c.away[0] * c.reach, bed(c.ref), c.z - c.away[1] * c.reach, c.away))),
+    // The steady arm, at the contact wire's own point and height at this support.
+    ...instanced(ld, 'steady', [
+      ...t.cantilevers.map((c) => pose(c.contact[0], bed(c.contact), c.contact[1], c.away)),
+      ...t.portals.flatMap((p) => {
         const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
         const l = Math.hypot(d[0], d[1]) || 1
-        return pose(p.a[0], bed(p.ref), p.a[1], [d[0] / l, d[1] / l], l)
+        return p.contacts.map((q) => pose(q[0], bed(q), q[1], [d[0] / l, d[1] / l]))
+      }),
+    ]),
+    ...instanced(ld, 'portal-bay', t.portals.flatMap(bays)),
+    // Each drop hangs at its own track's height; its tube reaches up to the girder.
+    ...instanced(
+      ld,
+      'drop-end',
+      t.portals.flatMap((p) => {
+        const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
+        const l = Math.hypot(d[0], d[1]) || 1
+        return p.drops.map((at) => pose(at[0], bed(at), at[1], [d[0] / l, d[1] / l]))
       }),
     ),
     ...instanced(
@@ -152,7 +192,11 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
       t.portals.flatMap((p) => {
         const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
         const l = Math.hypot(d[0], d[1]) || 1
-        return p.drops.map((at) => pose(at[0], bed(p.ref), at[1], [d[0] / l, d[1] / l]))
+        const girder = bed(p.ref) + kit.pieces.drop.girder
+        return p.drops.map((at) => {
+          const y = bed(at) + kit.pieces['drop-end'].top
+          return pose(at[0], y, at[1], [d[0] / l, d[1] / l], 1, Math.max(0.05, girder - y))
+        })
       }),
     ),
   ]
@@ -192,10 +236,8 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
     v.push(a.cat[0], hf.railY(a.cat[0], a.cat[1]) + W.CATENARY, a.cat[1], ix, base + A.catenary_at * sy, iz)
   }
   if (v.length) {
-    const geo = new BufferGeometry()
-    geo.setAttribute('position', new BufferAttribute(new Float32Array(v), 3))
-    geo.computeBoundingSphere()
-    const lines = new LineSegments(geo, wireMaterial)
+    const geo = new LineSegmentsGeometry().setPositions(v)
+    const lines = new LineSegments2(geo, wireMaterial)
     lines.name = 'ohe:wires'
     g.add(lines)
   }
@@ -229,7 +271,7 @@ export function Overhead({
   }, [projection, track, rails, platforms, crossings])
 
   const root = useMemo(() => new Group(), [])
-  const wireMaterial = useMemo(() => new LineBasicMaterial({ color: '#2b2a28' }), [])
+  const wireMaterial = useMemo(() => new LineMaterial({ color: '#80848a', linewidth: WIRE_PX, worldUnits: false }), [])
   const tiles = useMemo(() => {
     if (!loaded) return null
     const { ohe } = loaded

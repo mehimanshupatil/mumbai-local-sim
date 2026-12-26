@@ -95,4 +95,25 @@ describe('overhead equipment', { timeout: 60_000 }, () => {
       expect(d).toBeLessThan(kit.anchor.RUN + kit.place.MAST_GAP + kit.place.PUSH + 1)
     }
   })
+  it('stands lattice masts mostly, I-beams on some stretches, and lattice at every portal', () => {
+    const i = ohe.masts.filter((m) => m.kind === 'i').length
+    const share = i / ohe.masts.length
+    expect(share).toBeGreaterThan(0.05)
+    expect(share).toBeLessThan(0.45)
+    const portalEnds = new Set(ohe.portals.flatMap((p) => [p.a, p.b].map((q) => `${q[0]},${q[1]}`)))
+    for (const m of ohe.masts) if (portalEnds.has(`${m.x},${m.z}`)) expect(m.kind).toBe('lattice')
+  })
+
+  it('spans 72 m on straight track and shorter on curves, so most of the Route runs at the longest span', () => {
+    const mean = end / ohe.cuts
+    expect(mean).toBeGreaterThan(64)
+    expect(mean).toBeLessThan(kit.place.SPAN)
+  })
+  it("ends every steady arm on its contact wire, staggered off the track's centre", () => {
+    const ends = [...ohe.cantilevers.map((c) => [c.ref, c.contact]), ...ohe.portals.flatMap((p) => p.drops.map((d, k) => [d, p.contacts[k]]))]
+    const off = ends.map(([r, c]) => Math.hypot(c[0] - r[0], c[1] - r[1]))
+    // Nearly every arm found its support, the wire a stagger off the centre.
+    expect(off.filter((d) => Math.abs(d - kit.wire.STAGGER) < 0.05).length / ends.length).toBeGreaterThan(0.9)
+    for (const d of off) expect(d).toBeLessThan(1.5)
+  })
 })

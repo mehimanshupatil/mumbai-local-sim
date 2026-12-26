@@ -161,7 +161,17 @@ function KitPiece({ kit, piece }: { kit: Kit; piece: string }) {
 function OheTogether() {
   const O = oheLayout
   const objects = useAsync(async () => {
-    const [mast, arm, boom, drop, anchor] = await Promise.all(['mast', 'cantilever', 'portal-boom', 'drop', 'anchor'].map((p) => kitGlb('ohe', p)))
+    const [mast, mastI, arm, armTubes, armEnd, steady, dropEnd, bay, drop, anchor] = await Promise.all(
+      ['mast', 'mast-i', 'cantilever', 'cantilever-arm', 'cantilever-end', 'steady', 'drop-end', 'portal-bay', 'drop', 'anchor'].map((p) => kitGlb('ohe', p)),
+    )
+    const dropTop = O.BED + O.WIRE.CATENARY + 0.35 + O.CANTILEVER.INSULATOR[1]
+    const hang = (x: number, z: number) => {
+      const tube = put(drop, x, z)
+      tube.position.y = dropTop
+      tube.scale.y = O.PORTAL.TOP - O.PORTAL.BOOM_H - dropTop
+      return [put(dropEnd, x, z), tube, put(steady, x, z)]
+    }
+    const st = O.CANTILEVER.FACE + O.CANTILEVER.HINGE + O.CANTILEVER.INSULATOR[1]
     const tracks = [0, -4.5, -9]
     const gap = O.PLACE.MAST_GAP
     const put = (src: Group, x: number, z: number, sx = 1) => {
@@ -203,14 +213,19 @@ function OheTogether() {
     const all = new Group()
     all.rotation.y = Math.PI / 2
     all.add(
-      put(mast, right, 0),
-      put(arm, right, 0, gap / O.CANTILEVER.REACH),
+      put(mastI, right, 0),
+      put(arm, right, 0),
+      put(armTubes, right - st, 0, (gap - st) / (O.CANTILEVER.REACH - st)),
+      put(armEnd, tracks[0], 0),
+      put(steady, tracks[0], 0),
       put(mast, right, -27),
       put(mast, left, -27),
-      put(boom, left, -27, right - left),
-      ...tracks.map((x) => put(drop, x, -27)),
+      ...Array.from({ length: Math.round((right - left) / O.PORTAL.BAY) }, (_, k, a = Math.round((right - left) / O.PORTAL.BAY)) =>
+        put(bay, left + ((right - left) * k) / a, -27, (right - left) / a / O.PORTAL.BAY),
+      ),
+      ...tracks.flatMap((x) => hang(x, -27)),
       ...anchorObjs,
-      new LineSegments(geo, new LineBasicMaterial({ color: '#2b2a28' })),
+      new LineSegments(geo, new LineBasicMaterial({ color: '#80848a' })),
     )
     all.updateMatrixWorld(true)
     return [all]
