@@ -1,7 +1,7 @@
 {
   "_": "Our platform kit, metres. The signs follow Indian Railways' published standards (IRICEN 'Trackside Indicator Boards & Signages' 2020, sheets 24-25; 'Standard Signages at Stations on Indian Railways' 2023 with its ACS 1); the roof, columns and benches are our own approximations, read off reference photos. No drawing or model is copied. Frame: x across the platform, y along it, z up from the platform's top.",
   "CANOPY": {
-    "_": "One bay of the platform roof: a shallow gable of corrugated sheet on cantilever trusses carried by a single row of columns down the platform's middle. WIDTH is nominal: the sim stretches a bay across to fit each platform (WIDTH_MIN to WIDTH_MAX), never the column. Some roofs are blue and white sheets, STRIPE each along the bay (canopy-bay-striped). A platform with a track along one side only has the butterfly's one half (canopy-bay-single): high over the track, one slope falling to the gutter along the platform's back, its columns and downpipes under the gutter, nominally WIDTH / 2 across and stretched as the gable is; its tube lights SINGLE_TUBES_AT of the way out along the truss. The newer roof at some Stations is a butterfly (canopy-bay-valley): the same sheets and trusses, the slopes rising from a GUTTER down the middle (W wide, D deep, at the eaves' height) to the edges at the ridge's, a downpipe PIPE across down each column; along each edge, in place of the fascia board, a band of the same blue sheet VALANCE deep, its ribs upright (read off a reference photo); the single roof has it along its high edge, over the track.",
+    "_": "One bay of the platform roof: a shallow gable of corrugated sheet on cantilever trusses carried by a single row of columns down the platform's middle. WIDTH is nominal: the sim stretches a bay across to fit each platform (WIDTH_MIN to WIDTH_MAX), never the column. The sheet is weathered grey, as on most roofs beside the reference footage (Kandivali, Goregaon, Khar Road, Nallasopara), over dark steel trusses; the sim paints it blue at PLATFORM.BLUE_SHARE of Stations. Some roofs are blue and white sheets, STRIPE each along the bay (canopy-bay-striped). A platform with a track along one side only has the butterfly's one half (canopy-bay-single): high over the track, one slope falling to the gutter along the platform's back, its columns and downpipes under the gutter, nominally WIDTH / 2 across and stretched as the gable is; its tube lights SINGLE_TUBES_AT of the way out along the truss. The newer roof at some Stations is a butterfly (canopy-bay-valley): the same sheets and trusses, the slopes rising from a GUTTER down the middle (W wide, D deep, at the eaves' height) to the edges at the ridge's, a downpipe PIPE across down each column; along each edge, in place of the fascia board, a band of the same blue sheet VALANCE deep, its ribs upright (read off a reference photo); the single roof has it along its high edge, over the track.",
     "BAY": 6.0,
     "WIDTH": 8.0,
     "WIDTH_MIN": 4.0,
@@ -155,7 +155,7 @@
     "CONCRETE": "8e8c87"
   },
   "PLATFORM": {
-    "_": "Placement, for the sim: what share of a platform's length the roof covers (its middle); principal name boards END_BOARD_IN from each end, across the platform; number boards every SIGN_EVERY (the standard's 100 m), and the train indicators and boards, hung over each side of the platform, HANG_AT of the way from its middle to the eaves, from the truss (each side's for its own track: an island has two); a roundel on every ROUNDEL_COLUMNS-th column; secondary boards every BOARD_EVERY beyond the roof; benches every BENCH_EVERY, the back-to-back and backless ones down the middle between the columns, the two-seaters SIDE_BENCH_IN from either edge facing the track (the floor's bands: FLOOR).",
+    "_": "Placement, for the sim: what share of a platform's length the roof covers (its middle); principal name boards END_BOARD_IN from each end, across the platform; number boards every SIGN_EVERY (the standard's 100 m), and the train indicators and boards, hung over each side of the platform, HANG_AT of the way from its middle to the eaves, from the truss (each side's for its own track: an island has two); a roundel on every ROUNDEL_COLUMNS-th column; secondary boards every BOARD_EVERY beyond the roof; the plain roof's sheet blue at BLUE_SHARE of Stations (chosen by each Station's own hash), grey elsewhere; benches every BENCH_EVERY, the back-to-back and backless ones down the middle between the columns, the two-seaters SIDE_BENCH_IN from either edge facing the track (the floor's bands: FLOOR).",
     "CANOPY_SHARE": 0.7,
     "END_BOARD_IN": 5,
     "SIGN_EVERY": 100,
@@ -164,6 +164,7 @@
     "BENCH_EVERY": 24,
     "COPING": 0.3,
     "HANG_AT": 0.62,
-    "SIDE_BENCH_IN": 2.93
+    "SIDE_BENCH_IN": 2.93,
+    "BLUE_SHARE": 0.2
   }
 }

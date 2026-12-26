@@ -6,7 +6,7 @@
 import { loadContextLayer } from './context-layers'
 import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
-import { BufferAttribute, BufferGeometry, DoubleSide, MeshStandardMaterial, ShapeUtils, Vector2 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial, ShapeUtils, Vector2 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { ContextCollection } from '../data/context'
 import type { NetworkData } from '../data/network-types'
@@ -73,12 +73,40 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
   }, [layers, network, projection])
 }
 
-/** A platform outline as a slab: top at platform height, walls down into the embankment. */
-function platformSlab(ring: [number, number][], heightfield: Heightfield): BufferGeometry {
+/**
+ * The platform's face toward the track, painted maroon at most Stations, as
+ * beside the reference footage (Mira Road, Goregaon, Vasai Road, Khar Road);
+ * the rest plain concrete (Kandivali, Nallasopara). Chosen by each Station's
+ * own hash.
+ */
+const FACE_COLOR = '#7a3328'
+const FACE_SHARE = 0.75
+
+function faceIsPainted(stationId: string | null): boolean {
+  if (!stationId) return false
+  let h = 2166136261
+  for (const ch of `${stationId}:face`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  return (h >>> 0) / 2 ** 32 < FACE_SHARE
+}
+
+const TOP = new Color(PLATFORM_COLOR)
+const FACE = new Color(FACE_COLOR)
+
+/**
+ * A platform outline as a slab: top at platform height, walls down into the
+ * embankment, coloured per vertex (top concrete, walls `face`). The walls have
+ * their own vertices, so neither colour nor normals blend round the edge.
+ */
+function platformSlab(ring: [number, number][], heightfield: Heightfield, face: Color): BufferGeometry {
   const n = ring.length
   const positions: number[] = []
-  for (const [x, z] of ring) positions.push(x, heightfield.railY(x, z) + PLATFORM_H, z)
-  for (const [x, z] of ring) positions.push(x, heightfield.railY(x, z) - PLATFORM_FOOT_M, z)
+  const colors: number[] = []
+  const top = ring.map(([x, z]) => heightfield.railY(x, z) + PLATFORM_H)
+  const foot = ring.map(([x, z]) => heightfield.railY(x, z) - PLATFORM_FOOT_M)
+  ring.forEach(([x, z], i) => {
+    positions.push(x, top[i], z)
+    colors.push(TOP.r, TOP.g, TOP.b)
+  })
   const indices: number[] = []
   for (const [a, b, c] of ShapeUtils.triangulateShape(
     ring.map(([x, z]) => new Vector2(x, z)),
@@ -88,12 +116,24 @@ function platformSlab(ring: [number, number][], heightfield: Heightfield): Buffe
     const cross = (ring[b][0] - ring[a][0]) * (ring[c][1] - ring[a][1]) - (ring[b][1] - ring[a][1]) * (ring[c][0] - ring[a][0])
     indices.push(...(cross < 0 ? [a, b, c] : [a, c, b]))
   }
+  // Each wall a quad of its own: a, b at the top, then their feet.
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n
-    indices.push(i, j, n + j, i, n + j, n + i)
+    const o = positions.length / 3
+    for (const [k, y] of [
+      [i, top[i]],
+      [j, top[j]],
+      [j, foot[j]],
+      [i, foot[i]],
+    ] as const) {
+      positions.push(ring[k][0], y, ring[k][1])
+      colors.push(face.r, face.g, face.b)
+    }
+    indices.push(o, o + 1, o + 2, o, o + 2, o + 3)
   }
   const geo = new BufferGeometry()
   geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geo.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
   geo.setIndex(indices)
   geo.computeVertexNormals()
   return geo
@@ -136,7 +176,7 @@ export function RailwayContext({
         t.ballast.push(trackRibbonGeometry(lifted(piece, -BALLAST_DEPTH_M), BALLAST_STRIP_W))
       }
     }
-    for (const p of context.platforms) tile(p.ring[0]).platforms.push(platformSlab(p.ring, heightfield))
+    for (const p of context.platforms) tile(p.ring[0]).platforms.push(platformSlab(p.ring, heightfield, faceIsPainted(p.stationId) ? FACE : TOP))
     const merge = (parts: BufferGeometry[]) => {
       if (!parts.length) return null
       const merged = mergeGeometries(parts, false)
@@ -163,7 +203,7 @@ export function RailwayContext({
       ballast: new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }),
       // Hidden near the camera, where the track kit lays real rails (TrackKit.tsx).
       rails: holedForNearTrack(new MeshStandardMaterial({ map: texture, roughness: 0.95 })),
-      platforms: new MeshStandardMaterial({ color: PLATFORM_COLOR, roughness: 0.9, side: DoubleSide }),
+      platforms: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide }),
     }),
     [texture],
   )

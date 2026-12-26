@@ -32,6 +32,7 @@ export interface PlatformKitInfo {
     BOARD_EVERY: number
     BENCH_EVERY: number
     SIDE_BENCH_IN: number
+    BLUE_SHARE: number
   }
 }
 
@@ -50,6 +51,8 @@ export interface Placement {
   scaleX: number
   /** Face material name → tile in its atlas. */
   tiles?: Record<string, number>
+  /** Material name → the material whose colour it is painted instead (a blue roof's sheet). */
+  paint?: Record<string, string>
 }
 
 /** The floor's edge band along one side: edge and inner points, distance along. */
@@ -222,6 +225,11 @@ function hash(s: string): number {
   return h >>> 0
 }
 
+/** Whether a Station's roofs are the blue sheet: share of Stations, by their own hash (not the style's). */
+export function roofIsBlue(stationId: string | null, ring: Pt[], share: number): boolean {
+  return hash(`${stationId ?? `${ring[0][0].toFixed(0)},${ring[0][1].toFixed(0)}`}:roof`) / 2 ** 32 < share
+}
+
 /** "2;3", "4,5", "4 - 5": an island's two numbers. */
 export function platformNumbers(ref: string | undefined): string[] {
   if (!ref) return []
@@ -281,10 +289,10 @@ export function dressPlatform(
   const station = stationId ? faces.stations.indexOf(stationId) : -1
   const h = hash(stationId ?? `${ring[0][0].toFixed(0)},${ring[0][1].toFixed(0)}`)
   const named = station >= 0
-  const put = (piece: string, s: number, offset: number, turn: number, scaleX = 1, tiles?: Record<string, number>) => {
+  const put = (piece: string, s: number, offset: number, turn: number, scaleX = 1, tiles?: Record<string, number>, paint?: Record<string, string>) => {
     const q = at(sp, s)
     const r = right(q.d)
-    out.push({ piece, x: q.c[0] + r[0] * offset, z: q.c[1] + r[1] * offset, yaw: yawOf(q.d) + turn, scaleX, tiles })
+    out.push({ piece, x: q.c[0] + r[0] * offset, z: q.c[1] + r[1] * offset, yaw: yawOf(q.d) + turn, scaleX, tiles, ...(paint && { paint }) })
   }
 
   // Name boards at both ends, across the platform; the newer kind or the classic one.
@@ -327,12 +335,14 @@ export function dressPlatform(
       : striped
         ? 'canopy-bay-striped'
         : 'canopy-bay'
+  // Most roofs are grey sheet; some Stations' are blue.
+  const paint = roofIsBlue(stationId, ring, P.BLUE_SHARE) ? { roof: 'roof_blue' } : undefined
   for (let k = 0; k < nb; k++) {
     const s = r0 + k * kit.bay
     const r = roofAt(s + kit.bay / 2)
     // A single roof falling to the left is the piece turned round, from the bay's far end.
-    if (single < 0) put(bay, s + kit.bay, r.col, Math.PI, r.sx)
-    else put(bay, s, r.col, 0, r.sx)
+    if (single < 0) put(bay, s + kit.bay, r.col, Math.PI, r.sx, undefined, paint)
+    else put(bay, s, r.col, 0, r.sx, undefined, paint)
     put('canopy-column', s, r.col, 0)
     if (named && k % P.ROUNDEL_COLUMNS === 1) put('roundel', s, r.col, 0, 1, { roundel_face: station })
   }

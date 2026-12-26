@@ -22,6 +22,10 @@
   "fence": {
    "length": 3.0,
    "height": 1.8
+  },
+  "railing": {
+   "length": 2.4,
+   "height": 1.2
   }
  },
  "place": {
@@ -34,7 +38,11 @@
   "WALL_GAP": 5.0,
   "WALL_CLEAR": 4.0,
   "WALL_STEP": 3.0,
-  "STATION_GAP": 250
+  "STATION_GAP": 250,
+  "RAILING_GAP": 4.0,
+  "RAILING_GAP_MAX": 7.5,
+  "RAILING_REACH": 330,
+  "RAILING_CLEAR": 2.0
  },
  "trough": {
   "w": 0.45,

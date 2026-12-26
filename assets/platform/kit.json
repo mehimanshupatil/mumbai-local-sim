@@ -28,6 +28,7 @@
   "BENCH_EVERY": 24,
   "COPING": 0.3,
   "HANG_AT": 0.62,
-  "SIDE_BENCH_IN": 2.93
+  "SIDE_BENCH_IN": 2.93,
+  "BLUE_SHARE": 0.2
  }
 }

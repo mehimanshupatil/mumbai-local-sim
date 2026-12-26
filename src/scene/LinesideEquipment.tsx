@@ -24,7 +24,7 @@ import { network, trackLayout } from '../app-data'
 import { areaRings, roadWidth } from './city-geometry'
 import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
-import { linesideEquipment, type Bay, type Equipment, type EquipmentInput, type EquipmentPlace, type Spot, type WallStyle } from './lineside-equipment'
+import { linesideEquipment, type Bay, type Equipment, type EquipmentInput, type EquipmentPlace, type Spot } from './lineside-equipment'
 import { BED_DEPTH_M, type Pt } from './lineside-place'
 import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
 import type { Projection } from './projection'
@@ -32,7 +32,7 @@ import type { Crossing } from './railway-context'
 import type { TrainTrack } from './track-geometry'
 
 const base = import.meta.env.BASE_URL
-const PIECES = ['relay-hut', 'location-box', 'wall-precast', 'wall-brick', 'fence'] as const
+const PIECES = ['relay-hut', 'location-box', 'wall-precast', 'wall-brick', 'fence', 'railing'] as const
 type Piece = (typeof PIECES)[number]
 const TILE_M = 1000
 const NEAR_M = 1200
@@ -93,6 +93,7 @@ async function load(projection: Projection, track: TrainTrack, rails: Pt[][], pl
     turnouts: index.turnouts,
     crossings,
     fenceFrom: 'virar',
+    railingBay: kit.pieces.railing.length,
   })
   return { kit, parts: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])), equipment }
 }
@@ -141,11 +142,18 @@ function spots(ld: Loaded, piece: Piece, list: Spot[], y: (x: number, z: number)
   )
 }
 
-/** One tile's wall and fence bays, each stretched to meet the next. */
-function bayMeshes(ld: Loaded, bays: Bay[], ground: (x: number, z: number) => number): InstancedMesh[] {
+/** One tile's wall and fence bays (on the ground) and railings (on the bed), each stretched to meet the next. */
+function bayMeshes(
+  ld: Loaded,
+  bays: Bay[],
+  railings: Equipment['railings'],
+  ground: (x: number, z: number) => number,
+  bed: (x: number, z: number) => number,
+): InstancedMesh[] {
   const out: InstancedMesh[] = []
-  for (const style of ['wall-precast', 'wall-brick', 'fence'] as WallStyle[]) {
-    const list = bays.filter((b) => b.style === style)
+  for (const style of ['wall-precast', 'wall-brick', 'fence', 'railing'] as const) {
+    const list: Omit<Bay, 'style'>[] = style === 'railing' ? railings : bays.filter((b) => b.style === style)
+    const y = style === 'railing' ? bed : ground
     if (!list.length) continue
     const bay = ld.kit.pieces[style].length
     out.push(
@@ -157,7 +165,7 @@ function bayMeshes(ld: Loaded, bays: Bay[], ground: (x: number, z: number) => nu
             const dx = b.b[0] - b.a[0]
             const dz = b.b[1] - b.a[1]
             const from = a[0] * dx + a[1] * dz >= 0 ? b.a : b.b
-            return pose(from, ground(from[0], from[1]), b.away, Math.hypot(dx, dz) / bay).clone().multiply(part.own)
+            return pose(from, y(from[0], from[1]), b.away, Math.hypot(dx, dz) / bay).clone().multiply(part.own)
           }),
         })),
         `lineside:${style}`,
@@ -244,20 +252,21 @@ export function LinesideEquipment({
   const tiles = useMemo(() => {
     if (!loaded) return null
     const bays = byTile(loaded.equipment.bays, (b) => b.a, TILE_M)
+    const railings = byTile(loaded.equipment.railings, (b) => b.a, TILE_M)
     const troughs = polylinesByTile(loaded.equipment.troughs, (p) => p, TILE_M)
-    return { bays, troughs, keys: new Set([...bays.keys(), ...troughs.keys()]) }
+    return { bays, railings, troughs, keys: new Set([...bays.keys(), ...railings.keys(), ...troughs.keys()]) }
   }, [loaded])
   const build = useCallback(
     (k: string) => {
       const g = new Group()
       g.name = `lineside:${k}`
       if (!loaded || !tiles) return g
-      for (const m of bayMeshes(loaded, tiles.bays.get(k) ?? [], heightfield.groundY)) g.add(m)
+      for (const m of bayMeshes(loaded, tiles.bays.get(k) ?? [], tiles.railings.get(k) ?? [], heightfield.groundY, bed)) g.add(m)
       const tg = troughGeometry(tiles.troughs.get(k) ?? [], loaded.kit.trough, heightfield.railY)
       if (tg) g.add(new Mesh(tg, troughMaterial))
       return g
     },
-    [loaded, tiles, heightfield, troughMaterial],
+    [loaded, tiles, heightfield, troughMaterial, bed],
   )
   const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M)
   useEffect(() => {
@@ -266,6 +275,7 @@ export function LinesideEquipment({
       huts: loaded.equipment.huts,
       boxes: loaded.equipment.boxes,
       bays: loaded.equipment.bays,
+      railings: loaded.equipment.railings,
       troughs: loaded.equipment.troughs,
       get built() {
         return [...built.current.keys()]

@@ -9,7 +9,7 @@
 # little along y to meet the next.
 #
 # Pieces: relay-hut, location-box, trough (2 m of the section the sim sweeps),
-# wall-precast, wall-brick, fence.
+# wall-precast, wall-brick, fence, railing (between tracks).
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector
 
@@ -46,6 +46,7 @@ mat('cabinet', 'a7acae', 0.5, 0.4)
 mat('plaster', 'cbbd9f', 0.9)
 mat('plaster_band', '6b5a48', 0.9)
 mat('iron', '4a4844', 0.6, 0.5)
+mat('railing', '35302c', 0.6, 0.4)   # painted steel, dark brown-black, weathered
 
 class Build:
     def __init__(self):
@@ -68,6 +69,20 @@ class Build:
         for i in range(4):
             j = (i + 1) % 4
             bm.faces.new((b[i], b[j], t[j], t[i]))
+
+    def bar(self, m, a, c, w):
+        """A square bar w thick from a to c, in the x-z plane (its width along y)."""
+        bm = self.get(m)
+        dx, dz = c[0] - a[0], c[2] - a[2]
+        n = math.hypot(dx, dz) or 1
+        px, pz = -dz / n * w / 2, dx / n * w / 2
+        ring = lambda p: [bm.verts.new((p[0] + sx * px, p[1] + sy * w / 2, p[2] + sx * pz)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        r0, r1 = ring(a), ring(c)
+        bm.faces.new(r0[::-1])
+        bm.faces.new(r1)
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
 
     def write(self, name):
         objs = []
@@ -157,6 +172,29 @@ def fence():
     KIT['pieces']['fence'] = {'length': bay, 'height': h}
     return b
 
+def railing():
+    R = L['RAILING']; b = Build()
+    bay, h, ps, foot = R['BAY'], R['H'], R['POST'], R['FOOT']
+    kw, kh = R['KERB']
+    b.box('concrete', (-kw / 2, 0, -0.2), (kw / 2, bay, kh), bottom=False)
+    # The post at the bay's start, and its stay down to the ballast on +x.
+    b.box('railing', (-ps / 2, 0, -foot), (ps / 2, ps, h + 0.02))
+    sx, sz = R['STAY']
+    b.bar('railing', (ps / 2, ps / 2, sz), (sx, ps / 2, -0.05), R['RAIL'] * 0.8)
+    tw, tt = R['TOP']
+    b.box('railing', (-tw / 2, ps, h - tt), (tw / 2, bay, h), bottom=True)
+    r, z0 = R['RAIL'], R['BOTTOM']
+    b.box('railing', (-r / 2, ps, z0), (r / 2, bay, z0 + 0.012))
+    b.box('railing', (-0.006, ps, z0), (0.006, bay, z0 + r))
+    # Upright bars between them, evenly across the bay.
+    br = R['BAR']
+    n = max(1, round((bay - ps) / R['PITCH']))
+    for k in range(1, n):
+        y = ps + k * (bay - ps) / n
+        b.box('railing', (-br / 2, y - br / 2, z0 + 0.012), (br / 2, y + br / 2, h - tt), bottom=False)
+    KIT['pieces']['railing'] = {'length': bay, 'height': h}
+    return b
+
 def export(name, build):
     for o in list(bpy.context.scene.collection.objects):
         bpy.data.objects.remove(o)
@@ -202,7 +240,7 @@ def preview(name, objs):
     bpy.ops.render.render(write_still=True)
 
 pieces = [('relay-hut', relay_hut), ('location-box', location_box), ('trough', trough),
-          ('wall-precast', wall_precast), ('wall-brick', wall_brick), ('fence', fence)]
+          ('wall-precast', wall_precast), ('wall-brick', wall_brick), ('fence', fence), ('railing', railing)]
 only = argv[2:] if len(argv) > 2 else None
 for name, make in pieces:
     if only and name not in only:
