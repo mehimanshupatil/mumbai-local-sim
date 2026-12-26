@@ -39,8 +39,8 @@ const FRAG = /* glsl */ `
   ${WATER_GLSL}
 
   void main() {
-    // Only over water: the terrain draws the land (water-mask.ts).
-    if (waterAt(vWorldPos.xz) < 0.5) discard;
+    // Off the plate, only over water: the skirt's land lies below the plane (water-mask.ts).
+    if (!onPlate(vWorldPos.xz) && waterAt(vWorldPos.xz) < 0.5) discard;
     #include <logdepthbuf_fragment>
     vec2 p = vWorldPos.xz;
     float dist = length(cameraPosition - vWorldPos);

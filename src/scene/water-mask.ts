@@ -2,8 +2,13 @@
  * Where the water is: public/terrain/water.png (`pnpm bake:water`), OSM's
  * coastline, water areas and mangroves drawn over the heightfield's bounds.
  *
- * Both the terrain and the sea plane read it per pixel (Terrain.tsx): the
- * terrain drops its pixels over water and the sea drops its pixels over land.
+ * The terrain reads it per pixel (Terrain.tsx) and drops its pixels over
+ * water, showing the sea plane under it: on the plate the whole terrain stands
+ * above the plane, so the sea needs no cut of its own there. (Cutting it too
+ * left a gap at the shore: where a shore triangle rises over the water, a ray
+ * passes the terrain over water, then meets the plane beyond, under land, and
+ * both dropped it, showing the sky.) Off the plate, where the skirt's land lies
+ * below the plane, the sea drops its pixels over land.
  * So the shore is drawn at the mask's ~34 m, smoothed between pixels by the
  * texture filter, not at the terrain mesh's ~290 m grid, and heights no
  * longer decide it.
@@ -62,5 +67,9 @@ export const WATER_GLSL = /* glsl */ `
     if (uv.x > 1.0) return 0.0;
     float lod = uv.y < 0.0 || uv.y > 1.0 ? 6.0 : 0.0;
     return step(0.5, textureLod(uWater, clamp(uv, 0.0, 1.0), lod).r);
+  }
+  bool onPlate(vec2 xz) {
+    vec2 uv = (xz - uWaterBox.xy) * uWaterBox.zw;
+    return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
   }
 `
