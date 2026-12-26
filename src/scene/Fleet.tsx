@@ -315,6 +315,7 @@ export function Fleet({
           matrix: dummy.matrix,
           doorStyles: coach.doorStyles,
           lead: leads ? 1 : 0,
+          ac: state.serviceType === 'ac' ? 1 : 0,
           display,
           rakeId: state.rakeId,
         })

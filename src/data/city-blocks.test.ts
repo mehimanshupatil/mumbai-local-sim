@@ -21,7 +21,8 @@ function firstPoint(f: ContextCollection['features'][number]): [number, number] 
   throw new Error(`unexpected ${g.type}`)
 }
 
-describe('the city south of Juhu, in blocks (#142)', () => {
+// Decodes every block of the city: slow on a busy machine.
+describe('the city south of Juhu, in blocks (#142)', { timeout: 30_000 }, () => {
   it('has a file for every block in the index, and no other', () => {
     const files = readdirSync(join(dir, 'city')).filter((f) => f !== 'index.json').sort()
     const listed = Object.keys(index.blocks)

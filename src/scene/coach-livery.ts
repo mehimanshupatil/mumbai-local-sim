@@ -136,6 +136,16 @@ export const NON_AC = {
 }
 export type LiveryColours = typeof NON_AC
 
+/**
+ * The AC local's colours (#57), read off reference photos of WR's AC rakes:
+ * a brushed-steel grey body, a deep blue band along the waist and the cant
+ * rail, the lettering in that blue. Drawn per coach (AC_ATTRIBUTE), so one
+ * material serves both; the door panels and signs are the same.
+ */
+export const AC = { body: '#b9bdc3', band: '#2b3d99', darkLettering: '#26327a' }
+/** Per instance: 1 draws the coach in the AC colours. */
+export const AC_ATTRIBUTE = 'aAc'
+
 /** Load a coach type's texture set, e.g. `${BASE_URL}models/coach-A/`. */
 export async function loadCoachTextures(base: string): Promise<CoachTextures> {
   const loader = new TextureLoader()
@@ -188,6 +198,9 @@ export function buildLiveryMaterial(t: CoachTextures, colours: LiveryColours = N
     uYellow: c(colours.disabledYellow),
     uGreen: c(colours.ladiesGreen),
     uBlue: c(colours.ladiesBlue),
+    uBodyAc: c(AC.body),
+    uBandAc: c(AC.band),
+    uDarkAc: c(AC.darkLettering),
   }
   const material = new MeshStandardMaterial({ roughness: 0.5, metalness: 0 })
   material.name = 'livery'
@@ -201,13 +214,16 @@ export function buildLiveryMaterial(t: CoachTextures, colours: LiveryColours = N
         '#include <common>',
         `#include <common>
 attribute vec4 ${DOOR_STYLES_ATTRIBUTE};
+attribute float ${AC_ATTRIBUTE};
 varying vec4 vDoorStyles;
+varying float vAc;
 varying vec2 vAtlas;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vDoorStyles = ${DOOR_STYLES_ATTRIBUTE};
+vAc = ${AC_ATTRIBUTE};
 vAtlas = uv;`,
       )
     shader.fragmentShader = shader.fragmentShader
@@ -216,8 +232,9 @@ vAtlas = uv;`,
         `#include <common>
 uniform sampler2D tMask, tDoors, tAreas, tSigns, tShade;
 uniform vec4 uDoorX[2];
-uniform vec3 uBody, uBand, uLight, uDark, uRed, uWhite, uYellow, uGreen, uBlue;
+uniform vec3 uBody, uBand, uLight, uDark, uRed, uWhite, uYellow, uGreen, uBlue, uBodyAc, uBandAc, uDarkAc;
 varying vec4 vDoorStyles;
+varying float vAc;
 varying vec2 vAtlas;
 float doorStyle(float k) {
   return k < 0.5 ? vDoorStyles.x : k < 1.5 ? vDoorStyles.y : k < 2.5 ? vDoorStyles.z : vDoorStyles.w;
@@ -235,13 +252,13 @@ vec3 panel(float s) {
   if (s < 2.5) return uYellow;
   if (s < 3.5) return stripes(uGreen, uWhite);
   if (s < 4.5) return stripes(uRed, uWhite);
-  if (s < 5.5) return uBand;
+  if (s < 5.5) return mix(uBand, uBandAc, vAc);
   if (s < 6.5) return stripes(uBlue, uWhite);
-  return uBody;
+  return mix(uBody, uBodyAc, vAc);
 }
 vec3 livery() {
   vec3 m = texture2D(tMask, vAtlas).rgb;
-  vec3 c = mix(uBody, uBand, m.r);
+  vec3 c = mix(mix(uBody, uBodyAc, vAc), mix(uBand, uBandAc, vAc), m.r);
   // Door panels: the door this pixel belongs to, in that door's style.
   vec3 d = texture2D(tDoors, vAtlas).rgb;
   float k = doorId(d.g);
@@ -254,7 +271,7 @@ vec3 livery() {
     c = mix(c, panel(s), region);
   }
   c = mix(c, uLight, m.g);
-  c = mix(c, uDark, m.b);
+  c = mix(c, mix(uDark, uDarkAc, vAc), m.b);
   // Signs: the tile of this door's style, placed by the door's centre.
   vec4 a = texture2D(tAreas, vAtlas);
   float ka = doorId(a.g);
