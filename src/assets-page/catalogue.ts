@@ -15,7 +15,7 @@ export type Assembly = 'island' | 'butterfly' | 'side'
 
 export type Entry =
   | { kind: 'coach'; id: string; title: string; type: CoachModelType; note: string }
-  | { kind: 'rake'; id: string; title: string; cars: 12 | 15; note: string }
+  | { kind: 'rake'; id: string; title: string; cars: 12 | 15; ac?: boolean; note: string }
   | { kind: 'track'; id: string; title: string; piece: string; facts: [string, string][]; note: string }
   | { kind: 'rails'; id: string; title: string; note: string }
   | { kind: 'platform'; id: string; title: string; piece: string | null; assembly?: Assembly; facts: [string, string][]; note: string }
@@ -101,6 +101,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
     entries: [
       { kind: 'rake', id: 'rake-12', title: '12 coaches', cars: 12, note: HOW.rake },
       { kind: 'rake', id: 'rake-15', title: '15 coaches', cars: 15, note: HOW.rake },
+      { kind: 'rake', id: 'rake-12-ac', title: 'AC, 12 coaches', cars: 12, ac: true, note: `${HOW.rake} An AC Service's coaches are drawn in the AC colours (coach-livery.ts, AC).` },
     ],
   },
   {

@@ -25,7 +25,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DISPLAY_ATTRIBUTE, type DisplayAtlas } from './coach-displays'
-import { DOOR_STYLES_ATTRIBUTE, LEAD_ATTRIBUTE } from './coach-livery'
+import { AC_ATTRIBUTE, DOOR_STYLES_ATTRIBUTE, LEAD_ATTRIBUTE } from './coach-livery'
 import type { CoachModel, CoachModelType, CoachPartName } from './coach-model'
 import { COACH_EXTENT } from './rake-coaches'
 
@@ -73,6 +73,7 @@ class TierDraw {
   readonly rakeIds: string[] = []
   private readonly styles: InstancedBufferAttribute
   private readonly lead: InstancedBufferAttribute
+  private readonly ac: InstancedBufferAttribute
   private readonly display: InstancedBufferAttribute
   count = 0
 
@@ -83,11 +84,13 @@ class TierDraw {
   ) {
     this.styles = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
     this.lead = new InstancedBufferAttribute(new Float32Array(capacity), 1)
+    this.ac = new InstancedBufferAttribute(new Float32Array(capacity), 1)
     this.display = new InstancedBufferAttribute(new Float32Array(capacity), 1)
     {
       for (const { part, geometry, material: baked } of pieces) {
         geometry.setAttribute(DOOR_STYLES_ATTRIBUTE, this.styles)
         geometry.setAttribute(LEAD_ATTRIBUTE, this.lead)
+        geometry.setAttribute(AC_ATTRIBUTE, this.ac)
         geometry.setAttribute(DISPLAY_ATTRIBUTE, this.display)
         const material =
           part === 'display_left' ? (displays?.left ?? baked) : part === 'display_right' ? (displays?.right ?? baked) : baked
@@ -109,6 +112,7 @@ class TierDraw {
     const s = c.doorStyles
     this.styles.setXYZW(i, s[0], s[1], s[2], s[3])
     this.lead.setX(i, c.lead)
+    this.ac.setX(i, c.ac)
     this.display.setX(i, c.display)
     this.rakeIds[i] = c.rakeId
     return true
@@ -128,6 +132,7 @@ class TierDraw {
     }
     upload(this.styles)
     upload(this.lead)
+    upload(this.ac)
     upload(this.display)
     this.rakeIds.length = this.count
   }
@@ -140,6 +145,8 @@ export interface PlacedCoach {
   doorStyles: readonly number[]
   /** 1 on the cab coach leading its Rake. */
   lead: number
+  /** 1 on an AC Rake's coaches: drawn in the AC colours. */
+  ac: number
   /** The destination displays' cell in the DisplayAtlas. */
   display: number
   rakeId: string

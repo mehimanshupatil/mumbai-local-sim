@@ -87,7 +87,7 @@ function Coach({ type, level, doorStyles }: { type: CoachModelType; level: Level
   return <Shown objects={meshes} />
 }
 
-function Rake({ cars, level }: { cars: 12 | 15; level: Level }) {
+function Rake({ cars, level, ac }: { cars: 12 | 15; level: Level; ac: boolean }) {
   const all = useAsync(() => Promise.all((['A', 'B', 'C', 'C-plain'] as const).map(model)), [])
   const meshes = useMemo(() => {
     if (!all) return []
@@ -101,10 +101,11 @@ function Rake({ cars, level }: { cars: 12 | 15; level: Level }) {
           matrix: new Matrix4().makeTranslation(0, 0, -c.originM).multiply(new Matrix4().makeRotationY(c.turned ? Math.PI : 0)),
           doorStyles: c.doorStyles,
           lead: i === 0 ? 1 : 0,
+          ac: ac ? 1 : 0,
         }))
       return at.length ? coachMeshes(m, LEVEL_PARTS[level], at) : []
     })
-  }, [all, cars, level])
+  }, [all, cars, level, ac])
   // The leading three coaches, the rest running away behind them.
   return <Shown objects={meshes} upTo={-66} />
 }
@@ -344,7 +345,7 @@ function Viewer({ entry, level, night, doorStyles }: { entry: Entry; level: Leve
       <gridHelper args={[400, 400, night ? '#26304a' : '#b8bcc0', night ? '#1a2236' : '#cfd4d8']} position={[0, -0.001, 0]} />
       <Suspense fallback={null}>
         {entry.kind === 'coach' && <Coach type={entry.type} level={level} doorStyles={doorStyles} />}
-        {entry.kind === 'rake' && <Rake cars={entry.cars} level={level} />}
+        {entry.kind === 'rake' && <Rake cars={entry.cars} level={level} ac={!!entry.ac} />}
         {entry.kind === 'track' && <TrackPiece piece={entry.piece} />}
         {entry.kind === 'platform' && <PlatformPiece piece={entry.piece} assembly={entry.assembly} />}
         {entry.kind === 'kit' && (entry.piece ? <KitPiece kit={entry.kit} piece={entry.piece} /> : <OheTogether />)}
