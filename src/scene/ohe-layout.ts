@@ -1,7 +1,8 @@
 /**
  * Where the overhead equipment stands, and where its wires run (#115).
  *
- * Every SPAN of chainage the line is cut across, and the cut finds every
+ * Every span of chainage the line is cut across (SPAN on straight track,
+ * shorter on a curve, by its radius: SPANS), and the cut finds every
  * wired rail crossing it within CUT_REACH. The rails are grouped where they
  * run side by side (no gap wider than GROUP_GAP between neighbours). A group
  * of one or two tracks gets a mast beside each track on its outer side, with
@@ -28,13 +29,21 @@ import { RailIndex } from './platform-layout'
 import type { TrainTrack } from './track-geometry'
 
 export interface OhePlace {
+  /** The longest span, on straight track. */
   SPAN: number
+  /** [radius from, span]: the span on a curve of at least that radius, largest radius first. */
+  SPANS: [number, number][]
   MAST_GAP: number
   MAST_CLEAR: number
   CUT_REACH: number
   GROUP_GAP: number
   PORTAL_FROM: number
   PUSH: number
+  /** Share of KIND_BLOCK stretches whose cantilever masts are I-beams, per side. */
+  I_SHARE: number
+  KIND_BLOCK: number
+  /** Two portals at one cut this close (m, mast to mast) are built as one. */
+  PORTAL_MERGE: number
 }
 export interface OheWire {
   CONTACT: number
@@ -56,6 +65,8 @@ export interface Mast {
   away: Pt
   onBed: boolean
   ref: Pt
+  /** Lattice (most, and every portal's) or a rolled I-beam. */
+  kind?: 'lattice' | 'i'
 }
 /** A cantilever from its mast at (x, z), reaching `reach` toward its track (against `away`). */
 export interface Cantilever {
@@ -64,6 +75,8 @@ export interface Cantilever {
   away: Pt
   reach: number
   ref: Pt
+  /** Where the contact wire is at this support (staggered off the track's centre): the steady arm's end. */
+  contact: Pt
 }
 /** A portal's boom from `a` to `b`, and a drop over each of its tracks. */
 export interface Portal {
@@ -71,6 +84,8 @@ export interface Portal {
   b: Pt
   drops: Pt[]
   ref: Pt
+  /** Where the contact wire is under each drop: the steady arm's end. */
+  contacts: Pt[]
 }
 /**
  * An anchor mast where a wire run ends: `away` points from the wire's end to
@@ -177,8 +192,22 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
   const onBridge = (c: number) => input.crossings.some((x) => x.toM - x.fromM < 2 * P.SPAN && c > x.fromM - 15 && c < x.toM + 15)
   const supports = input.rails.map(() => [] as number[])
   const out: Ohe = { masts: [], cantilevers: [], portals: [], wires: [], anchors: [], cuts: 0, supported: 0 }
+  /** I-beam or lattice, by side and stretch: a stretch of line keeps one kind. */
+  const kindAt = (c: number, side: number): 'lattice' | 'i' => {
+    const k = Math.floor(c / P.KIND_BLOCK) * 2 + (side > 0 ? 1 : 0)
+    const h = Math.sin(k * 12.9898 + 78.233) * 43758.5453
+    return h - Math.floor(h) < P.I_SHARE ? 'i' : 'lattice'
+  }
 
-  for (let c = 0; c <= end; c += P.SPAN) {
+  /** The span from chainage c: by the curve's radius over the longest span ahead. */
+  const spanAt = (c: number) => {
+    const a = frameAt(track, layout, c, 1)
+    const b = frameAt(track, layout, Math.min(end, c + P.SPAN), 1)
+    const turn = Math.abs(Math.atan2(a.lx * b.lz - a.lz * b.lx, a.lx * b.lx + a.lz * b.lz))
+    const radius = turn > 1e-6 ? P.SPAN / turn : Infinity
+    return (P.SPANS.find(([r]) => radius >= r) ?? P.SPANS[P.SPANS.length - 1])[1]
+  }
+  for (let c = 0; c <= end; c += spanAt(c)) {
     if (onBridge(c)) continue
     out.cuts++
     const f = frameAt(track, layout, c, 1)
@@ -235,16 +264,14 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
     }
     let any = false
     const unsupported: Crossing[][] = []
+    /** This cut's portals, merged where they meet before they are built. */
+    const pending: { lo: { u: number; at: Pt; onBed: boolean }; hi: { u: number; at: Pt; onBed: boolean }; ts: Crossing[][] }[] = []
     /** A portal across these tracks, side by side in u; false if no room for a mast at either end. */
     const portal = (ts: Crossing[][], push = P.PUSH): boolean => {
       const lo = mastAt(mid(ts[0]), -1, push)
       const hi = mastAt(mid(ts[ts.length - 1]), 1, push)
       if (!lo || !hi) return false
-      const ref = at(mid(ts[Math.floor(ts.length / 2)]))
-      const away: Pt = [f.lx, f.lz]
-      out.masts.push({ x: lo.at[0], z: lo.at[1], away: [-away[0], -away[1]], onBed: lo.onBed, ref })
-      out.masts.push({ x: hi.at[0], z: hi.at[1], away, onBed: hi.onBed, ref })
-      out.portals.push({ a: lo.at, b: hi.at, drops: ts.map((t) => at(mid(t))), ref })
+      pending.push({ lo, hi, ts })
       ts.forEach(support)
       any = true
       return true
@@ -265,8 +292,8 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
           const dir = Math.sign(m.u - u)
           const away: Pt = [f.lx * dir, f.lz * dir]
           const ref = at(u)
-          out.masts.push({ x: m.at[0], z: m.at[1], away, onBed: m.onBed, ref })
-          out.cantilevers.push({ x: m.at[0], z: m.at[1], away, reach: Math.abs(m.u - u), ref })
+          out.masts.push({ x: m.at[0], z: m.at[1], away, onBed: m.onBed, ref, kind: kindAt(c, dir) })
+          out.cantilevers.push({ x: m.at[0], z: m.at[1], away, reach: Math.abs(m.u - u), ref, contact: ref })
           support(t)
           any = true
         })
@@ -275,6 +302,26 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
     // A station's tracks hemmed in by platforms: one wide portal across all
     // of them, its masts beyond the outermost platforms (a headspan's job).
     if (unsupported.length) portal(unsupported, WIDE_PUSH_M)
+    // Portals at one cut that meet or nearly meet are one long portal across all
+    // their tracks: two side by side read as one frame repeated a few metres on.
+    pending.sort((a, b) => a.lo.u - b.lo.u)
+    const merged: typeof pending = []
+    for (const p of pending) {
+      const last = merged[merged.length - 1]
+      if (last && p.lo.u - last.hi.u <= P.PORTAL_MERGE) {
+        if (p.hi.u > last.hi.u) last.hi = p.hi
+        last.ts = [...last.ts, ...p.ts]
+      } else merged.push({ ...p })
+    }
+    for (const { lo, hi, ts } of merged) {
+      ts.sort((a, b) => mid(a) - mid(b))
+      const ref = at(mid(ts[Math.floor(ts.length / 2)]))
+      const away: Pt = [f.lx, f.lz]
+      out.masts.push({ x: lo.at[0], z: lo.at[1], away: [-away[0], -away[1]], onBed: lo.onBed, ref, kind: 'lattice' })
+      out.masts.push({ x: hi.at[0], z: hi.at[1], away, onBed: hi.onBed, ref, kind: 'lattice' })
+      const drops = ts.map((t) => at(mid(t)))
+      out.portals.push({ a: lo.at, b: hi.at, drops, ref, contacts: drops })
+    }
     if (any) out.supported++
   }
 
@@ -320,6 +367,36 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
     }
     close()
   })
+
+  // Each steady arm ends where its contact wire is at the support: the
+  // nearest support sample's staggered point, within reach of the track.
+  const SUPPORT_CELL = 4
+  const supportAt = new Map<string, WireSample[]>()
+  for (const run of out.wires)
+    for (const w of run) {
+      if (!w.support) continue
+      const k = `${Math.floor(w.cat[0] / SUPPORT_CELL)},${Math.floor(w.cat[1] / SUPPORT_CELL)}`
+      const l = supportAt.get(k)
+      if (l) l.push(w)
+      else supportAt.set(k, [w])
+    }
+  const contactAt = (p: Pt): Pt => {
+    let best: WireSample | null = null
+    let bd = 1.5
+    const [cx, cz] = [Math.floor(p[0] / SUPPORT_CELL), Math.floor(p[1] / SUPPORT_CELL)]
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (const w of supportAt.get(`${cx + dx},${cz + dz}`) ?? []) {
+          const d = Math.hypot(w.cat[0] - p[0], w.cat[1] - p[1])
+          if (d < bd) {
+            bd = d
+            best = w
+          }
+        }
+    return best ? best.contact : p
+  }
+  for (const c of out.cantilevers) c.contact = contactAt(c.ref)
+  for (const p of out.portals) p.contacts = p.drops.map(contactAt)
 
   // Anchors: a run's end that meets no other run (a way split at a switch
   // carries on into the next) is a real end, and the wire is anchored there.

@@ -201,10 +201,13 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
   {
     group: 'Overhead equipment',
     entries: [
-      kit('ohe', null, 'Mast, portal and anchors, put together', [['Contact wire', `${m(O.WIRE.CONTACT)} above rail`], ['Catenary', `${m(O.WIRE.CATENARY)} above rail`], ['Span', `every ${m(O.PLACE.SPAN)}`], ['Portal', `from ${O.PLACE.PORTAL_FROM} tracks side by side`]]),
-      kit('ohe', 'mast', 'Mast', [['Height', m(O.MAST.H)], ['Section', `H, ${mm(O.MAST.FLANGE)} × ${mm(O.MAST.DEPTH)}`], ['Foundation', `${m(O.MAST.FOOT)} square`]]),
-      kit('ohe', 'cantilever', 'Cantilever', [['Built', `${m(O.CANTILEVER.REACH)} long, stretched to its track`], ['Tubes', `${mm(O.CANTILEVER.TUBE * 2)} across`]]),
-      kit('ohe', 'portal-boom', 'Portal boom', [['Section', `${mm(O.PORTAL.BOOM_W)} × ${mm(O.PORTAL.BOOM_H)}`], ['Built', '1 m long, stretched across its tracks']]),
+      kit('ohe', null, 'Mast, portal and anchors, put together', [['Contact wire', `${m(O.WIRE.CONTACT)} above rail`], ['Catenary', `${m(O.WIRE.CATENARY)} above rail`], ['Span', `${m(O.PLACE.SPAN)} on straight track, down to ${m(O.PLACE.SPANS[O.PLACE.SPANS.length - 1][1])} on tight curves`], ['Portal', `from ${O.PLACE.PORTAL_FROM} tracks side by side`]]),
+      kit('ohe', 'mast', 'Lattice mast', [['Height', m(O.MAST.H)], ['Section', `two channels, ${mm(O.MAST.LATTICE.W)} × ${mm(O.MAST.LATTICE.D)}, laced`], ['Where', 'most masts, every portal']]),
+      kit('ohe', 'mast-i', 'I-beam mast', [['Height', m(O.MAST.H)], ['Section', `I, ${mm(O.MAST.IBEAM.FLANGE)} × ${mm(O.MAST.IBEAM.DEPTH)}`], ['Where', `${Math.round(O.PLACE.I_SHARE * 100)}% of cantilever masts, by stretch`]]),
+      kit('ohe', 'cantilever', 'Cantilever, at the mast', [['Hinges', 'two, on a band round the mast'], ['Insulators', `${O.CANTILEVER.SHEDS} sheds, ${mm(O.CANTILEVER.INSULATOR[1])} long`]]),
+      kit('ohe', 'cantilever-arm', 'Cantilever tubes', [['Tubes', `top, stay and registration, ${mm(O.CANTILEVER.TUBE * 2)} across`], ['Built', 'stretched from the insulators to the track']]),
+      kit('ohe', 'cantilever-end', 'Cantilever, at the track', [['Holds', 'the catenary, and the contact wire by its steady arm'], ['Overhang', `${m(O.CANTILEVER.OVERHANG)} beyond the track`]]),
+      kit('ohe', 'portal-bay', 'Portal girder bay', [['Section', `${mm(O.PORTAL.BOOM_W)} × ${mm(O.PORTAL.BOOM_H)}, laced`], ['Built', `${m(O.PORTAL.BAY)} long, repeated across its tracks`]]),
       kit('ohe', 'drop', 'Drop', [['Where', 'under a portal boom, one over each track']]),
       kit('ohe', 'anchor', 'Anchor mast', [['Where', `where a wire run ends, ${m(O.ANCHOR.RUN)} beyond it`], ['Weights', `${O.ANCHOR.WEIGHTS}, on a pulley, keeping the wires taut`], ['Wires meet it', `${m(O.ANCHOR.CONTACT_AT)} and ${m(O.ANCHOR.CATENARY_AT)} above rail`]]),
     ],

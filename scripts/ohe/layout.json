@@ -6,16 +6,21 @@
     "CONTACT": 5.5, "CATENARY": 6.9, "SAG": 0.35, "STAGGER": 0.2, "DROPPER": 9.0
   },
   "MAST": {
-    "_": "A rolled-steel H-section mast on a concrete foundation.",
-    "H": 9.2, "FLANGE": 0.2, "DEPTH": 0.22, "T": 0.018, "FOOT": 0.5, "FOOT_H": 0.35
+    "_": "Two kinds, as the reference footage shows them along the Western line: most masts are lattice, two rolled channels side by side across the line, laced with flat bars zigzag on both faces and battened every few metres; some are a rolled I-beam. Both galvanised, light grey, standing well above the cantilever. H is from the bed to the top; a number plate faces the track PLATE_AT up. Each on a concrete foundation.",
+    "H": 10.6, "FOOT": 0.6, "FOOT_H": 0.35,
+    "LATTICE": { "W": 0.4, "D": 0.24, "CHANNEL": [0.1, 0.05], "LACE": 0.04, "LACE_T": 0.008, "PITCH": 0.45, "BATTEN": 2.4 },
+    "IBEAM": { "FLANGE": 0.2, "DEPTH": 0.3, "T": 0.018 },
+    "PLATE": { "AT": 2.6, "W": 0.26, "H": 0.36 }
   },
   "CANTILEVER": {
-    "_": "The arm reaching from a mast to its track: a stay tube to the catenary's support, a bracket tube below with the registration arm holding the contact wire, porcelain insulators where each meets the mast. Built REACH long; the sim stretches it across to the track.",
-    "REACH": 3.0, "TUBE": 0.03, "INSULATOR": [0.09, 0.45]
+    "_": "The arm reaching from a mast to its track, in three parts so only the tubes stretch (read off the reference footage; sizes round figures). At the mast: a clamp band round it and a hinge at two heights, each carrying a porcelain insulator with its sheds. Then the tubes, which the sim stretches across to the track: the top tube, level, CAT_ABOVE over the catenary; the stay rising from the lower hinge to meet it over the track; the registration tube, level, REG_ABOVE over the contact wire, clamped to the stay near the mast. At the track: the catenary's clamp under the top tube, a drop tube from the top tube down to the registration tube's end OVERHANG beyond the track, and the steady arm from there to the contact wire. Built REACH from the mast's centre to the track.",
+    "REACH": 3.0, "TUBE": 0.03, "INSULATOR": [0.07, 0.45], "SHEDS": 5,
+    "FACE": 0.24, "BAND": 0.08, "HINGE": 0.07,
+    "CAT_ABOVE": 0.18, "LOWER_ABOVE": 0.15, "REG_ABOVE": 0.3, "OVERHANG": 0.9
   },
   "PORTAL": {
-    "_": "A portal: a box-girder boom across several tracks between two masts, built 1 m long and stretched by the sim, and a drop hanging from it over each track.",
-    "BOOM_H": 0.45, "BOOM_W": 0.3, "DROP_TUBE": 0.04
+    "_": "A portal: a lattice box girder across several tracks between two masts, four angle chords laced on every face (read off the reference footage), built as one BAY and repeated by the sim across its span, and a drop hanging from it over each track. TOP: the girder's top, from the bed.",
+    "TOP": 9.7, "BOOM_H": 0.6, "BOOM_W": 0.5, "BAY": 1.2, "CHORD": 0.06, "LACE": 0.035, "DROP_TUBE": 0.04
   },
   "ANCHOR": {
     "_": "Where a wire run ends: an anchor mast beyond the end, to one side, the contact wire and catenary running down to it, each through an insulator, and a stack of weights on a pulley keeping them taut. RUN: how far beyond the wire's end the mast stands; the heights (above rail) where each wire meets it, the contact wire lifted clear of a pantograph.",
@@ -23,7 +28,8 @@
     "WEIGHTS": 8, "WEIGHT_D": 0.32, "WEIGHT_H": 0.09, "WEIGHT_TOP": 4.6, "PULLEY_D": 0.45
   },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/ohe-layout.ts reads these from kit.json).",
-    "SPAN": 54, "MAST_GAP": 2.9, "MAST_CLEAR": 2.6, "CUT_REACH": 40, "GROUP_GAP": 8, "PORTAL_FROM": 3, "PUSH": 10
+    "_": "Where the sim stands them (src/scene/ohe-layout.ts reads these from kit.json). Masts stand a span apart: SPAN (the longest, on straight track) where the line runs straight, shorter on a curve, SPANS giving each span from the radius (m) up: Indian Railways' practice of up to 72 m on straight track and shorter spans on curves, so the zigzag contact wire stays over the pantograph; the in-between figures are round approximations, not a published table. A cantilever's mast is an I-beam on I_SHARE of the KIND_BLOCK stretches of each side, lattice elsewhere and at every portal. Portals at one cut within PORTAL_MERGE of each other are built as one across all their tracks.",
+    "SPAN": 72, "SPANS": [[1800, 72], [1200, 63], [900, 58.5], [700, 54], [500, 49.5], [0, 45]], "MAST_GAP": 2.9, "MAST_CLEAR": 2.6, "CUT_REACH": 40, "GROUP_GAP": 8, "PORTAL_FROM": 3, "PUSH": 10,
+    "I_SHARE": 0.3, "KIND_BLOCK": 1000, "PORTAL_MERGE": 30
   }
 }
