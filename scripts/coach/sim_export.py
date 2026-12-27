@@ -116,3 +116,12 @@ os.makedirs(os.path.dirname(SIM_GLB), exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=SIM_GLB, export_format='GLB', export_apply=True, export_cameras=True,
                           export_image_format='NONE', export_extras=False)
 print('SIM_GLB', SIM_GLB)
+# The cab's live controls: each one's pivot and axis in the model's frame (glTF: x, z, -y).
+live_path = os.path.join(SIM_TEX, 'cab-live.json')
+if globals().get('CAB_LIVE'):
+    gl = lambda v: [round(v.x, 5), round(v.z, 5), round(-v.y, 5)]
+    with open(live_path, 'w') as f:
+        json.dump({k: {'pivot': gl(p), 'axis': gl(a)} for k, (p, a) in sorted(CAB_LIVE.items())}, f, indent=1)
+        f.write('\n')
+elif os.path.exists(live_path):
+    os.remove(live_path)

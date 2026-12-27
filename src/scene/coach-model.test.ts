@@ -21,7 +21,7 @@ const COMMON = ['ads', 'far', 'interior', 'roof', 'shell', 'underframe']
 const PARTS: Record<string, string[]> = {
   A: COMMON,
   B: [...COMMON, 'pantograph'],
-  C: [...COMMON, 'cab', 'cab_door', 'display_left', 'display_right'],
+  C: [...COMMON, 'cab', 'cab_door', 'display_left', 'display_right', 'cab_speed', 'cab_pressure', 'cab_controller', 'cab_brake'],
   'C-plain': COMMON,
 }
 // The AC twins (#57) have the same parts; their 'ads' is a wrap over the whole side (#153).

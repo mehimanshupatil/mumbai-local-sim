@@ -6,7 +6,7 @@
  * and the camera sits on this frame's train, not last frame's.
  */
 import { Matrix4 } from 'three'
-import type { CoachModelType } from './coach-model'
+import type { CoachModel, CoachModelType } from './coach-model'
 
 export interface FollowedCoach {
   type: CoachModelType
@@ -27,6 +27,11 @@ export const followedRake = {
   cabCamera: null as Matrix4 | null,
   /** The cab camera's vertical field of view, degrees. */
   cabFovDeg: 60,
+  /** Its speed this frame, and whether it stands at a platform with its doors open. */
+  speedMps: 0,
+  dwelling: false,
+  /** The cab coach models with live controls, by type (CabControls draws them in the leading cab). */
+  cabModels: new Map<CoachModelType, CoachModel>(),
 }
 
 const pool: Matrix4[] = []

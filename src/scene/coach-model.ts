@@ -49,6 +49,14 @@ export type CoachPartName =
   | 'display_left'
   | 'display_right'
   | 'far'
+  | CabLivePart
+
+/** The cab's controls the sim moves in the followed Rake's leading cab (#131): drawn there only. */
+export type CabLivePart = 'cab_speed' | 'cab_pressure' | 'cab_controller' | 'cab_brake'
+export const CAB_LIVE_PARTS: readonly CabLivePart[] = ['cab_speed', 'cab_pressure', 'cab_controller', 'cab_brake']
+
+/** Where each live control turns, in the coach's frame (cab.py writes it as cab-live.json). */
+export type CabLive = Partial<Record<CabLivePart, { pivot: [number, number, number]; axis: [number, number, number] }>>
 
 export interface CoachPiece {
   geometry: BufferGeometry
@@ -64,6 +72,8 @@ export interface CoachModel {
   cabFovDeg: number | null
   textures: CoachTextures
   livery: Material
+  /** An end cab coach's live controls: where each turns. */
+  live: CabLive | null
 }
 
 /** Plain float attributes: quantized ones cannot take the node's transform. */
@@ -112,11 +122,22 @@ export async function loadCoachModel(type: CoachModelType, colours: LiveryColour
       // glass, which hides its saloon, near and far alike (coach-livery.ts).
       const lit =
         node.name === 'interior' ||
+        (node.name === 'cab' && (material.name === 'cab_screen' || material.name === 'cab_readout')) ||
         (node.name === 'far' && material.name === 'far_window') ||
         ((node.name === 'shell' || node.name === 'far') && material.name === 'glass')
       pieces.push({ geometry, material: lit ? saloonLight(material) : material })
     })
     if (pieces.length) parts.set(node.name as CoachPartName, pieces)
   }
-  return { type, parts, cabCamera, cabFovDeg, textures, livery }
+  const live = parts.has('cab') ? await loadCabLive(`${base}/cab-live.json`) : null
+  return { type, parts, cabCamera, cabFovDeg, textures, livery, live }
+}
+
+async function loadCabLive(url: string): Promise<CabLive | null> {
+  try {
+    const r = await fetch(url)
+    return r.ok ? ((await r.json()) as CabLive) : null
+  } catch {
+    return null
+  }
 }

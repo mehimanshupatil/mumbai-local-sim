@@ -18,6 +18,7 @@ import { faceTracks, network, timetables, trackLayout, type Focus } from '../app
 import { Atmosphere } from './Atmosphere'
 import { AudioRig } from './AudioRig'
 import { Bridges } from './Bridges'
+import { CabControls } from './CabControls'
 import { CameraRig, type ControlsLike } from './CameraRig'
 import { Effects } from './Effects'
 import { useSimDaylight } from './daylight'
@@ -230,6 +231,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
               onFocus({ mode: 'follow', trainId, view: focus.mode === 'follow' ? focus.view : undefined })
             }}
           />
+          {/* After Fleet: the followed Rake's leading cab's live controls, posed where Fleet drew it. */}
+          <CabControls />
           {/* After the components that register labels: one pass decides
               which Station names are visible this frame. */}
           <DevCamera controls={controlsRef as React.RefObject<ControlsLike | null>} />
