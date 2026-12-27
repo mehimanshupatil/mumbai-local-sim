@@ -8,6 +8,8 @@ import { LevelCrossings } from './LevelCrossings'
 import { CarSheds } from './CarSheds'
 import { LinesideSigns } from './LinesideSigns'
 import { Signals } from './Signals'
+import { StationGlow } from './StationGlow'
+import { Headlight } from './Headlight'
 import { LinesideEquipment } from './LinesideEquipment'
 import { Overhead } from './Overhead'
 import { stopKey, stopMarks } from './stop-marks'
@@ -209,6 +211,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
               live={liveBoards ?? undefined}
             />
           )}
+          {railwayContext && <StationGlow platforms={railwayContext.platforms} heightfield={heightfield} night={daylight.night} />}
           <SimClockDriver />
           <CueDriver />
           <AudioRig
@@ -232,6 +235,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
               onFocus({ mode: 'follow', trainId, view: focus.mode === 'follow' ? focus.view : undefined })
             }}
           />
+          {/* After Fleet: the followed Rake's headlight down the track ahead. */}
+          <Headlight night={daylight.night} />
           {/* After Fleet: the followed Rake's leading cab's live controls, posed where Fleet drew it. */}
           <CabControls />
           {/* After Fleet: the signals show aspects from where it drew the trains this frame. */}

@@ -90,7 +90,7 @@ const SUN: [number, string][] = [
 ]
 /** Light from the whole sky: cool at night, violet in the blue hour, peach at sunrise, warm white by day. */
 const AMBIENT: [number, string][] = [
-  [-18, '#3f5277'],
+  [-18, '#4a5f88'],
   [-8, '#5d6a9a'],
   [-2, '#9a86a8'],
   [3, '#e8c2a6'],
@@ -147,7 +147,7 @@ export function computeDaylight(hour: number, epochDay: number, weather: Weather
   const moonDir = toward(moon, 200, 20)
   const w = smooth(-6, -1, e)
   const sunPos: [number, number, number] = [0, 1, 2].map((i) => sunDir[i] * w + moonDir[i] * (1 - w)) as [number, number, number]
-  const moonStrength = 0.22 + 0.35 * moon.illuminated * smooth(-5, 15, moon.elevationDeg)
+  const moonStrength = 0.3 + 0.35 * moon.illuminated * smooth(-5, 15, moon.elevationDeg)
   const sunColor = ramp(SUN, e).lerp(new Color(MOONLIGHT), 1 - w)
   const sky = ramp(SKY, e)
   const zenith = ramp(ZENITH, e)
@@ -161,7 +161,8 @@ export function computeDaylight(hour: number, epochDay: number, weather: Weather
     sky.lerp(new Color(WINTER_HAZE), 0.25 * smooth(3, 25, e))
   }
   const sunIntensity = 1.8 * smooth(-1, 35, e) + moonStrength * (1 - w)
-  const ambientIntensity = 0.36 + 0.28 * smooth(-10, 15, e)
+  // Night is lifted well above black: a city's sky glow, so the streets and the railway read without a lamp.
+  const ambientIntensity = 0.58 + 0.06 * smooth(-10, 15, e)
 
   return {
     night,

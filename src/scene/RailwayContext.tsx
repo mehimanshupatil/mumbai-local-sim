@@ -247,8 +247,8 @@ export function RailwayContext({
       ballast: new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }),
       // Hidden near the camera, where the track kit lays real rails (TrackKit.tsx).
       rails: holedForNearTrack(new MeshStandardMaterial({ map: texture, roughness: 0.95 })),
-      // Lit by the nearest Station's tubes after dark (tube-light.ts).
-      platforms: withTubeLight(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide })),
+      // Lit by the nearest Stations' tubes after dark, and glowing faintly from afar where none is built (tube-light.ts).
+      platforms: withTubeLight(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide }), { farGlow: true }),
     }),
     [texture],
   )

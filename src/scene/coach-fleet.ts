@@ -25,7 +25,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DISPLAY_ATTRIBUTE, type DisplayAtlas } from './coach-displays'
-import { AC_ATTRIBUTE, DOOR_STYLES_ATTRIBUTE, LEAD_ATTRIBUTE } from './coach-livery'
+import { AC_ATTRIBUTE, DOOR_STYLES_ATTRIBUTE, LAMP_UNIFORMS, LEAD_ATTRIBUTE } from './coach-livery'
 import type { CoachModel, CoachModelType, CoachPartName } from './coach-model'
 import { COACH_EXTENT } from './rake-coaches'
 
@@ -36,8 +36,8 @@ export const INTERIOR_M = 90
 /** Past this a coach is a few pixels long, and drawn as a box (ADR 0005: the rake markers say where it is). */
 export const BOX_M = 1500
 
-type Tier = 'near' | 'interior' | 'far' | 'box'
-export const TIER_PARTS: Record<Exclude<Tier, 'box'>, CoachPartName[]> = {
+type Tier = 'near' | 'interior' | 'panes' | 'far' | 'box'
+export const TIER_PARTS: Record<Exclude<Tier, 'box' | 'panes'>, CoachPartName[]> = {
   near: ['shell', 'roof', 'underframe', 'pantograph', 'cab', 'cab_door', 'display_left', 'display_right', 'ads'],
   interior: ['interior'],
   far: ['far'],
@@ -47,21 +47,42 @@ const PICKED: string[] = ['shell', 'far', 'box']
 /** Every instanced mesh here moves every frame; one sphere holding the whole corridor saves recomputing it per frame (three.js sorts and raycasts by it). */
 const EVERYWHERE = new Sphere(new Vector3(), 1e6)
 
-/** A coach as a box in its colours, seen from kilometres off: underframe, body, roof. */
+/** The window panes' material name in a coach's far version: drawn over a near coach's openings at night when its saloon is not (the `panes` tier). */
+const PANE_MATERIAL = 'far_window'
+/** A coach as a box in its colours, seen from kilometres off: underframe, body, roof, and a band of windows, lit at night. */
 function boxCoach(minZ: number, maxZ: number): BufferGeometry {
-  const slab = (y0: number, y1: number, w: number, hex: number) => {
-    const g = new BoxGeometry(w, y1 - y0, maxZ - minZ).toNonIndexed()
+  const slab = (y0: number, y1: number, w: number, hex: number, glow = 0) => {
+    const g = new BoxGeometry(w, y1 - y0, maxZ - minZ - (glow ? 1.2 : 0)).toNonIndexed()
     g.translate(0, (y0 + y1) / 2, (minZ + maxZ) / 2)
     g.deleteAttribute('uv')
     const c = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
-    g.setAttribute('color', new Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => c).flat(), 3))
+    const n = g.attributes.position.count
+    g.setAttribute('color', new Float32BufferAttribute(Array.from({ length: n }, () => c).flat(), 3))
+    g.setAttribute('aGlow', new Float32BufferAttribute(new Array(n).fill(glow), 1))
     return g
   }
-  return mergeGeometries([slab(0.45, 1.0, 2.9, 0x2c2a28), slab(1.0, 3.62, 3.66, 0xd8d2be), slab(3.62, 4.05, 3.4, 0x8a8c8f)])
+  return mergeGeometries([
+    slab(0.45, 1.0, 2.9, 0x2c2a28),
+    slab(1.0, 3.62, 3.66, 0xd8d2be),
+    slab(1.75, 2.6, 3.7, 0x2a2b2c, 1),
+    slab(3.62, 4.05, 3.4, 0x8a8c8f),
+  ])
 }
 const boxMaterial = new MeshLambertMaterial({ vertexColors: true })
+boxMaterial.onBeforeCompile = (shader) => {
+  shader.uniforms.uNight = LAMP_UNIFORMS.uNight
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;')
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform float uNight;')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * uNight * vec3(1.0, 0.86, 0.62) * 1.1;')
+}
+boxMaterial.customProgramCacheKey = () => 'coach-box-glow'
 /** Coaches a tier can hold beyond the far one, which holds every Rake's. */
 const CAPACITY: Record<'near' | 'interior', number> = { near: 160, interior: 48 }
+/** Night enough for the saloons' lights to be on (LAMP_UNIFORMS.uNight). */
+const LIT_FROM = 0.03
 /** Half a coach's length and a little: the sphere a coach is culled by. */
 const COACH_RADIUS_M = 13.5
 
@@ -177,11 +198,17 @@ export class CoachFleet {
       const tiers = {
         near: new TierDraw(pieces(TIER_PARTS.near), Math.min(CAPACITY.near, cap), displays),
         interior: new TierDraw(pieces(TIER_PARTS.interior), Math.min(CAPACITY.interior, cap), displays),
+        // A near coach past INTERIOR_M shows its window openings empty: at night its far version's lit panes fill them.
+        panes: new TierDraw(
+          (model.parts.get('far') ?? []).filter((p) => p.material.name === PANE_MATERIAL).map((p) => ({ part: 'panes', geometry: p.geometry.clone(), material: p.material })),
+          Math.min(CAPACITY.near, cap),
+          displays,
+        ),
         far: new TierDraw(pieces(TIER_PARTS.far), cap, displays),
         box: new TierDraw([{ part: 'box', geometry: boxCoach(minZ, maxZ), material: boxMaterial }], cap, displays),
       }
       this.tiers.set(model.type, tiers)
-      for (const tier of Object.values(tiers)) this.group.add(...tier.meshes)
+      for (const tier of Object.values(tiers)) if (tier.meshes.length) this.group.add(...tier.meshes)
       this.shadowLocal.set(
         model.type,
         new Matrix4().makeTranslation(0, 0.02, (minZ + maxZ) / 2).multiply(new Matrix4().makeScale(3.4, 1, maxZ - minZ)),
@@ -226,6 +253,7 @@ export class CoachFleet {
     const near = d < NEAR_M && tiers.near.add(c)
     if (!near) (d < BOX_M ? tiers.far : tiers.box).add(c)
     if (near && d < INTERIOR_M) tiers.interior.add(c)
+    else if (near && LAMP_UNIFORMS.uNight.value > LIT_FROM) tiers.panes.add(c)
     if (this.shadows < this.shadowCapacity) {
       this.shadow.setMatrixAt(this.shadows++, this.shadowMatrix.multiplyMatrices(c.matrix, this.shadowLocal.get(c.type)!))
     }

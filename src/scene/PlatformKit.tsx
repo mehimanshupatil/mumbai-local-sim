@@ -50,6 +50,8 @@ const NEAR_M = 1400
 const SHOW_BELOW_M = 700
 /** The tubes' light on the platforms at full night (tube-light.ts). */
 const TUBE_STRENGTH = 7
+/** A platform's glow from afar at full night, where its Station's kit is not built (tube-light.ts' farGlow). */
+const FAR_GLOW = 0.9
 
 /** A built Station's boards go live within this of the camera (#171); further off they show their idle faces. */
 const LIVE_M = 700
@@ -693,6 +695,7 @@ export function PlatformKit({
     if (k) for (const t of k.tubes) t.emissiveIntensity = night * 2.5
     const on = night > 0.03
     TUBE_UNIFORMS.uTubeLight.value = on ? TUBE_STRENGTH * night : 0
+    TUBE_UNIFORMS.uFarGlow.value = on ? FAR_GLOW * night : 0
     if (!on || frame.current++ % 6) return
     const { x, z } = camera.position
     const shown = stations

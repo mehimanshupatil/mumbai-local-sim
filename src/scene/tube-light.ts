@@ -38,6 +38,8 @@ export const TUBE_UNIFORMS = {
   uLitRect: { value: Array.from({ length: LIT_MAPS }, () => new Vector4(0, 0, 0, 0)) },
   uLitY: { value: new Vector4(0, 0, 0, 0) },
   uTubeLight: { value: 0 },
+  /** With farGlow: the light on a platform's top where no Station's map reaches (0 by day). */
+  uFarGlow: { value: 0 },
 }
 
 /** The light map of a Station's tubes (x, y, z in turn); null if it has none. */
@@ -94,8 +96,12 @@ export function bindTubeLightMaps(maps: TubeLightMap[]) {
   }
 }
 
-/** A material lit by the tubes too, in place (chained onto its own onBeforeCompile). Idempotent. */
-export function withTubeLight<M extends Material>(m: M): M {
+/**
+ * A material lit by the tubes too, in place (chained onto its own onBeforeCompile). Idempotent.
+ * With farGlow, its upward faces outside every bound map glow by uFarGlow, as a Station's
+ * platforms seen from afar, whose kit and map are not built (the platforms' ribbons).
+ */
+export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}): M {
   const std = m as unknown as MeshStandardMaterial
   if (!std.isMeshStandardMaterial || m.userData.tubeLit) return m
   m.userData.tubeLit = true
@@ -107,6 +113,7 @@ export function withTubeLight<M extends Material>(m: M): M {
     shader.uniforms.uLitRect = TUBE_UNIFORMS.uLitRect
     shader.uniforms.uLitY = TUBE_UNIFORMS.uLitY
     shader.uniforms.uTubeLight = TUBE_UNIFORMS.uTubeLight
+    shader.uniforms.uFarGlow = TUBE_UNIFORMS.uFarGlow
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;')
       .replace(
@@ -138,7 +145,7 @@ export function withTubeLight<M extends Material>(m: M): M {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;\nuniform sampler2D uLitMap[${LIT_MAPS}];\nuniform vec4 uLitRect[${LIT_MAPS}];\nuniform vec4 uLitY;\nuniform float uTubeLight;`,
+        `#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;\nuniform sampler2D uLitMap[${LIT_MAPS}];\nuniform vec4 uLitRect[${LIT_MAPS}];\nuniform vec4 uLitY;\nuniform float uTubeLight;\nuniform float uFarGlow;`,
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -150,16 +157,19 @@ export function withTubeLight<M extends Material>(m: M): M {
           if (floorLit > 0.0) {
             vec3 n = normalize(vTubeNormal);
             float dy = tubeY - vTubeWorld.y;
-            // Facing the tubes (up below them, down above them) takes it all; a wall about half; a face turned away a little.
-            float facing = 0.2 + 0.8 * max(n.y * sign(dy), 0.0) + 0.35 * (1.0 - abs(n.y));
+            // Facing the tubes (up below them, down above them) takes it all; a wall about half.
+            // A face turned away (a roof's top, above its tubes) none.
+            float toward = n.y * sign(dy);
+            float facing = toward < -0.5 ? 0.0 : 0.2 + 0.8 * max(toward, 0.0) + 0.35 * (1.0 - abs(n.y));
             // Nearer the tubes' height than the floor is, brighter, as the falloff would make it.
             float near = clamp((${(FLOOR_BELOW_M * FLOOR_BELOW_M + 1).toFixed(2)}) / (dy * dy + 1.0), 0.0, 1.4);
             reflectedLight.directDiffuse += diffuseColor.rgb * uTubeLight * floorLit * facing * near;
-          }
+          }${farGlow ? `
+          else if (normalize(vTubeNormal).y > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * uFarGlow;` : ''}
         }`,
       )
   }
-  m.customProgramCacheKey = () => `${prevKey()}|tube-lit-map`
+  m.customProgramCacheKey = () => `${prevKey()}|tube-lit-map${farGlow ? '-far' : ''}`
   m.needsUpdate = true
   return m
 }

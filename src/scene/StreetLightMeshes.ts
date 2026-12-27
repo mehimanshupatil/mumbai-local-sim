@@ -109,21 +109,25 @@ function spot(falloff: number): CanvasTexture {
 }
 
 /** Points drawn GLOW_M across up close and never under GLOW_MIN_PX (with three's log-depth chunks: the scene's depth buffer is logarithmic). */
-function glowMaterial(): ShaderMaterial {
+/** farFloor: how dim a glow held at minPx may go (1: never dimmed); nearFade: it fades out nearer the camera than this, metres (0: never). */
+export function glowMaterial(colour: Color = LAMP_ON, minPx = GLOW_MIN_PX, farFloor = 0.4, nearFade = 0): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { uMap: { value: spot(0.3) }, uColour: { value: LAMP_ON.clone() }, uNight: { value: 0 }, uScale: { value: 600 }, uMinPx: { value: GLOW_MIN_PX } },
+    uniforms: { uMap: { value: spot(0.3) }, uColour: { value: colour.clone() }, uNight: { value: 0 }, uScale: { value: 600 }, uMinPx: { value: minPx }, uFarFloor: { value: farFloor }, uNearFade: { value: nearFade } },
     vertexShader: /* glsl */ `
       #include <common>
       #include <logdepthbuf_pars_vertex>
       attribute float size;
       uniform float uScale;
       uniform float uMinPx;
+      uniform float uFarFloor;
+      uniform float uNearFade;
       varying float vFar;
       void main() {
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        float nearFade = uNearFade > 0.0 ? smoothstep(uNearFade * 0.5, uNearFade, -mvPosition.z) : 1.0;
         float px = size * uScale / -mvPosition.z;
         // Held at uMinPx far off, and dimmed as it would have shrunk, so a dense street does not add up to a white smear.
-        vFar = clamp(px / uMinPx, 0.4, 1.0);
+        vFar = clamp(px / uMinPx, uFarFloor, 1.0) * nearFade;
         gl_PointSize = max(uMinPx, px);
         gl_Position = projectionMatrix * mvPosition;
         #include <logdepthbuf_vertex>
