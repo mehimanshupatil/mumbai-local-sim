@@ -59,6 +59,15 @@ const DOOR_STYLE_NAMES = [
   'Luggage',
 ]
 
+/** The styles an AC coach's doors can take: an AC local marks only its ladies' and divyangjan compartments. */
+const AC_STYLES = [0, 2, 3]
+/** A door style as an AC coach shows it: ladies of any class as ladies, the rest plain (rake-coaches.ts AC_DOOR_STYLE). */
+const acStyle = (s: number) => (s === 2 ? 2 : s === 3 || s === 4 || s === 6 ? 3 : 0)
+const AC_STYLE_NAMES: Record<number, string> = { 0: 'Plain', 2: 'Divyangjan', 3: 'Ladies' }
+
+/** The parts a coach is drawn with at a level, its ads left out when they are hidden. */
+const partsAt = (level: Level, ads: boolean) => LEVEL_PARTS[level].filter((p) => ads || p !== 'ads')
+
 const models = new Map<CoachModelType, Promise<CoachModel>>()
 const model = (t: CoachModelType) => {
   if (!models.has(t)) models.set(t, loadCoachModel(t))
@@ -79,20 +88,20 @@ function useAsync<T>(make: () => Promise<T>, deps: unknown[]): T | null {
   return v
 }
 
-function Coach({ type, level, doorStyles }: { type: CoachModelType; level: Level; doorStyles: number[] }) {
+function Coach({ type, level, doorStyles, ads }: { type: CoachModelType; level: Level; doorStyles: number[]; ads: boolean }) {
   const m = useAsync(() => model(type), [type])
   const meshes = useMemo(
-    () => (m ? coachMeshes(m, LEVEL_PARTS[level], [{ matrix: new Matrix4(), doorStyles, lead: type === 'C' || type === 'C-ac' ? 1 : 0, ac: type.endsWith('-ac') ? 1 : 0 }]) : []),
-    [m, level, doorStyles, type],
+    () => (m ? coachMeshes(m, partsAt(level, ads), [{ matrix: new Matrix4(), doorStyles, lead: type === 'C' || type === 'C-ac' ? 1 : 0, ac: type.endsWith('-ac') ? 1 : 0 }]) : []),
+    [m, level, doorStyles, type, ads],
   )
   return <Shown objects={meshes} />
 }
 
-function Rake({ cars, level, ac }: { cars: 12 | 15; level: Level; ac: boolean }) {
+function Rake({ cars, level, ac, ads }: { cars: 12 | 15; level: Level; ac: boolean; ads: boolean }) {
   const all = useAsync(() => Promise.all(BASE_COACH_TYPES.map((t) => model(ac ? `${t}-ac` : t))), [ac])
   const meshes = useMemo(() => {
     if (!all) return []
-    const coaches = rakeCoaches(cars)
+    const coaches = rakeCoaches(cars, ac)
     return all.flatMap((m) => {
       const at: Placement[] = coaches
         .map((c, i) => ({ c, i }))
@@ -104,9 +113,9 @@ function Rake({ cars, level, ac }: { cars: 12 | 15; level: Level; ac: boolean })
           lead: i === 0 ? 1 : 0,
           ac: ac ? 1 : 0,
         }))
-      return at.length ? coachMeshes(m, LEVEL_PARTS[level], at) : []
+      return at.length ? coachMeshes(m, partsAt(level, ads), at) : []
     })
-  }, [all, cars, level, ac])
+  }, [all, cars, level, ac, ads])
   // The leading three coaches, the rest running away behind them.
   return <Shown objects={meshes} upTo={-66} />
 }
@@ -376,7 +385,7 @@ function Shown({ objects, upTo }: { objects: Object3D[]; upTo?: number }) {
   )
 }
 
-function Viewer({ entry, level, night, doorStyles }: { entry: Entry; level: Level; night: boolean; doorStyles: number[] }) {
+function Viewer({ entry, level, night, doorStyles, ads }: { entry: Entry; level: Level; night: boolean; doorStyles: number[]; ads: boolean }) {
   LAMP_UNIFORMS.uNight.value = night ? 1 : 0
   return (
     <Canvas camera={{ position: [18, 8, 18], fov: 35, near: 0.05, far: 2000 }} dpr={[1, 2]}>
@@ -385,8 +394,8 @@ function Viewer({ entry, level, night, doorStyles }: { entry: Entry; level: Leve
       <directionalLight position={[20, 30, 12]} intensity={night ? 0.35 : 1.8} color={night ? '#a9c4e6' : '#fff4e2'} />
       <gridHelper args={[400, 400, night ? '#26304a' : '#b8bcc0', night ? '#1a2236' : '#cfd4d8']} position={[0, -0.001, 0]} />
       <Suspense fallback={null}>
-        {entry.kind === 'coach' && <Coach type={entry.type} level={level} doorStyles={doorStyles} />}
-        {entry.kind === 'rake' && <Rake cars={entry.cars} level={level} ac={!!entry.ac} />}
+        {entry.kind === 'coach' && <Coach type={entry.type} level={level} doorStyles={doorStyles} ads={ads} />}
+        {entry.kind === 'rake' && <Rake cars={entry.cars} level={level} ac={!!entry.ac} ads={ads} />}
         {entry.kind === 'track' && <TrackPiece piece={entry.piece} />}
         {entry.kind === 'platform' && <PlatformPiece piece={entry.piece} assembly={entry.assembly} />}
         {entry.kind === 'kit' && (entry.piece ? <KitPiece kit={entry.kit} piece={entry.piece} /> : <OheTogether />)}
@@ -404,6 +413,7 @@ export function AssetsPage() {
   const [level, setLevel] = useState<Level>('saloon')
   const [night, setNight] = useState(false)
   const [doors, setDoors] = useState([2, 3, 3, 8])
+  const [ads, setAds] = useState(true)
   useEffect(() => {
     history.replaceState(null, '', `#${id}`)
   }, [id])
@@ -415,6 +425,9 @@ export function AssetsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const isCoach = entry.kind === 'coach' || entry.kind === 'rake'
+  const acCoach = entry.kind === 'coach' && entry.type.endsWith('-ac')
+  // An AC coach shows the doors as an AC local marks them; the choices are kept for the others.
+  const shownDoors = acCoach ? doors.map(acStyle) : doors
 
   return (
     <div className="assets">
@@ -436,7 +449,7 @@ export function AssetsPage() {
       </nav>
       <main className="assets-main">
         <div className="assets-stage">
-          {entry.kind === 'rails' ? <RailsPlan /> : <Viewer entry={entry} level={level} night={night} doorStyles={doors} />}
+          {entry.kind === 'rails' ? <RailsPlan /> : <Viewer entry={entry} level={level} night={night} doorStyles={shownDoors} ads={ads} />}
         </div>
         <aside className="assets-info">
           <h2>{entry.title}</h2>
@@ -450,20 +463,29 @@ export function AssetsPage() {
               <button className={night ? 'active' : ''} onClick={() => setNight(!night)}>
                 {night ? 'Night' : 'Day'}
               </button>
+              <button className={ads ? 'active' : ''} aria-pressed={ads} onClick={() => setAds(!ads)}>
+                Ads
+              </button>
               <p>{LEVEL_NOTE[level]}</p>
             </div>
           )}
           {entry.kind === 'coach' && (
             <div className="assets-doors">
-              {doors.map((s, k) => (
+              {shownDoors.map((s, k) => (
                 <label key={k}>
                   Door {k + 1}{' '}
                   <select value={s} onChange={(e) => setDoors(doors.map((d, j) => (j === k ? Number(e.target.value) : d)))}>
-                    {DOOR_STYLE_NAMES.map((n, i) => (
-                      <option key={i} value={i}>
-                        {n}
-                      </option>
-                    ))}
+                    {acCoach
+                      ? AC_STYLES.map((i) => (
+                          <option key={i} value={i}>
+                            {AC_STYLE_NAMES[i]}
+                          </option>
+                        ))
+                      : DOOR_STYLE_NAMES.map((n, i) => (
+                          <option key={i} value={i}>
+                            {n}
+                          </option>
+                        ))}
                   </select>
                 </label>
               ))}

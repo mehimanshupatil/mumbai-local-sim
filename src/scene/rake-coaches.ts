@@ -55,6 +55,20 @@ export const DOOR_STYLE: Record<Kind, number> = {
   luggage: 8,
 }
 
+/**
+ * An AC Rake runs the same Plan, but an AC local has no classes: only its ladies' and
+ * divyangjan compartments are marked (textures.mjs AC_STYLES); the rest are plain.
+ */
+export const AC_DOOR_STYLE: Record<Kind, number> = {
+  general: 0,
+  first: 0,
+  divyangjan: 2,
+  'ladies-second': 3,
+  'ladies-first': 3,
+  senior: 0,
+  luggage: 0,
+}
+
 export interface RakeCoach {
   /** The model: an inner C is drawn as C-plain, with no cab (an AC Rake draws each as its `-ac` twin). */
   type: BaseCoachType
@@ -68,7 +82,8 @@ export interface RakeCoach {
 
 const UNIT = 3
 
-function build(cars: RakeLength): RakeCoach[] {
+function build(cars: RakeLength, ac: boolean): RakeCoach[] {
+  const style = ac ? AC_DOOR_STYLE : DOOR_STYLE
   const plan = (rakePlan.plans as Record<string, PlanCoach[]>)[String(cars)]
   if (!plan) throw new Error(`no Rake Plan for ${cars} coaches`)
   let cursor = 0
@@ -84,7 +99,7 @@ function build(cars: RakeLength): RakeCoach[] {
     const fromSouth = [
       ...Array.from({ length: nSouth }, (_, j) => c.south[Math.min(j, c.south.length - 1)]),
       ...Array.from({ length: nNorth }, (_, j) => c.north[Math.min(j, c.north.length - 1)]),
-    ].map((k) => DOOR_STYLE[k])
+    ].map((k) => style[k])
     // The model counts from its +Z end, which faces south unless it is turned.
     const own = turned ? fromSouth.reverse() : fromSouth
     const doorStyles = [0, 1, 2, 3].map((k) => own[k] ?? 0) as RakeCoach['doorStyles']
@@ -96,11 +111,12 @@ function build(cars: RakeLength): RakeCoach[] {
   })
 }
 
-const RAKES: Record<RakeLength, readonly RakeCoach[]> = { 12: build(12), 15: build(15) }
+const RAKES: Record<RakeLength, readonly RakeCoach[]> = { 12: build(12, false), 15: build(15, false) }
+const AC_RAKES: Record<RakeLength, readonly RakeCoach[]> = { 12: build(12, true), 15: build(15, true) }
 
-/** The coaches of a Rake, Churchgate end first. */
-export function rakeCoaches(cars: RakeLength): readonly RakeCoach[] {
-  return RAKES[cars]
+/** The coaches of a Rake, Churchgate end first; an AC Rake's with only its ladies' and divyangjan doors marked. */
+export function rakeCoaches(cars: RakeLength, ac = false): readonly RakeCoach[] {
+  return (ac ? AC_RAKES : RAKES)[cars]
 }
 
 /** A Rake's length, nose to nose. */

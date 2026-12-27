@@ -207,6 +207,13 @@ const LADIES = {
   second: [['द्वितीय श्रेणी - फक्त स्त्रियांसाठी', 'सकाळी ७ ते रात्री ११ पर्यंत'], ['दूसरा दर्जा - केवल महिलाओं के लिए', 'सुबह ७ से रात्रि ११ तक'], ['SECOND CLASS FOR LADIES ONLY', 'FROM 7 AM TO 11 PM']],
   first: [['प्रथम श्रेणी - फक्त स्त्रियांसाठी', 'सकाळी ५:३० ते रात्री ११ पर्यंत'], ['पहला दर्जा - केवल महिलाओं के लिए', 'सुबह ५:३० से रात्रि ११ तक'], ['FIRST CLASS FOR LADIES ONLY', '5:30 AM TO 11:00 PM']],
 }
+// An AC local has no classes: only its ladies' and divyangjan compartments are marked,
+// with no class plate, and the ladies' board names no class or hours.
+const AC_LADIES = [['वातानुकूलित', 'फक्त स्त्रियांसाठी'], ['वातानुकूलित', 'केवल महिलाओं के लिए'], ['AIR CONDITIONED', 'FOR LADIES ONLY']]
+const AC_STYLES = {
+  disabled: (d) => boards(signLeft(d), ['icons', RESERVED, PREGNANCY]) + boards(signRight(d), ['icons', ACT]),
+  'ladies-second': (d) => portrait(signLeft(d)) + ladiesBoard(d + Lo.DOOR_W / 2 + 0.06, AC_LADIES),
+}
 // Styles, in style-number order: 0 second, 1 first, 2 disabled, 3 ladies second (green),
 // 4 ladies first 24 h (red), 5 second violet, 6 ladies first (blue), 7 senior citizens,
 // 8 luggage compartment (plain panels; the board beside the door says so).
@@ -223,9 +230,12 @@ const STYLES = {
 }
 // Art common to every style: the flag by the middle door.
 const common = (S) => flag(S.m > 0 ? S.DOORS[Lo.DOORS.length - 2] + Lo.DOOR_W / 2 + PW + 0.1 : S.DOORS[Lo.DOORS.length - 2] - Lo.DOOR_W / 2 - PW - 0.3, 3.12)
-// The AC coach has no classes, so no class marks or boards by its doors (#153).
-const art = Object.fromEntries(Object.entries(STYLES).map(([k, f]) =>
-  [k, svg(SIDES.map((S, i) => `${sideAt(i)}${common(S)}${AC ? '' : S.DOORS.map(f).join('')}</g>`).join(''), 'transparent')]))
+// The AC coach has no classes (#153): only its ladies' and divyangjan doors are marked (AC_STYLES).
+const styleArt = (k, f) => (AC ? AC_STYLES[k] : f)
+const art = Object.fromEntries(Object.entries(STYLES).map(([k, f]) => {
+  const g = styleArt(k, f)
+  return [k, svg(SIDES.map((S, i) => `${sideAt(i)}${common(S)}${g ? S.DOORS.map(g).join('') : ''}</g>`).join(''), 'transparent')]
+}))
 // Each door's neighbourhood, one channel per door: where its style's art applies.
 const areas = svg(SIDES.map((S, k) => `${sideAt(k)}
   ${S.DOORS.map((d, i) => rect(d - Lo.DOOR_W / 2 - PW - 0.1, d + Lo.DOOR_W / 2 + PW + 0.1, Lo.BAND[1], Lo.LINE[0], `fill="rgb(255,${Math.round(((i + 1) * 255) / 4)},0)"`)).join('')}
@@ -239,7 +249,10 @@ const areas = svg(SIDES.map((S, k) => `${sideAt(k)}
 const SIGN = { W: 2048, TW: Lo.DOOR_W + 2 * PW + 0.2, Z: [Lo.BAND[1], Lo.LINE[0]] }
 const signsSvg = (() => {
   const cell = SIGN.W / 3, th = SIGN.Z[1] - SIGN.Z[0]
-  const tiles = Object.values(STYLES).map((f, i) => `<g transform="translate(${(i % 3) * cell} ${Math.floor(i / 3) * cell}) scale(${cell / SIGN.TW} ${cell / th}) translate(${-(Lo.L / 2 - SIGN.TW / 2)} ${-Y(SIGN.Z[1])})">${AC ? "" : f(0)}</g>`)
+  const tiles = Object.entries(STYLES).map(([k, f], i) => {
+    const g = styleArt(k, f)
+    return `<g transform="translate(${(i % 3) * cell} ${Math.floor(i / 3) * cell}) scale(${cell / SIGN.TW} ${cell / th}) translate(${-(Lo.L / 2 - SIGN.TW / 2)} ${-Y(SIGN.Z[1])})">${g ? g(0) : ''}</g>`
+  })
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIGN.W}" height="${SIGN.W}" viewBox="0 0 ${SIGN.W} ${SIGN.W}">${tiles.join('')}</svg>`
 })()
 const liveryInfo = {

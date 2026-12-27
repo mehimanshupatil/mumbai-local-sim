@@ -278,7 +278,9 @@ export function Fleet({
       const dirSign = yardTrack ? 1 : baseDirSign // nose points from the junction into the yard
       const trackChainageM = yardTrack ? parkedNoseM(yardTrack, lengthM) : state.chainageM
       const refOffset = yardTrack ? 0 : baseRefOffset
-      const coaches = rakeCoaches(state.cars)
+      // An AC Rake is the same Plan in the AC coaches (#57), marked as an AC local is.
+      const ac = state.serviceType === 'ac'
+      const coaches = rakeCoaches(state.cars, ac)
       const display = displayCell.current.get(state.id) ?? 0
       const followed = state.id === followedRake.id
       if (followed) {
@@ -286,8 +288,6 @@ export function Fleet({
         followedRake.dirSign = dirSign
         followedRake.parked = !!yardTrack
       }
-      // An AC Rake is the same Plan in the AC coaches (#57).
-      const ac = state.serviceType === 'ac'
       for (let i = 0; fleet && i < coaches.length; i++) {
         const coach = coaches[i]
         const type: CoachModelType = ac ? `${coach.type}-ac` : coach.type
