@@ -1,23 +1,26 @@
 {
   "_": "Our station equipment kit, metres (#129): our own approximations of what stands at a Western line Station's entrances and on its platforms, read off reference footage in round figures; no drawing or model is copied, and every name on a stall is made up. Frame: x across (the side a piece faces is +x), y along, z up from the floor it stands on.",
   "OFFICE": {
-    "_": "The booking office at an entrance: a small rendered room, cream above a maroon dado, a flat roof slab running on OVER in front as a canopy over its WINDOWS ticket windows (each a grilled opening with a counter ledge, SILL up), a board along the top of its front (office_face: its name in Marathi, Hindi and English). Its foot goes BURY below the floor.",
+    "_": "The booking office at an entrance: a small rendered room, cream above a maroon dado (its foot dirtied GRIME up), a flat roof slab with a PARAPET running on OVER in front as a canopy over its WINDOWS ticket windows (each glazed in a steel frame with a round speaking hole, a steel counter at SILL, its number on a plate above), steel queue rails QUEUE out from the wall between them, a board on the canopy's front edge (office_face: its name in Marathi, Hindi and English). Its foot goes BURY below the floor.",
     "L": 6.0,
     "D": 3.5,
     "H": 3.2,
     "OVER": 1.0,
     "WINDOWS": 3,
-    "WINDOW_W": 0.7,
-    "WINDOW_H": 0.55,
-    "SILL": 1.0,
+    "WINDOW_W": 0.9,
+    "WINDOW_H": 0.75,
+    "SILL": 1.05,
     "DADO": 1.0,
-    "SIGN_H": 0.55,
+    "SIGN_H": 0.6,
     "BURY": 1.0,
     "WALL": "e6dcc4",
-    "DADO_COLOUR": "7a3328"
+    "DADO_COLOUR": "7a3328",
+    "GRIME": 0.3,
+    "PARAPET": 0.3,
+    "QUEUE": 0.9
   },
   "ATVM": {
-    "_": "A ticket vending machine: a cabinet W by D, H high, white with a blue front panel, its touch screen tilted back in a hood, a slot and a tray under it.",
+    "_": "A ticket vending machine: a cabinet W by D, H high, white on a dark plinth with a blue front panel and a lit blue header band, its touch screen tilted back in a hood over a shelf (the smart-card pad, the card reader and coin slot), a QR plate, the ticket tray under it.",
     "W": 0.7,
     "D": 0.55,
     "H": 1.75,
@@ -31,7 +34,7 @@
     "POST": 0.12
   },
   "STALL": {
-    "_": "A platform stall: a steel kiosk L along the platform, D deep, H high, open on its front (+x) over a counter, its shutter rolled up under an awning; shelves of packets inside (the snack stall) or an urn and glasses on the counter (the chai stall); a board on top, both ways, a made-up name on each (stall_face, a tile per name).",
+    "_": "A platform stall: a steel frame of corner posts round painted panels (BODY, which the sim paints per stall from its name's colour), a dark kick plate at their foot, L along the platform, D deep, H high, open on its front (+x) over a steel counter at COUNTER, its shutter rolled up in a box between guides, a tube light inside, an awning out AWNING on rods; what it sells by kind: the snack stall a display case of fried snacks, a fryer, a drinks fridge, packets; the chai stall urns, glasses and biscuit jars; the juice stall crates of fruit, a juicer, a fridge, bananas; the book stall magazines hung across its front, papers and shelves of books; a board on top, both ways (stall_face: a tile per made-up name, faces.ts, each name with its kind and body colour).",
     "L": 2.4,
     "D": 1.6,
     "H": 2.4,
@@ -41,7 +44,7 @@
     "BODY": "3f7a4a"
   },
   "COOLER": {
-    "_": "A drinking water cooler: a stainless cabinet W by D, H high, four taps over a drip tray along its front, on a tiled plinth.",
+    "_": "A drinking water cooler: a stainless cabinet W by D, H high, a purifier on top, TAPS push taps over a long steel trough along its front, on a tiled plinth against a splash wall of two-tone tiles.",
     "W": 1.1,
     "D": 0.55,
     "H": 1.35,
@@ -55,14 +58,45 @@
     "POST": 0.9
   },
   "SHELTER": {
-    "_": "A shelter on a platform beyond its roof: a short gable of the roof's grey sheet on a single row of POSTS posts, L long and W wide, its eaves EAVES up, a backless bench under it.",
+    "_": "A shelter on a platform beyond its roof: a short gable of the roof's ribbed grey sheet with a gutter along each eave, on a single row of POSTS posts (knee braces, their feet painted as the platform's columns), L long and W wide, its eaves EAVES up, a slatted bench with a backrest under it.",
     "L": 4.0,
     "W": 3.0,
     "EAVES": 2.7,
     "POSTS": 2
   },
+  "OSOP": {
+    "_": "A One Station One Product kiosk, after the Railway Board's design of July 2022 (Modular Static Kiosk, NID Ahmedabad; data/doc-reference/, not redistributed): L along the platform, D deep, H high, of walnut laminate; on a PLINTH with brass feet, a lit SHOWCASE across its front in three units (SHOWCASE_UNITS, mm along), its clear front sloping back, two steel guard rails along it; over it a band of open pigeonhole SHELVES (COLS by ROWS) under a roller blind; a BANNER across the top (osop_face: a product per Station, our own design) and on each side over a panel of our own Warli-style figures (osop_side). Open to +x.",
+    "L": 3.0,
+    "D": 1.8,
+    "H": 3.0,
+    "PLINTH": 0.1,
+    "SHOWCASE": 1.1,
+    "SHOWCASE_DEPTH": 0.575,
+    "SHOWCASE_UNITS": [
+      1200,
+      600,
+      1200
+    ],
+    "SHELVES": 1.0,
+    "COLS": 5,
+    "ROWS": 3,
+    "BANNER": 0.8,
+    "RAIL": 0.05
+  },
+  "CANTEEN": {
+    "_": "A platform canteen stall, as the Western line's bigger stalls stand (read off press photos, reference only): L along the platform, D deep, open across its front behind a COUNTER-high counter clad in fluted brown laminate; inside, white shelves of bottles along the back, a red drinks fridge, a steel display case of fried snacks, two juice dispensers and a water jar on the counter; columns of chip packets hung at one end; over the front a band from TOP_Z to H (H clear under the platform roof's fans): a white signboard SIGN_W by SIGN_H (canteen_face: a made-up contractor, red English over Marathi) beside a fluted panel with the stall's number on a round red plate; tube lights along its top edge; a yellow price list PRICE_W by PRICE_H down its end post (canteen_price).",
+    "L": 6.0,
+    "D": 2.4,
+    "H": 3.2,
+    "COUNTER": 1.0,
+    "TOP_Z": 2.35,
+    "SIGN_W": 4.3,
+    "SIGN_H": 0.75,
+    "PRICE_W": 0.3,
+    "PRICE_H": 1.25
+  },
   "PLACE": {
-    "_": "Where the sim stands them (platform-layout.ts and fob-layout.ts read these from kit.json). Under a platform's roof, down its middle between the benches (or along its back, beside a track on one side), a stall every STALL_EVERY where it leaves CLEAR to each track edge; a water cooler every COOLER_EVERY and dustbins every BIN_EVERY beside the columns; beyond the roof, a shelter every SHELTER_EVERY. At each entrance (the foot of a bridge's stair beyond the tracks): the booking office past the stair's foot, facing it, ATVMS ticket machines beside the foot, the entrance indicator across from them; all clear of every rail by RAIL_CLEAR.",
+    "_": "Where the sim stands them (platform-layout.ts and fob-layout.ts read these from kit.json). Under a platform's roof, down its middle between the benches (or along its back, beside a track on one side), a stall every STALL_EVERY where it leaves CLEAR to each track edge; a water cooler every COOLER_EVERY and dustbins every BIN_EVERY beside the columns; beyond the roof, a shelter every SHELTER_EVERY. At each entrance (the foot of a bridge's stair beyond the tracks): the booking office past the stair's foot, facing it, ATVMS ticket machines beside the foot, the entrance indicator across from them; all clear of every rail by RAIL_CLEAR. One Station One Product kiosk to a platform, in place of the first stall whose slot fits its footprint. A canteen stall too, one to a platform, in the first slot after the kiosk's that its footprint fits.",
     "STALL_EVERY": 48,
     "CLEAR": 2.4,
     "COOLER_EVERY": 90,

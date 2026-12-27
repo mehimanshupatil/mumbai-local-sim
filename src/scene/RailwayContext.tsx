@@ -130,7 +130,24 @@ const FACE = new Color(FACE_COLOR)
  * embankment, coloured per vertex (top concrete, walls `face`). The walls have
  * their own vertices, so neither colour nor normals blend round the edge.
  */
-function platformSlab(ring: [number, number][], heightfield: Heightfield, face: Color): BufferGeometry {
+/** The longest edge a slab's outline keeps: its top follows the rail height between points, as the floor band does. */
+const SLAB_STEP_M = 4
+
+/** A ring with points added along each edge, at most `step` apart. */
+function densify(ring: [number, number][], step: number): [number, number][] {
+  const out: [number, number][] = []
+  ring.forEach(([x0, z0], i) => {
+    const [x1, z1] = ring[(i + 1) % ring.length]
+    const k = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / step))
+    for (let j = 0; j < k; j++) out.push([x0 + ((x1 - x0) * j) / k, z0 + ((z1 - z0) * j) / k])
+  })
+  return out
+}
+
+function platformSlab(outline: [number, number][], heightfield: Heightfield, face: Color): BufferGeometry {
+  // OSM's outline has a corner every hundred metres or so; between them a flat top
+  // strays from the rail height the platform's floor band and furniture stand on.
+  const ring = densify(outline, SLAB_STEP_M)
   const n = ring.length
   const positions: number[] = []
   const colors: number[] = []

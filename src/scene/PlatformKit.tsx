@@ -69,12 +69,16 @@ const fobBase = `${import.meta.env.BASE_URL}models/fob/`
 export const FOB_PIECES = ['fob-span', 'fob-span-truss', 'fob-pier', 'fob-stair'] as const
 /** The station equipment kit's pieces (`pnpm bake:station`, #129): stalls, coolers, bins and shelters on the platforms, the entrances' offices, machines and indicators. */
 const stationBase = `${import.meta.env.BASE_URL}models/station/`
-export const STATION_PIECES = ['booking-office', 'atvm', 'entrance-indicator', 'stall-snack', 'stall-chai', 'water-cooler', 'dustbin', 'shelter'] as const
+export const STATION_PIECES = ['booking-office', 'atvm', 'entrance-indicator', 'stall-snack', 'stall-chai', 'stall-juice', 'stall-book', 'osop', 'stall-canteen', 'water-cooler', 'dustbin', 'shelter'] as const
 /** The station kit's faces: its own atlases, in its own folder. */
 const STATION_FACES: Record<string, { atlas: string; glow: number }> = {
   office_face: { atlas: 'office', glow: 0 },
   entrance_face: { atlas: 'entrance', glow: 0.6 },
   stall_face: { atlas: 'stalls', glow: 0 },
+  osop_face: { atlas: 'osop', glow: 0 },
+  osop_side: { atlas: 'osop-side', glow: 0 },
+  canteen_face: { atlas: 'canteen', glow: 0 },
+  canteen_price: { atlas: 'canteen-price', glow: 0 },
 }
 
 /** Face material → the atlas it shows (faces.json) and how much it lights itself. */
@@ -118,7 +122,7 @@ interface Part {
 }
 
 /** Materials whose colour a placement may swap for another's (Placement.paint). */
-const PAINTED = new Set(['roof', 'fob_roof'])
+const PAINTED = new Set(['roof', 'fob_roof', 'st_stall'])
 
 export interface Kitset {
   kit: PlatformKitInfo
