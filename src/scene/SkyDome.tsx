@@ -42,6 +42,11 @@ const vertexShader = /* glsl */ `
     vDir = world.xyz - cameraPosition;
     gl_Position = projectionMatrix * viewMatrix * world;
     #include <logdepthbuf_vertex>
+    // Never clipped: the dome sits near the far plane, and with the cab's 5 cm near
+    // plane its depth is within float rounding of it, so whole triangles were clipped
+    // on some frames as the camera moved and the sky flickered to the clear colour.
+    // Its depth is written in the fragment shader instead, at the very back.
+    gl_Position.z = 0.0;
   }
 `
 
@@ -136,6 +141,8 @@ const fragmentShader = /* glsl */ `
     // Haze: the last few degrees above the horizon fade into the fog colour.
     sky = mix(uHorizon, sky, smoothstep(-0.005, 0.06, h));
     gl_FragColor = vec4(sky, 1.0);
+    // Behind everything drawn (the depth test is less-or-equal, cleared to 1).
+    gl_FragDepth = 1.0;
     #include <colorspace_fragment>
   }
 `
