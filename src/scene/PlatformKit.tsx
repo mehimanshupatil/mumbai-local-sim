@@ -37,11 +37,35 @@ import type { PlatformOutline } from './railway-context'
 import { PLATFORM_H } from './StationDressing'
 import { dressPlatform, RailIndex, type FaceIndex, type FloorBand, type Placement, type PlatformKitInfo, type Pt, type StationKitInfo } from './platform-layout'
 import type { BridgeDressing, BridgeLine } from './fob-layout'
+import type { Timetable } from '../sim/simulate'
+import { formatSimTime } from '../sim/clock'
+import { simClock } from './sim-clock'
+import { boardLines, boardTrains, entranceTrains, stationTrains, type BoardTrain } from './board-rows'
+import { drawClock, drawEntrance, drawIndicator, drawTrainBoard, LiveAtlas, type BoardField } from './live-boards'
 
 const base = `${import.meta.env.BASE_URL}models/platform/`
 /** Built and shown within this of the camera, and only below SHOW_BELOW_M. */
 const NEAR_M = 1400
 const SHOW_BELOW_M = 700
+/** A built Station's boards go live within this of the camera (#171); further off they show their idle faces. */
+const LIVE_M = 700
+/** A live tile's width in pixels; its height keeps the idle atlas's shape. */
+const LIVE_TILE_W = 512
+
+/** What the live boards read (#171): where each Line's trains stop at each Station (stop-marks.ts), the timetables, the Stations' names. */
+export interface LiveData {
+  marks: { stationId: string; lineId: number; run: Pt[] }[]
+  timetables: Timetable[]
+  names: Map<string, string>
+}
+
+/** The boards drawn live, by piece: their faces, the idle atlas they replace, their glow. */
+const LIVE_PIECES: Record<string, { faces: string[]; atlas: string; glow: number }> = {
+  'indicator-1': { faces: ['indicator1_face', 'indicator1_back'], atlas: 'indicator1Idle', glow: 0.9 },
+  'indicator-2': { faces: ['indicator2_face', 'indicator2_back'], atlas: 'indicator2Idle', glow: 0.9 },
+  'train-board': { faces: ['train_board_face', 'train_board_back'], atlas: 'trainBoardIdle', glow: 0.3 },
+  'entrance-indicator': { faces: ['entrance_face'], atlas: 'entrance', glow: 0.6 },
+}
 export const PIECES = [
   'canopy-bay',
   'canopy-bay-striped',
@@ -300,6 +324,134 @@ interface Station {
   group: Group | null
   /** Once built, where its station equipment stands (DEV readout). */
   equipment?: { piece: string; x: number; z: number }[]
+  /** Once built, every placement, in the order placeKit instanced them. */
+  placements?: Placement[]
+  /** While its boards are live. */
+  live?: LiveStation
+}
+
+/** A live piece's boards: their atlas, and each instanced mesh's idle material and tiles, put back when it goes idle. */
+interface LiveKind {
+  piece: string
+  atlas: LiveAtlas
+  boards: Placement[]
+  /** Each board's Lines (indicators and train boards) and platform label (indicators). */
+  lines: number[][]
+  labels: string[]
+  materials: MeshStandardMaterial[]
+  swaps: { mesh: InstancedMesh; material: MeshStandardMaterial; tiles: BufferAttribute | InstancedBufferAttribute }[]
+}
+
+interface LiveStation {
+  kinds: LiveKind[]
+  /** The Station's Lines' platform labels, for the entrance's PF column. */
+  platformOf: Map<number, string>
+  /** What each kind last drew, so a texture is uploaded only when it changes. */
+  drawn: Map<string, string>
+  minute: number
+  /** This minute's trains, and the kinds still to redraw for it: one a frame, so no frame stalls. */
+  trains: BoardTrain[]
+  dirty: number[]
+}
+
+/** Swap a built Station's live boards onto canvases of their own, each board a tile. */
+function goLive(st: Station, k: Kitset, data: LiveData): LiveStation {
+  const marks = data.marks.filter((m) => m.stationId === st.key)
+  const kinds: LiveKind[] = []
+  const platformOf = new Map<number, string>()
+  for (const [piece, spec] of Object.entries(LIVE_PIECES)) {
+    const boards = (st.placements ?? []).filter((p) => p.piece === piece)
+    if (!boards.length) continue
+    const idle = k.faces[spec.atlas] as Atlas | undefined
+    if (!idle) continue
+    const atlas = new LiveAtlas(LIVE_TILE_W, Math.round((LIVE_TILE_W * idle.tileH) / idle.tileW), boards.length)
+    const shape: Atlas = { tileW: atlas.tileW, tileH: atlas.tileH, cols: atlas.cols, rows: atlas.rows }
+    const tiles = new Float32Array(boards.length * 2)
+    boards.forEach((_, i) => {
+      tiles[2 * i] = i % atlas.cols
+      tiles[2 * i + 1] = Math.floor(i / atlas.cols)
+    })
+    const lines = boards.map((p) => (p.beside ? boardLines(p.beside, marks) : []))
+    const labels = boards.map((p) => {
+      const t = p.tiles?.[spec.faces[0]]
+      return piece.startsWith('indicator') && t !== undefined ? (k.faces.singles[t] ?? '') : ''
+    })
+    lines.forEach((ls, i) => labels[i] && ls.forEach((l) => platformOf.has(l) || platformOf.set(l, labels[i])))
+    const kind: LiveKind = { piece, atlas, boards, lines, labels, materials: [], swaps: [] }
+    const made = new Map<string, MeshStandardMaterial>()
+    st.group?.traverse((o) => {
+      if (!(o instanceof InstancedMesh) || o.count !== boards.length) return
+      const src = o.material as MeshStandardMaterial
+      if (!spec.faces.includes(src.name)) return
+      let m = made.get(src.name)
+      if (!m) {
+        m = atlasMaterial(src, atlas.texture, shape, spec.glow)
+        made.set(src.name, m)
+        kind.materials.push(m)
+      }
+      kind.swaps.push({ mesh: o, material: src, tiles: o.geometry.getAttribute('aTile') as InstancedBufferAttribute })
+      o.material = m
+      o.geometry.setAttribute('aTile', new InstancedBufferAttribute(tiles, 2))
+    })
+    kinds.push(kind)
+  }
+  return { kinds, platformOf, drawn: new Map(), minute: -1, trains: [], dirty: [] }
+}
+
+/** Put a Station's boards back on their idle faces. */
+function goIdle(live: LiveStation) {
+  for (const kind of live.kinds) {
+    for (const { mesh, material, tiles } of kind.swaps) {
+      mesh.material = material
+      mesh.geometry.setAttribute('aTile', tiles)
+    }
+    for (const m of kind.materials) m.dispose()
+    kind.atlas.dispose()
+  }
+}
+
+/** A board's destination, as its field shows it. */
+const upper = (data: LiveData, id: string) => (data.names.get(id) ?? id).toUpperCase()
+
+/** Redraw one of a live Station's kinds of board from this minute's trains, uploading it only when its rows changed. */
+function drawLive(live: LiveStation, kind: LiveKind, data: LiveData) {
+  const trains = live.trains
+  {
+    const { atlas, boards } = kind
+    // Each board's content first, so an unchanged kind is not redrawn.
+    const content = boards.map((_, i): { rows?: string[][]; fields?: BoardField[][] } => {
+      if (kind.piece === 'entrance-indicator')
+        return { rows: entranceTrains(trains, 3).map((tr) => [live.platformOf.get(tr.lineId) ?? '', tr.time, upper(data, tr.terminusId), tr.type, String(tr.cars)]) }
+      const n = kind.piece === 'indicator-2' ? 2 : 1
+      if (kind.piece.startsWith('indicator')) return { rows: boardTrains(trains, kind.lines[i], n).map((tr) => [upper(data, tr.terminusId), tr.time, tr.type, String(tr.due)]) }
+      const tr: BoardTrain | undefined = boardTrains(trains, kind.lines[i], 1)[0]
+      if (!tr) return { fields: [] }
+      const halts = tr.halts.map((h) => upper(data, h))
+      const fields: BoardField[][] = [
+        [
+          { text: upper(data, tr.terminusId), at: 0 },
+          { text: tr.time, at: 0.44 },
+          { text: tr.type, at: 0.62 },
+          { text: `${tr.cars} CAR`, at: 0.74 },
+        ],
+      ]
+      for (let r = 0; r < 3; r++) {
+        const three = halts.slice(r * 3, r * 3 + 3)
+        if (three.length) fields.push(three.map((h, j) => ({ text: h, at: j / 3 })))
+      }
+      return { fields }
+    })
+    const sig = JSON.stringify(content)
+    if (live.drawn.get(kind.piece) === sig) return
+    live.drawn.set(kind.piece, sig)
+    content.forEach((c, i) => {
+      const [x, y] = atlas.at(i)
+      if (kind.piece === 'entrance-indicator') drawEntrance(atlas.ctx, x, y, atlas.tileW, atlas.tileH, c.rows ?? [])
+      else if (kind.piece === 'train-board') drawTrainBoard(atlas.ctx, x, y, atlas.tileW, atlas.tileH, c.fields ?? [])
+      else drawIndicator(atlas.ctx, x, y, atlas.tileW, atlas.tileH, kind.piece === 'indicator-2' ? 2 : 1, kind.labels[i] || '', c.rows ?? [])
+    })
+    atlas.texture.needsUpdate = true
+  }
 }
 
 function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Heightfield): Group {
@@ -323,6 +475,7 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
   for (const o of placeKit(k, placements, top, bands)) group.add(o)
   const equipment = new Set<string>(STATION_PIECES)
   s.equipment = placements.filter((p) => equipment.has(p.piece)).map(({ piece, x, z }) => ({ piece, x, z }))
+  s.placements = placements
   return group
 }
 
@@ -376,6 +529,7 @@ export function PlatformKit({
   rails,
   heightfield,
   night,
+  live,
 }: {
   platforms: PlatformOutline[]
   /** Each Station's foot-over-bridges, placed (fob-layout.ts). */
@@ -383,6 +537,8 @@ export function PlatformKit({
   rails: [number, number][][]
   heightfield: Heightfield
   night: number
+  /** What the boards near the camera show live (#171); without it every board stays idle. */
+  live?: LiveData
 }) {
   const camera = useThree((s) => s.camera)
   const root = useMemo(() => new Group(), [])
@@ -410,6 +566,8 @@ export function PlatformKit({
     return () => {
       for (const s of stations)
         if (s.group) {
+          if (s.live) goIdle(s.live)
+          s.live = undefined
           root.remove(s.group)
           s.group.traverse((o) => {
             if (o instanceof InstancedMesh && o.geometry.getAttribute('aTile')) o.geometry.dispose()
@@ -449,6 +607,53 @@ export function PlatformKit({
     root.add(near.group)
   })
 
+  // The live boards (#171): every clock shows the sim's time; a built Station's
+  // indicators, train boards and entrance indicators list its trains while the
+  // camera is within LIVE_M, redrawn a sim-minute at a time.
+  const clock = useRef<{ atlas: LiveAtlas; shown: string } | null>(null)
+  useFrame(() => {
+    const k = state.current.kitset
+    if (!k) return
+    const t = simClock.t
+    if (!clock.current) {
+      const idle = k.faces.clock as Atlas
+      const atlas = new LiveAtlas(idle.tileW, idle.tileH, 1)
+      for (const part of k.pieces.get('clock') ?? [])
+        if (part.face) {
+          part.material.map = atlas.texture
+          part.material.emissiveMap = atlas.texture
+          part.material.needsUpdate = true
+        }
+      clock.current = { atlas, shown: '' }
+    }
+    const time = formatSimTime(t)
+    if (clock.current.shown !== time) {
+      const { atlas } = clock.current
+      drawClock(atlas.ctx, 0, 0, atlas.tileW, atlas.tileH, time)
+      atlas.texture.needsUpdate = true
+      clock.current.shown = time
+    }
+    if (!live) return
+    const { x, z } = camera.position
+    const minute = Math.floor(t / 60)
+    for (const st of stations) {
+      const near = !!st.group?.visible && live.names.has(st.key) && Math.hypot(st.centre[0] - x, st.centre[1] - z) < LIVE_M
+      if (near && !st.live) st.live = goLive(st, k, live)
+      else if (!near && st.live) {
+        goIdle(st.live)
+        st.live = undefined
+      }
+      if (st.live && st.live.minute !== minute) {
+        st.live.minute = minute
+        st.live.trains = stationTrains(live.timetables, st.key, t)
+        st.live.dirty = st.live.kinds.map((_, i) => i)
+      }
+      const next = st.live?.dirty.shift()
+      if (st.live && next !== undefined) drawLive(st.live, st.live.kinds[next], live)
+    }
+  })
+  useEffect(() => () => clock.current?.atlas.dispose(), [])
+
   // The roofs' tube lights, on at night.
   useFrame(() => {
     const k = state.current.kitset
@@ -472,6 +677,24 @@ export function PlatformKit({
       /** Where each built Station's equipment stands (#129): stalls, coolers, bins, shelters, offices, machines, indicators. */
       get equipment() {
         return Object.fromEntries(stations.filter((s) => s.equipment).map((s) => [s.key, s.equipment]))
+      },
+      /** The Stations whose boards are live (#171). */
+      get live() {
+        return stations.filter((s) => s.live).map((s) => s.key)
+      },
+      /** Each live board (#171): where it hangs, which way it faces, the Lines it serves and its platform's label. */
+      get boards() {
+        return stations.flatMap((s) =>
+          (s.live?.kinds ?? []).flatMap((k) => k.boards.map((b, i) => ({ station: s.key, piece: k.piece, x: b.x, z: b.z, yaw: b.yaw, lines: k.lines[i], label: k.labels[i] }))),
+        )
+      },
+      /** What every platform clock shows (#171). */
+      get clock() {
+        return clock.current?.shown
+      },
+      /** Each live kind's canvas (#171), to look at what the boards say. */
+      get canvases() {
+        return stations.flatMap((s) => (s.live?.kinds ?? []).map((k) => ({ station: s.key, piece: k.piece, canvas: k.atlas.canvas })))
       },
       get instances() {
         let n = 0

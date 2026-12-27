@@ -77,6 +77,8 @@ export interface Placement {
   paint?: Record<string, string>
   /** Where its standing height is read, when not at (x, z): a bridge's pieces all stand at one level. */
   ground?: Pt
+  /** A board hung over one side: that side's edge beside it, and the outward unit vector (which Lines it serves, board-rows.ts). */
+  beside?: { at: Pt; out: Pt }
 }
 
 /** The floor's edge band along one side: edge and inner points, distance along. */
@@ -539,6 +541,9 @@ export function dressPlatform(
       const s = r0 + k * kit.bay + kit.bay / 2
       const r = roofAt(s)
       put(piece, s, r.col + side * kit.hangAt * r.half, side > 0 ? 0 : Math.PI, 1, tiles)
+      const q = at(sp, s)
+      const dir = right(q.d).map((v) => v * side) as Pt
+      out[out.length - 1].beside = { at: [q.c[0] + dir[0] * (q.w / 2), q.c[1] + dir[1] * (q.w / 2)], out: dir }
     }
     const n = sideNumber.get(side)
     const single = n ? faces.singles.indexOf(n) : -1

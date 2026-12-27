@@ -48,7 +48,12 @@ export interface StopMark {
   z: number
   /** The rails' heading there, toward travel: atan2(dx, dz). */
   heading: number
+  /** The Line's path along the platform it stops at, every RUN_STEP_M (empty without a real one): which side of which platform it runs beside (#171). */
+  run: Pt[]
 }
+
+/** How far apart a stop mark's `run` keeps its points. */
+const RUN_STEP_M = 10
 
 export const stopKey = (stationId: string, lineId: number, direction: Direction) => `${stationId}:${lineId}:${direction}`
 
@@ -104,9 +109,15 @@ export function stopMarks(
         const far = sign > 0 ? run[1] : run[0]
         nose = Math.max(-MAX_NOSE_M, Math.min(MAX_NOSE_M, far - sign * STOP_MARGIN_M))
       }
+      const path: Pt[] = []
+      if (run)
+        for (let o = run[0]; o <= run[1]; o += RUN_STEP_M) {
+          railPoint(layout, track, c, o, lineId, p)
+          path.push([p.x, p.z])
+        }
       railPoint(layout, track, c, nose, lineId, p)
       railPoint(layout, track, c, nose + sign, lineId, q)
-      out.push({ stationId: stop.id, lineId, direction, nose, real: run !== null, x: p.x, z: p.z, heading: Math.atan2(q.x - p.x, q.z - p.z) })
+      out.push({ stationId: stop.id, lineId, direction, nose, real: run !== null, x: p.x, z: p.z, heading: Math.atan2(q.x - p.x, q.z - p.z), run: path })
     }
   }
   return out.sort((a, b) => a.stationId.localeCompare(b.stationId) || a.lineId - b.lineId || a.direction.localeCompare(b.direction))
