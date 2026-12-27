@@ -59,6 +59,11 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
     [railwayContext, centerTrack],
   )
   const stopNoses = useMemo(() => (marks ? new Map(marks.map((m) => [stopKey(m.stationId, m.lineId, m.direction), m.nose])) : null), [marks])
+  // What the platforms' live boards show (#171): the trains stopping at each Station, by Line.
+  const liveBoards = useMemo(
+    () => (marks ? { marks, timetables, names: new Map(network.stations.map((s) => [s.id, s.name])) } : null),
+    [marks],
+  )
   const pointerDownAt = useRef<[number, number] | null>(null)
   const controlsRef = useRef<React.ComponentRef<typeof MapControls> | null>(null)
   const daylight = useSimDaylight()
@@ -198,6 +203,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
               rails={railwayContext.rails}
               heightfield={heightfield}
               night={daylight.night}
+              live={liveBoards ?? undefined}
             />
           )}
           <SimClockDriver />
