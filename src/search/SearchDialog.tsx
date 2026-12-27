@@ -56,15 +56,15 @@ function Palette({ onChoose }: { onChoose: (item: SearchItem) => void }) {
       itemToStringValue={itemLabel}
     >
       <label className="flex items-center gap-2.5 border-b border-line px-4">
-        <MagnifyingGlassIcon aria-hidden className="shrink-0 text-[19px] text-muted" />
+        <MagnifyingGlassIcon aria-hidden className="shrink-0 text-icon text-muted" />
         <Autocomplete.Input
           aria-label="Station or train number"
           placeholder="Station or train number…"
-          className="h-13 min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-muted"
+          className="h-13 min-w-0 flex-1 bg-transparent text-input text-ink outline-none placeholder:text-muted"
         />
-        <kbd className="rounded-key px-1.5 py-0.5 font-sans text-[11px] font-bold text-muted ring-1 ring-line pointer-coarse:hidden">Esc</kbd>
+        <kbd className="rounded-key px-1.5 py-0.5 font-sans text-caption font-bold text-muted ring-1 ring-line pointer-coarse:hidden">Esc</kbd>
       </label>
-      <Autocomplete.Empty className="px-3 py-6 text-center text-[14px] text-muted empty:hidden">
+      <Autocomplete.Empty className="px-3 py-6 text-center text-body text-muted empty:hidden">
         Nothing matches “{query.trim()}”
       </Autocomplete.Empty>
       <Autocomplete.List className="max-h-[52dvh] overflow-y-auto overscroll-contain p-1.5 empty:hidden">
@@ -77,25 +77,25 @@ function Palette({ onChoose }: { onChoose: (item: SearchItem) => void }) {
           >
             {item.kind === 'station' ? (
               <>
-                <MapPinIcon aria-hidden className="shrink-0 text-[18px]" />
-                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
+                <MapPinIcon aria-hidden className="shrink-0 text-icon" />
+                <span className="min-w-0 flex-1 truncate text-body font-semibold">
                   {item.station.name}{' '}
                   <span lang="mr" className="font-normal opacity-60">
                     {item.station.nameMr}
                   </span>
                 </span>
-                <span className="text-[11px] font-bold tracking-wide uppercase opacity-60">
+                <span className="text-caption font-bold tracking-wide uppercase opacity-60">
                   {item.station.fastHalt ? 'Fast halt' : 'Slow'}
                 </span>
               </>
             ) : (
               <>
-                <TrainIcon aria-hidden className="shrink-0 text-[18px]" />
-                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
+                <TrainIcon aria-hidden className="shrink-0 text-icon" />
+                <span className="min-w-0 flex-1 truncate text-body font-semibold">
                   {item.train.id} · {SERVICE_NAME[item.train.serviceType]} to {item.train.terminusName}{' '}
                   <span className="font-normal opacity-60">near {item.train.nearName}</span>
                 </span>
-                <span className="text-[11px] font-bold tracking-wide uppercase opacity-60">Follow</span>
+                <span className="text-caption font-bold tracking-wide uppercase opacity-60">Follow</span>
               </>
             )}
           </Autocomplete.Item>
@@ -120,11 +120,11 @@ export function SearchDialog({ onFocus }: { onFocus: (f: Focus) => void }) {
       <Dialog.Trigger
         aria-label="Go to a station or train"
         aria-keyshortcuts="/"
-        className="focus-ring press flex h-11 w-[min(340px,30vw)] items-center gap-2.5 rounded-board bg-surface px-3.5 text-left text-[14px] text-muted shadow-board ring-1 ring-line hover:text-ink narrow:w-11 narrow:justify-center narrow:px-0 narrow:text-ink"
+        className="focus-ring press flex h-11 w-[min(340px,30vw)] items-center gap-2.5 rounded-board bg-surface px-3.5 text-left text-body text-muted shadow-board ring-1 ring-line hover:text-ink narrow:w-11 narrow:justify-center narrow:px-0 narrow:text-ink"
       >
-        <MagnifyingGlassIcon aria-hidden className="shrink-0 text-[18px]" />
+        <MagnifyingGlassIcon aria-hidden className="shrink-0 text-icon" />
         <span className="flex-1 narrow:hidden">Go to a station or train…</span>
-        <kbd className="rounded-key px-1.5 py-0.5 font-sans text-[11px] font-bold ring-1 ring-line narrow:hidden">/</kbd>
+        <kbd className="rounded-key px-1.5 py-0.5 font-sans text-caption font-bold ring-1 ring-line narrow:hidden">/</kbd>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/30 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />

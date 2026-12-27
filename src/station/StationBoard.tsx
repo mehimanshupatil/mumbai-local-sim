@@ -49,7 +49,7 @@ function DepartureRow({ a, now, running, onFollow }: { a: Arrival; now: SimTime;
       <span className="text-right tabular-nums">{eta === 0 ? 'NOW' : `${eta}M`}</span>
     </>
   )
-  const row = `w-full items-center rounded-key px-2 py-1 text-left text-[17px] font-bold uppercase narrow:text-[15px] ${ROW_GRID}`
+  const row = `w-full items-center rounded-key px-2 py-1 text-left text-lead font-bold uppercase narrow:text-sub ${ROW_GRID}`
   return (
     <li>
       {running ? (
@@ -70,7 +70,7 @@ function DepartureRow({ a, now, running, onFollow }: { a: Arrival; now: SimTime;
 
 function DirectionHeading({ children, clock }: { children: string; clock?: string }) {
   return (
-    <h3 className="flex items-center justify-between border-y border-white/10 px-3.5 pt-2 pb-1.5 font-sans text-[11px] font-bold tracking-widest text-white/55 uppercase first:border-t-0 first:pt-2.5">
+    <h3 className="flex items-center justify-between border-y border-white/10 px-3.5 pt-2 pb-1.5 font-sans text-caption font-bold tracking-widest text-white/55 uppercase first:border-t-0 first:pt-2.5">
       <span>{children}</span>
       {clock && <span className="tabular-nums">{clock}</span>}
     </h3>
@@ -84,7 +84,7 @@ function Departures({ arrivals, now, onFollow }: { arrivals: Arrival[]; now: Sim
       {arrivals.map((a) => (
         <DepartureRow key={a.serviceId} a={a} now={now} running={running.has(a.serviceId)} onFollow={onFollow} />
       ))}
-      {arrivals.length === 0 && <li className="px-2 py-1 text-[15px] font-bold uppercase">No more trains today</li>}
+      {arrivals.length === 0 && <li className="px-2 py-1 text-sub font-bold uppercase">No more trains today</li>}
     </ol>
   )
 }
@@ -107,16 +107,16 @@ export function StationBoard({ stationId, onFocus }: { stationId: string; onFocu
   return (
     <aside
       aria-label={`${station.name} station`}
-      className="pointer-events-auto absolute top-[96px] right-3 z-20 flex max-h-[calc(100dvh-108px)] w-[420px] flex-col overflow-hidden rounded-board bg-board font-sans shadow-pop ring-1 ring-black transition-[opacity,translate] duration-280 ease-(--ease-out-strong) starting:translate-y-4 starting:opacity-0 motion-reduce:transition-none narrow:top-auto narrow:bottom-3 narrow:left-3 narrow:max-h-[46dvh] narrow:w-auto"
+      className="pointer-events-auto absolute top-below-header right-3 z-20 flex max-h-[calc(100dvh-var(--spacing-below-header)-12px)] w-[420px] flex-col overflow-hidden rounded-board bg-board font-sans shadow-pop ring-1 ring-black transition-[opacity,translate] duration-280 ease-(--ease-out-strong) starting:translate-y-4 starting:opacity-0 motion-reduce:transition-none narrow:top-auto narrow:bottom-3 narrow:left-3 narrow:max-h-[46dvh] narrow:w-auto"
     >
       <header className="flex shrink-0 items-center gap-3 bg-sign py-2 pr-2 pl-3.5 text-sign-ink">
         <div className="min-w-0 leading-tight">
-          <h2 className="truncate text-[19px] font-extrabold tracking-wide uppercase">{station.name}</h2>
-          <div lang="mr" className="text-[14px] font-semibold">
+          <h2 className="truncate text-title font-extrabold tracking-wide uppercase">{station.name}</h2>
+          <div lang="mr" className="text-body font-semibold">
             {station.nameMr}
           </div>
         </div>
-        <span className="ml-auto shrink-0 rounded-key bg-sign-ink px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-sign uppercase">
+        <span className="ml-auto shrink-0 rounded-key bg-sign-ink px-1.5 py-0.5 text-tag font-bold tracking-wider text-sign uppercase">
           {station.fastHalt ? 'Fast halt' : 'Slow only'}
         </span>
         <button
@@ -125,10 +125,10 @@ export function StationBoard({ stationId, onFocus }: { stationId: string; onFocu
           aria-label="Close"
           className="focus-ring press grid size-8 shrink-0 place-items-center rounded-key hover:bg-black/10 pointer-coarse:size-10"
         >
-          <XIcon aria-hidden className="text-[18px]" />
+          <XIcon aria-hidden className="text-icon" />
         </button>
       </header>
-      <div className="min-h-0 overflow-y-auto overscroll-contain font-dot text-led [text-shadow:0_0_6px_rgb(255_178_26/0.55)]">
+      <div className="min-h-0 overflow-y-auto overscroll-contain font-dot text-led text-shadow-led">
         <DirectionHeading clock={formatSimTime(board.now)}>↓ Down · from Churchgate</DirectionHeading>
         <Departures arrivals={board.down} now={board.now} onFollow={follow} />
         <DirectionHeading>↑ Up · to Churchgate</DirectionHeading>

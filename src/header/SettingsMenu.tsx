@@ -29,9 +29,9 @@ const THEMES: { value: ThemeChoice; label: string; icon: ReactNode }[] = [
   { value: 'dark', label: 'Dark', icon: <MoonIcon aria-hidden /> },
 ]
 
-const heading = 'mb-1 bg-sign px-2 py-1 text-[11px] font-extrabold uppercase tracking-wider text-sign-ink'
+const heading = 'mb-1 bg-sign px-2 py-1 text-caption font-extrabold uppercase tracking-wider text-sign-ink'
 const segment =
-  'flex cursor-default items-center justify-center gap-1 rounded-key py-1.5 text-[12px] font-semibold text-muted ring-1 ring-line outline-none select-none data-highlighted:ring-2 data-highlighted:ring-ink data-highlighted:not-data-checked:text-ink data-checked:bg-ink data-checked:text-surface data-checked:ring-ink'
+  'flex cursor-default items-center justify-center gap-1 rounded-key py-1.5 text-label font-semibold text-muted ring-1 ring-line outline-none select-none data-highlighted:ring-2 data-highlighted:ring-ink data-highlighted:not-data-checked:text-ink data-checked:bg-ink data-checked:text-surface data-checked:ring-ink'
 const row =
   'group flex cursor-default items-center gap-3 rounded-key px-2.5 py-2 text-sm text-ink outline-none select-none data-highlighted:bg-surface-2'
 
@@ -57,7 +57,7 @@ export function SettingsMenu() {
       <Menu.Trigger
         aria-label="Settings"
         title="Settings"
-        className="focus-ring press grid size-11 place-items-center rounded-board bg-surface text-[19px] text-ink shadow-board ring-1 ring-line data-popup-open:bg-ink data-popup-open:text-surface"
+        className="focus-ring press grid size-11 place-items-center rounded-board bg-surface text-title text-ink shadow-board ring-1 ring-line data-popup-open:bg-ink data-popup-open:text-surface"
       >
         <GearSixIcon aria-hidden />
       </Menu.Trigger>

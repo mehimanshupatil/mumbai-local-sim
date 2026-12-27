@@ -5,7 +5,8 @@
  *
  * styles.css comes in as the `legacy` layer, after Tailwind's preflight and
  * before its utilities: it still beats the reset, but a utility always beats
- * it, which unlayered CSS would not. It shrinks ticket by ticket (#133-#137).
+ * it, which unlayered CSS would not. It holds only the page and the ticket's
+ * stationery, whose colours are the tokens here.
  */
 @layer theme, base, legacy, components, utilities;
 @import 'tailwindcss';
@@ -29,10 +30,63 @@
   --color-led: #ffb21a;
   --color-board: #0b0b0b;
 
+  /* The night behind the scene while it loads. */
+  --color-night: #0b0e14;
+
+  /* The ticket machine (FollowTicket.tsx): its case, its cream and red keys. */
+  --color-machine: #1d1f24;
+  --color-machine-top: #3a3d44;
+  --color-machine-hint: #9aa4b5;
+  --color-key: #f4f2ec;
+  --color-key-low: #d9d6cd;
+  --color-key-ink: #1b1b1b;
+  --color-key-edge: #8d8a82;
+  --color-sign-low: #e6b800;
+  --color-sign-edge: #9a7a00;
+  --color-stop: #d84a35;
+  --color-stop-low: #a8301f;
+  --color-stop-edge: #6e1d12;
+
+  /* The ticket's stationery (styles.css): off-white roll, the band's brown, the
+     ribbon's black, the slot and its steel teeth. */
+  --color-paper: #f3f2ec;
+  --color-paper-edge: #e2e0d6;
+  --color-form: #7a4a2c;
+  --color-band: #7d4527;
+  --color-band-ink: #fbf1e2;
+  --color-print: #2b2b2e;
+  --color-slot: #07090c;
+  --color-steel: #b9c0c9;
+  --color-steel-low: #9aa2ad;
+
+  /* Type, smallest up. Named apart from the colours (text-board would be both). */
+  --text-tag: 10px;
+  --text-caption: 11px;
+  --text-label: 12px;
+  --text-row: 13.5px;
+  --text-body: 14px;
+  --text-sub: 15px;
+  /* 16 px, so phones don't zoom into the search box. */
+  --text-input: 16px;
+  --text-lead: 17px;
+  --text-title: 19px;
+  --text-clock-sm: 22px;
+  --text-clock: 26px;
+  /* Icons: one size beside text, a smaller one for carets. */
+  --text-icon: 18px;
+  --text-icon-sm: 16px;
+
+  /* The panels' top edge, clear of the header (taller on a phone, where it wraps). */
+  --spacing-below-header: 96px;
+  --spacing-below-header-narrow: 100px;
+
   --radius-board: 4px;
   --radius-key: 3px;
   --shadow-board: 0 2px 0 rgb(0 0 0 / 0.25), 0 10px 30px -14px rgb(0 0 0 / 0.5);
   --shadow-pop: 0 2px 0 rgb(0 0 0 / 0.25), 0 20px 50px -16px rgb(0 0 0 / 0.5);
+  --shadow-machine: 0 2px 0 rgb(0 0 0 / 0.4), 0 20px 50px -16px rgb(0 0 0 / 0.6);
+  /* An LED's glow round its lit dots. */
+  --text-shadow-led: 0 0 6px rgb(255 178 26 / 0.55);
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
