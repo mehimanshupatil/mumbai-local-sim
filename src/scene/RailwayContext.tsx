@@ -32,6 +32,7 @@ import {
 } from './StationDressing'
 import { createTrackTexture } from './track-texture'
 import { densify, refine } from './slab-mesh'
+import { withTubeLight } from './tube-light'
 import { holedForNearTrack } from './near-track-disc'
 import { buildTrainTrack } from './track-geometry'
 import { stationBridges, type BridgeDressing, type BridgeLine, type FobKitInfo } from './fob-layout'
@@ -246,7 +247,8 @@ export function RailwayContext({
       ballast: new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }),
       // Hidden near the camera, where the track kit lays real rails (TrackKit.tsx).
       rails: holedForNearTrack(new MeshStandardMaterial({ map: texture, roughness: 0.95 })),
-      platforms: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide }),
+      // Lit by the nearest Station's tubes after dark (tube-light.ts).
+      platforms: withTubeLight(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide })),
     }),
     [texture],
   )

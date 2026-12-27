@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  Color,
   BufferGeometry,
   Group,
   InstancedMesh,
@@ -43,6 +44,9 @@ const NEAR_M = 1500
  * where in the reference footage the wires read as a web even far off; grey, as the weathered copper is against the sky and ground both.
  */
 const WIRE_PX = 1.4
+/** The wires' grey by day, and by night, when only the station lights catch them. */
+const WIRE_DAY = new Color('#80848a')
+const WIRE_NIGHT = new Color('#24272b')
 
 interface Kit {
   place: OhePlace
@@ -270,6 +274,7 @@ export function Overhead({
   bridges = NO_BRIDGES,
   heightfield,
   projection,
+  night,
 }: {
   track: TrainTrack
   rails: Pt[][]
@@ -279,6 +284,8 @@ export function Overhead({
   bridges?: BridgeDressing[]
   heightfield: Heightfield
   projection: Projection
+  /** 0 by day … 1 by night (daylight.ts): how dark the wires are. */
+  night: number
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   useEffect(() => {
@@ -292,7 +299,12 @@ export function Overhead({
   }, [projection, track, rails, platforms, crossings, bridges])
 
   const root = useMemo(() => new Group(), [])
-  const wireMaterial = useMemo(() => new LineMaterial({ color: '#80848a', linewidth: WIRE_PX, worldUnits: false }), [])
+  const wireMaterial = useMemo(() => new LineMaterial({ color: WIRE_DAY, linewidth: WIRE_PX, worldUnits: false }), [])
+  // The wires are drawn unlit, a fixed width on screen: darken them with the night,
+  // or they hang pale against the night sky as if lit.
+  useEffect(() => {
+    wireMaterial.color.copy(WIRE_DAY).lerp(WIRE_NIGHT, night)
+  }, [wireMaterial, night])
   const tiles = useMemo(() => {
     if (!loaded) return null
     const { ohe } = loaded
