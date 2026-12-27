@@ -1,0 +1,29 @@
+{
+ "_": "Written by pnpm bake:crossing from scripts/crossing/layout.json: what the sim lays a level crossing out by.",
+ "gauge": 1.676,
+ "rampGrade": 8,
+ "panelHalf": 1.624,
+ "boom": {
+  "length": 6.0,
+  "pivot": 1.05
+ },
+ "post": {
+  "w": 0.35
+ },
+ "lodge": {
+  "l": 3.0,
+  "d": 2.4
+ },
+ "place": {
+  "BARRIER_OUT": 3.5,
+  "SIGN_BACK": 25,
+  "LODGE_OFF": 3,
+  "ROAD_W": 6,
+  "RAIL_CLEAR": 2.5,
+  "APPROACH_M": 700,
+  "APPROACH_S": 45,
+  "TAIL_M": 30,
+  "DWELL_M": 120,
+  "SWING_S": 7
+ }
+}

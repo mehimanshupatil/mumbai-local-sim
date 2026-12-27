@@ -73,14 +73,22 @@ describe('baked context (OSM surroundings)', () => {
     // Collected, then asserted once: an expect per value over 30,000 features is slow enough to time out.
     const bad: string[] = []
     for (const l of CONTEXT_LAYERS) {
-      // Buffer stops are OSM nodes; everything else a way or a relation.
-      const id = l === 'buffers' ? /^node\/\d+$/ : /^(way|relation)\/\d+$/
+      // Buffer stops and level crossings are OSM nodes; everything else a way or a relation.
+      const id = l === 'buffers' || l === 'crossings' ? /^node\/\d+$/ : /^(way|relation)\/\d+$/
       for (const f of layers[l].features) {
         if (!id.test(f.properties.id)) bad.push(`${l}: id ${f.properties.id}`)
         for (const [k, v] of Object.entries(f.properties)) if (v === '') bad.push(`${l}: ${f.properties.id} empty ${k}`)
       }
     }
     expect(bad).toEqual([])
+  })
+
+  it('has the level crossings OSM maps along the corridor, as points', () => {
+    expect(layers.crossings.features.length).toBeGreaterThan(100)
+    for (const f of layers.crossings.features) {
+      expect(f.geometry.type).toBe('Point')
+      expect(f.properties.railway).toBe('level_crossing')
+    }
   })
 
   it('has the buffer stops OSM maps along the corridor, as points', () => {

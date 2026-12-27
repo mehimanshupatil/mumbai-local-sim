@@ -1,7 +1,7 @@
 {
   "source": "OpenStreetMap contributors, ODbL",
   "bandM": 1000,
-  "osmBase": "2026-12-26T18:23:21Z",
+  "osmBase": "2026-12-27T04:34:18Z",
   "layers": {
     "railway": {
       "features": 1431,
@@ -30,6 +30,10 @@
     "footbridges": {
       "features": 544,
       "bytes": 42736
+    },
+    "crossings": {
+      "features": 247,
+      "bytes": 14688
     }
   }
 }

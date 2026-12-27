@@ -67,6 +67,11 @@ const LAYERS: Record<ContextLayer, { query: string; tags: string[] }> = {
     query: 'node["railway"="buffer_stop"]({poly});',
     tags: ['railway'],
   },
+  // Level crossings as OSM maps them: points where a road crosses the rails on the level (#127).
+  crossings: {
+    query: 'node["railway"="level_crossing"]({poly});',
+    tags: ['railway', 'crossing', 'crossing:barrier', 'crossing:light', 'crossing:bell', 'supervised', 'name'],
+  },
   // Footbridges as OSM maps them, for the foot-over-bridges across each Station (#148).
   footbridges: {
     query: 'way["highway"~"^(footway|path|pedestrian|steps|corridor)$"]["bridge"]["bridge"!="no"]({poly});',
@@ -99,6 +104,9 @@ const LAYERS: Record<ContextLayer, { query: string; tags: string[] }> = {
     tags: ['building', 'height', 'min_height', 'building:levels', 'building:min_level', 'roof:shape', 'name'],
   },
 }
+
+/** The layers of points: OSM nodes, not ways. */
+const POINT_LAYERS = new Set<ContextLayer>(['buffers', 'crossings'])
 
 /** Local equirectangular metres around a reference latitude: plenty at a few km. */
 const M_PER_DEG_LAT = 111_320
@@ -201,8 +209,8 @@ async function main() {
     }
     const geojson = osmtogeojson({ elements: [...elements.values()] }) as FeatureCollection
     const features = geojson.features
-      // Tagged nodes of a way are not features here, except in the one layer of points.
-      .filter((f) => f.geometry && (layer === 'buffers' ? f.geometry.type === 'Point' : f.geometry.type !== 'Point'))
+      // Tagged nodes of a way are not features here, except in the layers of points.
+      .filter((f) => f.geometry && (POINT_LAYERS.has(layer) ? f.geometry.type === 'Point' : f.geometry.type !== 'Point'))
       .map((f) => slim(f, tags))
       .sort((a, b) => {
         const [ta, na] = idKey(String(a.properties!.id))

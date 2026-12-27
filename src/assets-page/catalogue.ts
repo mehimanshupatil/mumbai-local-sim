@@ -11,6 +11,7 @@ import linesideLayout from '../../scripts/lineside/layout.json'
 import oheLayout from '../../scripts/ohe/layout.json'
 import fobLayout from '../../scripts/fob/layout.json'
 import stationLayout from '../../scripts/station/layout.json'
+import crossingLayout from '../../scripts/crossing/layout.json'
 
 /** Which made-up platform the page puts together: an island (Dadar's roof), one with the butterfly roof (Bandra's), a side platform. */
 export type Assembly = 'island' | 'butterfly' | 'side' | 'bridge'
@@ -25,7 +26,7 @@ export type Entry =
   | { kind: 'kit'; id: string; title: string; kit: Kit; piece: string | null; facts: [string, string][]; note: string }
 
 /** The kits beside the line. */
-export type Kit = 'signs' | 'lineside' | 'ohe'
+export type Kit = 'signs' | 'lineside' | 'ohe' | 'crossing'
 
 export const HOW = {
   coach:
@@ -37,6 +38,7 @@ export const HOW = {
     "Modelled in Blender from published Indian Railways signage standards and reference photos of Western Railway platforms (both stay private; nothing from them ships). Lettering set by us in Kohinoor Devanagari and Helvetica, station names from OpenStreetMap (© OpenStreetMap contributors); the departures shown are made up. Baked by pnpm bake:platform (scripts/platform/, measurements in scripts/platform/layout.json).",
   station: 'Our own approximations of the Western line\'s station equipment, read off reference footage (it stays private; nothing from it ships); every name on a stall is made up. Baked in Blender by pnpm bake:station (scripts/station/kit.py, measurements in scripts/station/layout.json; signs drawn by scripts/station/faces.ts).',
   fob: 'Our own approximations of the Western line\'s foot-over-bridges, read off reference footage (it stays private; nothing from it ships); no drawing copied. Placed where OpenStreetMap maps each Station\'s footbridges (© OpenStreetMap contributors). Baked in Blender by pnpm bake:fob (scripts/fob/kit.py, measurements in scripts/fob/layout.json).',
+  crossing: 'Our own approximations of a manned, gated level crossing north of Virar, read off reference footage (it stays private; nothing from it ships); no drawing copied. Placed where OpenStreetMap maps the line\'s level crossings (© OpenStreetMap contributors); the barriers come down for the sim\'s trains. Baked in Blender by pnpm bake:crossing (scripts/crossing/kit.py, measurements in scripts/crossing/layout.json).',
   signs:
     "Our own approximations of the posts and boards along Indian Railways lines; no drawing copied, the wording our own. The kilometre figures are set by us and drawn into an atlas, a plate per kilometre. Baked in Blender by pnpm bake:signs (scripts/signs/kit.py, measurements in scripts/signs/layout.json).",
   lineside:
@@ -63,6 +65,7 @@ const turnout = (n: '8.5' | '12', side: 'L' | 'R'): Entry => {
 const P = platformLayout
 const F = fobLayout
 const ST = stationLayout
+const LC = crossingLayout
 const m = (v: number) => `${v} m`
 const platformPieces: [string, string, [string, string][]][] = [
   ['canopy-bay', 'Roof bay', [['Bay', m(P.CANOPY.BAY)], ['Width', `${m(P.CANOPY.WIDTH)}, stretched ${P.CANOPY.WIDTH_MIN}–${P.CANOPY.WIDTH_MAX} m`], ['Eaves', m(P.CANOPY.EAVES)]]],
@@ -218,6 +221,18 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { kind: 'platform', id: 'water-cooler', title: 'Water cooler', piece: 'water-cooler', facts: [['Taps', `${ST.COOLER.TAPS}`], ['Where', `beside a column, every ${m(ST.PLACE.COOLER_EVERY)} or so`]], note: HOW.station },
       { kind: 'platform', id: 'dustbin', title: 'Dustbins', piece: 'dustbin', facts: [['Bins', 'wet and dry, on a post'], ['Where', `beside a column, every ${m(ST.PLACE.BIN_EVERY)} or so`]], note: HOW.station },
       { kind: 'platform', id: 'shelter', title: 'Shelter', piece: 'shelter', facts: [['Roof', `${ST.SHELTER.L} × ${ST.SHELTER.W} m over a bench`], ['Where', 'beyond the end of a platform\'s roof']], note: HOW.station },
+    ],
+  },
+  {
+    group: 'Level crossings',
+    entries: [
+      kit('crossing', 'lc-boom', 'Barrier boom', [['Length', `${m(LC.BARRIER.LENGTH)}, stretched to the road`], ['Pivot', `${m(LC.BARRIER.PIVOT_Z)} up`], ['Down', `when a train is ${m(LC.PLACE.APPROACH_M)} or ${LC.PLACE.APPROACH_S} s away, until ${m(LC.PLACE.TAIL_M)} after it`]]),
+      kit('crossing', 'lc-post', 'Barrier post', [['Post', `${m(LC.BARRIER.POST_W)} square, a counterweight behind the pivot`], ['Where', `${m(LC.PLACE.BARRIER_OUT)} beyond the outermost rail, each side`]]),
+      kit('crossing', 'lc-panel', 'Track panels', [['Across', `concrete outside and between the rails, a check rail inside each`], ['Flangeway', mm(LC.PANEL.FLANGEWAY)]]),
+      kit('crossing', 'lc-road', 'Road slab', [['Top', 'level with the rail heads'], ['Ramps', `1 in ${LC.ROAD.RAMP_GRADE} down to the ground`]]),
+      kit('crossing', 'lc-lights', 'Warning lights', [['Lamps', `two red, ${mm(LC.LIGHTS.LAMP_D)} across, flashing while the barriers are down`]]),
+      kit('crossing', 'lc-sign', 'Warning sign', [['Triangle', `${m(LC.SIGN.SIDE)} a side, a gate drawn on it`], ['Where', `${LC.PLACE.SIGN_BACK} m back along the road`]]),
+      kit('crossing', 'lc-lodge', "Gateman's lodge", [['Room', `${LC.LODGE.L} × ${LC.LODGE.D} m`]]),
     ],
   },
   {
