@@ -70,6 +70,7 @@ const SALOON_FILL = 0.55
 const TUBE_GLOW = 2.5
 const PANE_GLOW = 1.1
 const GLASS_GLOW = 0.45
+const SCREEN_GLOW = 0.9
 const saloonLit = new Map<Material, Material>()
 export function saloonLight(m: Material): Material {
   const std = m as MeshStandardMaterial
@@ -82,12 +83,15 @@ export function saloonLight(m: Material): Material {
   const pane = std.name === 'far_window'
   // An AC coach's sealed glass is tinted and hides its saloon: it glows dimmer, the LEDs' white.
   const glass = std.name === 'glass'
+  // The cab's screens and the speed recorder's readout, lit after dark.
+  const screen = std.name === 'cab_screen' ? 'vec3(0.25, 0.5, 0.7)' : std.name === 'cab_readout' ? 'vec3(1.0, 0.62, 0.12)' : null
   const add =
     std.name === 'tube' ? `vec3(${TUBE_GLOW.toFixed(2)})`
     : pane ? `vec3(1.0, 0.86, 0.62) * ${PANE_GLOW.toFixed(2)}`
     : glass ? `vec3(0.9, 0.95, 1.0) * ${GLASS_GLOW.toFixed(2)}`
+    : screen ? `${screen} * ${SCREEN_GLOW.toFixed(2)}`
     : `diffuseColor.rgb * ${SALOON_FILL.toFixed(2)}`
-  c.customProgramCacheKey = () => `${prevKey()}:saloon:${std.name === 'tube' ? 'tube' : pane ? 'pane' : glass ? 'glass' : 'fill'}`
+  c.customProgramCacheKey = () => `${prevKey()}:saloon:${std.name === 'tube' ? 'tube' : pane ? 'pane' : glass ? 'glass' : screen ? std.name : 'fill'}`
   c.onBeforeCompile = (shader, renderer) => {
     prev.call(std, shader, renderer)
     shader.uniforms.uNight = LAMP_UNIFORMS.uNight

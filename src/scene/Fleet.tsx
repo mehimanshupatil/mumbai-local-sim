@@ -120,6 +120,7 @@ export function Fleet({
         const cab = models.find((m) => m.cabCamera)
         followedRake.cabCamera = cab?.cabCamera ?? null
         followedRake.cabFovDeg = cab?.cabFovDeg ?? followedRake.cabFovDeg
+        followedRake.cabModels = new Map(models.filter((m) => m.live).map((m) => [m.type, m]))
         // Dev affordance, like window.simClock: the instanced coaches, to inspect from the console.
         if (import.meta.env.DEV) (window as unknown as { coachFleet?: CoachFleet }).coachFleet = made
         setFleet(made)
@@ -287,6 +288,8 @@ export function Fleet({
         followedRake.coaches.length = fleet ? coaches.length : 0
         followedRake.dirSign = dirSign
         followedRake.parked = !!yardTrack
+        followedRake.speedMps = state.speedMps
+        followedRake.dwelling = state.dwelling
       }
       for (let i = 0; fleet && i < coaches.length; i++) {
         const coach = coaches[i]

@@ -278,9 +278,13 @@ for script, part in (('interior.py', 'interior'), ('roof.py', 'roof'), ('underfr
         exec(open(os.path.join(os.path.dirname(__file__), script)).read())
         tag(part)
 # Parts the sim shows, hides or changes per coach, by name.
+CAB_LIVE_NAMES = {'cab_needle_speed': 'cab_speed', 'cab_needle_pressure': 'cab_pressure', 'cab_controller': 'cab_controller',
+                  'cab_controller_handle': 'cab_controller', 'cab_brake': 'cab_brake', 'cab_brake_handle': 'cab_brake'}
 for o in scene.objects:
     if o.name.startswith('cab_door'): o['part'] = 'cab_door'
     elif o.name in ('display_left', 'display_right'): o['part'] = o.name
+    # The cab's live controls, which the sim draws and moves in the followed Rake's leading cab only.
+    elif o.get('part') == 'cab' and o.name.split('.')[0] in CAB_LIVE_NAMES: o['part'] = CAB_LIVE_NAMES[o.name.split('.')[0]]
 
 # --- Textures: UVs onto the atlas, baked shadowing, the livery material -----
 H_TEX = 2 * TEX['SIDE_H'] + TEX['ROOF_H']   # right side, left side, roof
