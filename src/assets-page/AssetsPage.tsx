@@ -28,8 +28,8 @@ import { bridgeLines, dressBridge, type FobKitInfo } from '../scene/fob-layout'
 
 /** The track kit's GLBs, each fetched only when shown. */
 const TRACK_GLBS = import.meta.glob('../../assets/track/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
-/** The signs, lineside, overhead and level crossing kits' GLBs, likewise. */
-const KIT_GLBS = import.meta.glob('../../assets/{signs,lineside,ohe,crossing}/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
+/** The signs, lineside, overhead, level crossing and car shed kits' GLBs, likewise. */
+const KIT_GLBS = import.meta.glob('../../assets/{signs,lineside,ohe,crossing,carshed}/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
 const kitGlb = async (kit: Kit, piece: string) => {
   const url = await KIT_GLBS[`../../assets/${kit}/${piece}.glb`]()
   return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)).scene as Group

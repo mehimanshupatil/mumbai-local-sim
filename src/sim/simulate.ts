@@ -34,7 +34,19 @@ export const DWELL_S = 30
  * capacity, just delayed by up to PARK_DURATION_S.
  */
 export const PARK_DURATION_S = 50 * 60
-export const YARD_CAPACITY = 4
+/**
+ * Stabling roads per car shed, each holding one Rake (#128): what the bake
+ * picks from OSM's yard tracks, the shed's own roads first.
+ */
+export const YARD_CAPACITY = 10
+/**
+ * A Rake's night at its shed (#128): one whose run ends from NIGHT_FROM_S on
+ * (and goes on to no other) stays parked there for the rest of the sim day;
+ * one whose first run of the day starts by MORNING_BY_S stood there since
+ * midnight. Unbounded by PARK_DURATION_S, still bounded by YARD_CAPACITY.
+ */
+export const NIGHT_FROM_S = 21 * 3600
+export const MORNING_BY_S = 7 * 3600
 
 /** The real yard nearest a station, for routing a terminated service. */
 function nearestYardId(network: NetworkData, stationId: string): string | null {
@@ -284,8 +296,9 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
   if (simTime < stops[0].arriveT) {
     // A Rake turned round here stands at the platform as its last run until now.
     if (chain && chain.fromLineId !== null) return null
-    if (!def.originYardId || simTime < stops[0].arriveT - PARK_DURATION_S) return null
     const first = stops[0]
+    const overnight = first.arriveT <= MORNING_BY_S
+    if (!def.originYardId || (!overnight && simTime < first.arriveT - PARK_DURATION_S)) return null
     return {
       ...base,
       chainageM: first.chainageM,
@@ -314,7 +327,8 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
             parkedSlot: null,
           }
         : null
-    if (!def.homeYardId || simTime >= tt.endT + PARK_DURATION_S) return null
+    const overnight = tt.endT >= NIGHT_FROM_S
+    if (!def.homeYardId || (!overnight && simTime >= tt.endT + PARK_DURATION_S)) return null
     return {
       ...base,
       chainageM: last.chainageM,

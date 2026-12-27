@@ -35,7 +35,7 @@ import { stopKey } from './stop-marks'
 import { buildTrainTrack, poseAt, type TrainTrack } from './track-geometry'
 
 /** Instance capacity — plenty above the ~70 concurrent rakes at peak. */
-const MAX_RAKES = 128
+const MAX_RAKES = 176
 /**
  * Past this a Rake also wears a screen-space marker (rake-markers.ts): at
  * real scale it is a hairline from here out, and a speck soon after.
@@ -169,7 +169,8 @@ export function Fleet({
       fleet.begin(camera)
     }
     followedRake.coaches.length = 0 // refilled below if the followed Rake is drawn
-    const states = trainStates(timetables, simClock.t)
+    // Running trains first, so a full Fleet leaves out parked Rakes, never moving ones.
+    const states = trainStates(timetables, simClock.t).sort((a, b) => Number(a.parkedYardId !== null) - Number(b.parkedYardId !== null))
     if (states.length > MAX_RAKES && !warnedCapacity) {
       warnedCapacity = true
       console.warn(`Fleet: ${states.length} concurrent rakes exceed capacity ${MAX_RAKES}; truncating`)

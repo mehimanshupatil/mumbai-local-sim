@@ -49,6 +49,13 @@ export interface TrackLayout {
    */
   yards: Record<string, [number, number][][]>
   /**
+   * Each car shed's building (#128), by yard id, where OSM maps one: its OSM
+   * id (the city leaves it out, the car shed kit stands on it), its outline as
+   * [lon, lat], how many of the yard's first roads run through it, and whether
+   * those are our own (OSM runs fewer than two of its tracks through it).
+   */
+  sheds?: Record<string, ShedRecord>
+  /**
    * Where a Rake turned round at a terminus is drawn as it works its next run
    * (src/sim/turnback.ts): it arrived on Line `from` and leaves on Line `to`
    * from where it stands, on `from`'s rails, crossing to `to`'s on the real
@@ -108,4 +115,13 @@ export function spanAt(layout: TrackLayout, chainageM: number): [number, number]
     offsetInSection(layout, section, 0, chainageM),
     offsetInSection(layout, section, section.tracks - 1, chainageM),
   ]
+}
+
+export interface ShedRecord {
+  building: string
+  /** Other buildings OSM draws inside the shed's box, which the city leaves out too. */
+  covers: string[]
+  ring: [number, number][]
+  inShed: number
+  own: boolean
 }

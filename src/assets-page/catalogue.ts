@@ -12,6 +12,7 @@ import oheLayout from '../../scripts/ohe/layout.json'
 import fobLayout from '../../scripts/fob/layout.json'
 import stationLayout from '../../scripts/station/layout.json'
 import crossingLayout from '../../scripts/crossing/layout.json'
+import carshedLayout from '../../scripts/carshed/layout.json'
 
 /** Which made-up platform the page puts together: an island (Dadar's roof), one with the butterfly roof (Bandra's), a side platform. */
 export type Assembly = 'island' | 'butterfly' | 'side' | 'bridge'
@@ -26,7 +27,7 @@ export type Entry =
   | { kind: 'kit'; id: string; title: string; kit: Kit; piece: string | null; facts: [string, string][]; note: string }
 
 /** The kits beside the line. */
-export type Kit = 'signs' | 'lineside' | 'ohe' | 'crossing'
+export type Kit = 'signs' | 'lineside' | 'ohe' | 'crossing' | 'carshed'
 
 export const HOW = {
   coach:
@@ -39,6 +40,7 @@ export const HOW = {
   station: 'Our own approximations of the Western line\'s station equipment, read off reference footage (it stays private; nothing from it ships); every name on a stall is made up. Baked in Blender by pnpm bake:station (scripts/station/kit.py, measurements in scripts/station/layout.json; signs drawn by scripts/station/faces.ts).',
   fob: 'Our own approximations of the Western line\'s foot-over-bridges, read off reference footage (it stays private; nothing from it ships); no drawing copied. Placed where OpenStreetMap maps each Station\'s footbridges (© OpenStreetMap contributors). Baked in Blender by pnpm bake:fob (scripts/fob/kit.py, measurements in scripts/fob/layout.json).',
   crossing: 'Our own approximations of a manned, gated level crossing north of Virar, read off reference footage (it stays private; nothing from it ships); no drawing copied. Placed where OpenStreetMap maps the line\'s level crossings (© OpenStreetMap contributors); the barriers come down for the sim\'s trains. Baked in Blender by pnpm bake:crossing (scripts/crossing/kit.py, measurements in scripts/crossing/layout.json).',
+  carshed: 'Our own approximations of the Western line\'s EMU car sheds as they show from the line and from above: long steel sheds of gabled spans over the roads, open at the ends; no drawing copied. Each stands on its shed\'s building as OpenStreetMap maps it (© OpenStreetMap contributors), over the yard tracks that run through it (where none do, roads of our own), and the sim parks Rakes not in service on them, overnight too. Baked in Blender by pnpm bake:carshed (scripts/carshed/kit.py, measurements in scripts/carshed/layout.json).',
   signs:
     "Our own approximations of the posts and boards along Indian Railways lines; no drawing copied, the wording our own. The kilometre figures are set by us and drawn into an atlas, a plate per kilometre. Baked in Blender by pnpm bake:signs (scripts/signs/kit.py, measurements in scripts/signs/layout.json).",
   lineside:
@@ -66,6 +68,7 @@ const P = platformLayout
 const F = fobLayout
 const ST = stationLayout
 const LC = crossingLayout
+const CS = carshedLayout
 const m = (v: number) => `${v} m`
 const platformPieces: [string, string, [string, string][]][] = [
   ['canopy-bay', 'Roof bay', [['Bay', m(P.CANOPY.BAY)], ['Width', `${m(P.CANOPY.WIDTH)}, stretched ${P.CANOPY.WIDTH_MIN}–${P.CANOPY.WIDTH_MAX} m`], ['Eaves', m(P.CANOPY.EAVES)]]],
@@ -233,6 +236,20 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       kit('crossing', 'lc-lights', 'Warning lights', [['Lamps', `two red, ${mm(LC.LIGHTS.LAMP_D)} across, flashing while the barriers are down`]]),
       kit('crossing', 'lc-sign', 'Warning sign', [['Triangle', `${m(LC.SIGN.SIDE)} a side, a gate drawn on it`], ['Where', `${LC.PLACE.SIGN_BACK} m back along the road`]]),
       kit('crossing', 'lc-lodge', "Gateman's lodge", [['Room', `${LC.LODGE.L} × ${LC.LODGE.D} m`]]),
+    ],
+  },
+  {
+    group: 'Car sheds',
+    entries: [
+      kit('carshed', 'shed-roof', 'Roof bay', [['Bay', `${m(CS.BAY.BAY)} along, ${m(CS.BAY.SPAN)} across, stretched to the shed`], ['Eaves', m(CS.BAY.EAVES)], ['Ridge', 'a glazed strip either side']]),
+      kit('carshed', 'shed-truss', 'Roof truss', [['Span', m(CS.BAY.SPAN)], ['Depth', m(CS.BAY.TRUSS)]]),
+      kit('carshed', 'shed-column', 'Column', [['Section', `${m(CS.BAY.COLUMN)} square`], ['Where', 'in the gaps between roads, clear of every rail']]),
+      kit('carshed', 'shed-wall', 'Side wall', [['Brick', `to ${m(CS.WALL.DADO)}`], ['Open', `to ${m(CS.WALL.SILL)}`], ['Sheet', 'up to the eaves']]),
+      kit('carshed', 'shed-pit', 'Inspection pit', [['Pit', `${m(CS.PIT.W)} wide, ${m(CS.PIT.DEPTH)} deep, between the rails`]]),
+      kit('carshed', 'shed-rails', 'Shed rails', [['Rail', `${mm(CS.RAILS.HEIGHT)} high, on a concrete plinth`], ['Where', 'roads of our own, where OpenStreetMap runs none through a shed']]),
+      kit('carshed', 'wash-plant', 'Washing plant', [['Frame', `${m(CS.WASH.L)} × ${m(CS.WASH.W)}, ${m(CS.WASH.H)} high`], ['Where', `on a road ${CS.PLACE.WASH_OUT} m beyond the shed`]]),
+      kit('carshed', 'yard-office', 'Shed office', [['Block', `${CS.OFFICE.L} × ${CS.OFFICE.D} m, two storeys`], ['Where', `${CS.PLACE.OFFICE_OFF} m beside the shed, clear of every rail`]]),
+      kit('carshed', 'shed-floor', 'Floor', [['Top', 'level with the rail foot']]),
     ],
   },
   {

@@ -9,7 +9,7 @@ import {
   LINE_CUT_HALF_M,
   MAX_LINE_STEP_M,
   MIN_TRACK_CENTRES_M,
-  MIN_YARD_ROAD_M,
+  MIN_SHED_ROAD_M,
   railCrossingsAt,
   SECTION_MARGIN_M,
 } from '../../scripts/bake-tracks'
@@ -229,7 +229,7 @@ describe('baked track layout', () => {
     })
   })
 
-  it('stables every car shed’s Rakes on its real yard tracks, one Rake to a road', () => {
+  it('stables every car shed’s Rakes on its roads, the shed’s own first, one Rake to a road', () => {
     const m = (a: [number, number], b: [number, number]) =>
       Math.hypot((a[0] - b[0]) * 111_320 * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * 111_320)
     for (const yard of network.yards) {
@@ -238,7 +238,8 @@ describe('baked track layout', () => {
       for (const road of roads) {
         let length = 0
         for (let i = 1; i < road.length; i++) length += m(road[i - 1], road[i])
-        expect(length).toBeGreaterThan(MIN_YARD_ROAD_M - 1)
+        // A road through the shed may be a little shorter than a Rake (MIN_SHED_ROAD_M).
+        expect(length).toBeGreaterThan(MIN_SHED_ROAD_M - 1)
         expect(Math.min(...road.map((p) => m(p, [yard.lon, yard.lat])))).toBeLessThan(1500)
       }
     }

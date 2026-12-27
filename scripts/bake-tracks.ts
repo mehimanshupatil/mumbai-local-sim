@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { decodeContext } from '../src/data/context'
 import { decodeBlock, type RailsIndex } from '../src/data/rails-blocks'
 import type { NetworkData } from '../src/data/network-types'
-import type { TerminalRoad, TrackLayout, TrackLayoutSection, TurnbackPath } from '../src/data/track-layout'
+import type { ShedRecord, TerminalRoad, TrackLayout, TrackLayoutSection, TurnbackPath } from '../src/data/track-layout'
 import { createProjection } from '../src/scene/projection'
 import { PLATFORM_NOSE_OFFSET_M, trackLateralAtChainage } from '../src/scene/rake-geometry'
 import { rakeLengthM } from '../src/scene/rake-coaches'
@@ -39,10 +39,12 @@ import { buildRealDay, possibleTurns, type RealService } from '../src/sim/turnba
 import { buildTrainTrack, poseAt, type TrainTrack } from '../src/scene/track-geometry'
 import { trackForLine } from '../src/sim/lines'
 import { YARD_CAPACITY } from '../src/sim/simulate'
+import { footprints, insideRing, shareInBox, ownShedRoads, samples, shedBox, shedFootprint, shedFrame, trackDirection } from '../src/scene/car-sheds'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..')
 const NETWORK = resolve(ROOT, 'src/data/western.json')
 const RAILWAY = resolve(ROOT, 'public/context/railway.pbf')
+const BUILDINGS = resolve(ROOT, 'public/context/buildings.pbf')
 const RAILS = resolve(ROOT, 'public/context/rails')
 const TIMETABLE = resolve(ROOT, 'src/data/western-real-timetable.json')
 const OUT = resolve(ROOT, 'src/data/western-tracks.json')
@@ -173,6 +175,8 @@ const LINE_IDS = [0, 1, 2, 3, 4, 5]
 const YARD_REACH_M = 1500
 /** A stabling road holds a 12-coach Rake (282 m) with room either end. */
 export const MIN_YARD_ROAD_M = 322
+/** A road through a shed is at least this long: it may hold a Rake that overhangs its ends a little. */
+export const MIN_SHED_ROAD_M = 250
 
 /** Named rails of other Routes running alongside. */
 const OTHER_ROUTE = /central|harbour|freight|pune/i
@@ -364,12 +368,16 @@ export function railCrossingsAt(halfM = CUT_HALF_M, of: 'osm' | 'baked' = 'osm')
 }
 
 /**
- * Each car shed's stabling roads: the YARD_CAPACITY yard or siding tracks
- * nearest it that are long enough for a Rake, as OSM has them. They replace
- * roads the scene used to lay out by itself beside the running lines.
+ * Each car shed's stabling roads, YARD_CAPACITY of them, the shed's own first
+ * (#128): the yard tracks OSM runs through the shed's building (car-sheds.ts),
+ * longest first, or where it runs fewer than two through it, roads of our own
+ * along the shed; then the yard or siding tracks nearest the shed that are long
+ * enough for a Rake. The scene parks a yard's Rakes on them in that order.
  */
-function yardRoads(network: NetworkData, project: (p: [number, number]) => Point): Record<string, [number, number][][]> {
+function yardRoads(network: NetworkData, projection: ReturnType<typeof createProjection>): { yards: Record<string, [number, number][][]>; sheds: Record<string, ShedRecord> } {
+  const project = projection.toScene
   const fc = decodeContext(readFileSync(RAILWAY))
+  const buildings = footprints(decodeContext(readFileSync(BUILDINGS)), project)
   const tracks: { coords: [number, number][]; points: Point[]; lengthM: number }[] = []
   for (const f of fc.features) {
     const t = f.properties
@@ -381,20 +389,58 @@ function yardRoads(network: NetworkData, project: (p: [number, number]) => Point
       const points = coords.map(project)
       let lengthM = 0
       for (let i = 1; i < points.length; i++) lengthM += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
-      if (lengthM >= MIN_YARD_ROAD_M) tracks.push({ coords, points, lengthM })
+      tracks.push({ coords, points, lengthM })
     }
   }
+  const round = (c: [number, number][]) => c.map(([lon, lat]) => [Math.round(lon * 1e7) / 1e7, Math.round(lat * 1e7) / 1e7] as [number, number])
   const out: Record<string, [number, number][][]> = {}
+  const sheds: Record<string, ShedRecord> = {}
   for (const yard of network.yards) {
     const [yx, yz] = project([yard.lon, yard.lat])
+    const shed = shedFootprint([yx, yz], buildings, tracks.map((t) => t.points))
+    const roads: [number, number][][] = []
+    const used = new Set<(typeof tracks)[number]>()
+    if (shed) {
+      // The tracks that run through the shed for at least a third of their length.
+      const inside = tracks
+        .filter((t) => t.lengthM >= MIN_SHED_ROAD_M)
+        .filter((t) => {
+          const ps = samples(t.points)
+          return ps.filter((p) => insideRing(shed.ring, p)).length >= ps.length / 3
+        })
+        .sort((a, b) => b.lengthM - a.lengthM)
+      if (inside.length >= 2)
+        for (const t of inside.slice(0, YARD_CAPACITY)) {
+          roads.push(round(t.coords))
+          used.add(t)
+        }
+      else {
+        const frame = shedFrame(shed.ring, trackDirection(shed.ring[0], tracks.map((t) => t.points), 400))
+        for (const r of ownShedRoads(frame)) roads.push(round(r.map(([x, z]) => projection.toGeo(x, z))))
+      }
+      // Every other building a tenth or more inside the shed’s box (whose roof would clash with ours): OSM draws some there (one at Kandivali).
+      const box = shedBox(shed.ring, roads.map((r) => r.map(project)))
+      const reach = Math.hypot(box.length, box.width) / 2
+      const covers = buildings
+        .filter((b) => b.id !== shed.id && b.ring.some(([x, z]) => Math.hypot(x - box.centre[0], z - box.centre[1]) < reach) && shareInBox(box, b.ring) >= 0.1)
+        .map((b) => b.id)
+      sheds[yard.id] = {
+        building: shed.id,
+        covers: [...new Set(covers)].sort(),
+        ring: round(shed.ring.map(([x, z]) => projection.toGeo(x, z))),
+        inShed: roads.length,
+        own: inside.length < 2,
+      }
+    }
     const near = tracks
+      .filter((t) => !used.has(t) && t.lengthM >= MIN_YARD_ROAD_M)
       .map((t) => ({ t, d: Math.min(...t.points.map(([x, z]) => Math.hypot(x - yx, z - yz))) }))
       .filter((n) => n.d <= YARD_REACH_M)
       .sort((a, b) => a.d - b.d || b.t.lengthM - a.t.lengthM)
-      .slice(0, YARD_CAPACITY)
-    out[yard.id] = near.map((n) => n.t.coords.map(([lon, lat]) => [Math.round(lon * 1e7) / 1e7, Math.round(lat * 1e7) / 1e7]))
+    for (const n of near.slice(0, YARD_CAPACITY - roads.length)) roads.push(round(n.t.coords))
+    out[yard.id] = roads
   }
-  return out
+  return { yards: out, sheds }
 }
 
 export interface SectionReport {
@@ -554,7 +600,7 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
     stepM: STEP_M,
     sections,
     lines: [],
-    yards: yardRoads(network, projection.toScene),
+    ...yardRoads(network, projection),
   }
   const baked = bakedCentrelines()
   const paths = linePaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout)

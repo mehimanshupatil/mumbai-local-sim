@@ -340,6 +340,8 @@ export interface CityInput {
   green: ContextCollection
   /** The railway's rails in scene metres (RailwayContextData.rails). */
   rails: XZ[][]
+  /** OSM ids of buildings drawn by something else (the car sheds, #128). */
+  skip?: ReadonlySet<string>
 }
 
 /** Features handled between two pauses of prepareCity, about a frame's worth. */
@@ -379,6 +381,7 @@ export function* prepareCitySteps(
   for (const f of input.buildings.features) {
     if (step()) yield
     const p = f.properties
+    if (input.skip?.has(String(p.id))) continue
     for (const rings of areaRings(f.geometry, projection)) {
       const mid = centroid(rings[0])
       const nearRail = rails.distance(mid)
