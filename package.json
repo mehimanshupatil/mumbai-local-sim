@@ -27,7 +27,8 @@
     "bake:signs": "tsx scripts/bake-signs.ts",
     "bake:rails": "tsx scripts/bake-rails.ts",
     "bake:water": "tsx scripts/bake-water.ts",
-    "bake:signals": "tsx scripts/bake-signals.ts"
+    "bake:signals": "tsx scripts/bake-signals.ts",
+    "bake:streetlights": "tsx scripts/bake-streetlights.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

@@ -186,6 +186,8 @@ export interface CityRoad {
   colour: [number, number, number]
   /** A bridge: drawn with a deck under it. */
   bridge: boolean
+  /** Its class, bigger the more important (ROAD_RANK): 0 a footway, 1 a lane, up to 7 a motorway. */
+  rank: number
 }
 
 export interface CityGreen {
@@ -232,7 +234,7 @@ function pick<T>(list: T[], id: string): T {
 const tileKey = ([x, z]: XZ) => `${Math.floor(x / CITY_TILE_M)},${Math.floor(z / CITY_TILE_M)}`
 
 /** The rails, on a grid, to ask what is near them and what crosses them. */
-class RailGrid {
+export class RailGrid {
   private cells = new Map<string, [XZ, XZ, number, number][]>()
   private static CELL = 100
   constructor(rails: XZ[][], railY: (x: number, z: number) => number) {
@@ -469,11 +471,12 @@ export function* prepareCitySteps(
     const highway = w.p.highway
     const colour = highway === 'pedestrian' ? ROAD_COLOURS.foot : MAIN_ROADS.has(highway) ? ROAD_COLOURS.main : ROAD_COLOURS.minor
     const width = roadWidth(w.p)
+    const rank = highway === 'pedestrian' ? 0 : (ROAD_RANK[highway] ?? 1)
     // Cut long roads at about a tile, overlapping a point so the pieces meet.
     const piece = Math.round(CITY_TILE_M / ROAD_STEP_M)
     for (let a = 0; a < pts.length - 1; a += piece) {
       const b = Math.min(pts.length, a + piece + 1)
-      tile(pts[a]).roads.push({ points: pts.slice(a, b), ys: ys.slice(a, b), width, colour, bridge: deck !== undefined })
+      tile(pts[a]).roads.push({ points: pts.slice(a, b), ys: ys.slice(a, b), width, colour, bridge: deck !== undefined, rank })
     }
   }
 
