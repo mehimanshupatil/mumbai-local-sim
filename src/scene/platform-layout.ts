@@ -44,10 +44,17 @@ export interface StationKitInfo {
   atvm: { w: number; d: number }
   entrance: { w: number }
   stall: { l: number; d: number }
+  /** The One Station One Product kiosk, and how many products its banner atlas holds. */
+  osop: { l: number; d: number; products: number }
+  /** The big canteen stall, and how many made-up contractors its signboard atlas holds. */
+  canteen: { l: number; d: number; names: number }
   cooler: { w: number; d: number }
   shelter: { l: number; w: number }
   /** How many made-up names the stalls' atlas holds. */
   stalls: number
+  /** Each name's kind (its piece: `stall-<kind>`) and the material its body is painted, by tile. */
+  stallKinds: string[]
+  stallBodies: string[]
   place: { STALL_EVERY: number; CLEAR: number; COOLER_EVERY: number; BIN_EVERY: number; SHELTER_EVERY: number; ATVMS: number; RAIL_CLEAR: number }
 }
 
@@ -429,22 +436,49 @@ export function dressPlatform(
       const w = at(sp, s).w
       return Math.min(...(facing.length ? facing : [-1, 1]).map((f) => w / 2 - (f * off + half)))
     }
-    // Stalls at the bay boundaries the benches leave.
+    // Stalls at the bay boundaries the benches leave; the first slot the One
+    // Station One Product kiosk fits takes it instead, and the next the canteen
+    // stall fits takes that, one of each to a platform.
     let last = -Infinity
+    let osop = false
+    let canteen = false
     for (let k = 2; k < nb; k++) {
       if ((k - 1) % benchEvery === 0) continue
       const s = r0 + k * kit.bay
-      if (s - last < E.STALL_EVERY || cleared(s - equip.stall.l / 2 - 4, s + equip.stall.l / 2 + 4)) continue
+      if (s - last < E.STALL_EVERY) continue
       const w = at(sp, s).w
       // Facing: either track in turn down an island's middle; the track, from the back of a single one.
       const face = single || (k % 4 < 2 ? 1 : -1)
-      const off = single ? -single * (w / 2 - equip.stall.d / 2 - 0.2) : 0
-      // Its footprint, awning and all, sits a little forward of its middle.
-      if (room(s, off + face * 0.3, equip.stall.d / 2 + 0.1) < E.CLEAR) continue
-      // Its whole footprint on the platform (OSM's outline, narrower than the spine's width in places).
-      const corners = [-1, 1].flatMap((i) => [off - face * (equip.stall.d / 2 - 0.3), off + face * (equip.stall.d / 2 + 0.3)].map((o) => pointAt(s + (i * equip.stall.l) / 2, o)))
-      if (!corners.every((c) => inside(ring, c))) continue
-      put(k % 3 === 0 ? 'stall-chai' : 'stall-snack', s, off, face > 0 ? 0 : Math.PI, 1, { stall_face: tile(k) })
+      const yaw = face > 0 ? 0 : Math.PI
+      /** Whether a piece l by d fits here, `fwd` of its depth ahead of its middle; its offset across if so. */
+      const fits = (l: number, d: number, fwd: number) => {
+        if (cleared(s - l / 2 - 4, s + l / 2 + 4)) return null
+        const off = single ? -single * (w / 2 - d / 2 - 0.2) : 0
+        if (room(s, off + face * fwd, d / 2 + 0.1) < E.CLEAR) return null
+        // Its whole footprint on the platform (OSM's outline, narrower than the spine's width in places).
+        const corners = [-1, 1].flatMap((i) => [off - face * (d / 2 - fwd), off + face * (d / 2 + fwd)].map((o) => pointAt(s + (i * l) / 2, o)))
+        return corners.every((c) => inside(ring, c)) ? off : null
+      }
+      const kiosk = !osop && equip.osop ? fits(equip.osop.l, equip.osop.d, 0) : null
+      if (kiosk !== null) {
+        put('osop', s, kiosk, yaw, 1, { osop_face: h % equip.osop.products })
+        osop = true
+        last = s
+        continue
+      }
+      const big = osop && !canteen && equip.canteen ? fits(equip.canteen.l, equip.canteen.d, 0) : null
+      if (big !== null) {
+        put('stall-canteen', s, big, yaw, 1, { canteen_face: (h + k) % equip.canteen.names })
+        canteen = true
+        last = s
+        continue
+      }
+      // A stall's footprint, awning and all, sits a little forward of its middle.
+      const off = fits(equip.stall.l, equip.stall.d, 0.3)
+      if (off === null) continue
+      // The name decides what it sells and the colour of its body.
+      const t = tile(k)
+      put(`stall-${equip.stallKinds[t]}`, s, off, yaw, 1, { stall_face: t }, { st_stall: equip.stallBodies[t] })
       last = s
     }
     // Water coolers and dustbins beside the columns (at each bay's middle).

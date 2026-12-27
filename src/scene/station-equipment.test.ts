@@ -79,14 +79,14 @@ describe('station equipment keeps out of the way', () => {
     expect(missing).toEqual([])
   })
 
-  it('every stall, cooler and shelter stands on its platform, CLEAR in from each edge with a track, and outside every stair', () => {
+  it('every stall, kiosk, cooler and shelter stands on its platform, CLEAR in from each edge with a track, and outside every stair', () => {
     let n = 0
     for (const id of ids)
       for (const { p, clear, d } of dressed(id)) {
         if (!d) continue
         const sp = spine(p.ring)
         for (const q of d.placements as Placement[]) {
-          const half = q.piece.startsWith('stall-') ? EQUIP.stall.l / 2 : q.piece === 'shelter' ? EQUIP.shelter.l / 2 : q.piece === 'water-cooler' ? EQUIP.cooler.w / 2 : -1
+          const half = q.piece === 'stall-canteen' ? EQUIP.canteen.l / 2 : q.piece.startsWith('stall-') ? EQUIP.stall.l / 2 : q.piece === 'osop' ? EQUIP.osop.l / 2 : q.piece === 'shelter' ? EQUIP.shelter.l / 2 : q.piece === 'water-cooler' ? EQUIP.cooler.w / 2 : -1
           if (half < 0) continue
           n++
           // Where along the platform it stands: the spine sample nearest it.
@@ -103,10 +103,24 @@ describe('station equipment keeps out of the way', () => {
           const r = right(at(sp, best).d)
           const w = at(sp, best).w
           const off = (q.x - at(sp, best).c[0]) * r[0] + (q.z - at(sp, best).c[1]) * r[1]
-          const reach = q.piece.startsWith('stall-') ? EQUIP.stall.d / 2 + 0.4 : q.piece === 'shelter' ? EQUIP.shelter.w / 2 : EQUIP.cooler.d / 2
+          const reach = q.piece === 'stall-canteen' ? EQUIP.canteen.d / 2 + 0.1 : q.piece.startsWith('stall-') ? EQUIP.stall.d / 2 + 0.4 : q.piece === 'osop' ? EQUIP.osop.d / 2 + 0.1 : q.piece === 'shelter' ? EQUIP.shelter.w / 2 : EQUIP.cooler.d / 2
           for (const f of d.facing) expect(w / 2 - (f * off + reach), `${id} ${q.piece} near the edge`).toBeGreaterThan(EQUIP.place.CLEAR - 0.6)
         }
       }
     expect(n).toBeGreaterThan(400)
+  })
+
+  it('a One Station One Product kiosk and a canteen stall stand at most once a platform, the kiosk at Dadar, Bandra and Andheri', () => {
+    let canteens = 0
+    for (const id of ids) {
+      for (const { d } of dressed(id))
+        for (const piece of ['osop', 'stall-canteen']) {
+          const n = (d?.placements ?? []).filter((q) => q.piece === piece).length
+          expect(n, `${id} ${piece}`).toBeLessThanOrEqual(1)
+          if (piece === 'stall-canteen') canteens += n
+        }
+      if (['dadar', 'bandra', 'andheri'].includes(id)) expect(dressed(id).flatMap(({ d }) => d?.placements ?? []).some((q) => q.piece === 'osop'), id).toBe(true)
+    }
+    expect(canteens).toBeGreaterThan(10)
   })
 })

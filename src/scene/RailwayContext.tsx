@@ -31,6 +31,7 @@ import {
   PLATFORM_H,
 } from './StationDressing'
 import { createTrackTexture } from './track-texture'
+import { densify, refine } from './slab-mesh'
 import { holedForNearTrack } from './near-track-disc'
 import { buildTrainTrack } from './track-geometry'
 import { stationBridges, type BridgeDressing, type BridgeLine, type FobKitInfo } from './fob-layout'
@@ -130,25 +131,34 @@ const FACE = new Color(FACE_COLOR)
  * embankment, coloured per vertex (top concrete, walls `face`). The walls have
  * their own vertices, so neither colour nor normals blend round the edge.
  */
-function platformSlab(ring: [number, number][], heightfield: Heightfield, face: Color): BufferGeometry {
+/** The longest edge a slab's outline keeps, and the longest its top's triangles keep. */
+const SLAB_EDGE_M = 4
+const SLAB_STEP_M = 6
+
+function platformSlab(outline: [number, number][], heightfield: Heightfield, face: Color): BufferGeometry {
+  // OSM's outline has a corner every hundred metres or so; between them a flat top
+  // strays from the rail height the platform's floor band and furniture stand on.
+  const ring = densify(outline, SLAB_EDGE_M)
   const n = ring.length
   const positions: number[] = []
   const colors: number[] = []
   const top = ring.map(([x, z]) => heightfield.railY(x, z) + PLATFORM_H)
   const foot = ring.map(([x, z]) => heightfield.railY(x, z) - PLATFORM_FOOT_M)
-  ring.forEach(([x, z], i) => {
-    positions.push(x, top[i], z)
-    colors.push(TOP.r, TOP.g, TOP.b)
-  })
-  const indices: number[] = []
-  for (const [a, b, c] of ShapeUtils.triangulateShape(
+  // The top, its long triangles split; the ring's own points come first, so i < n is ring[i].
+  const points: [number, number][] = [...ring]
+  const tris = ShapeUtils.triangulateShape(
     ring.map(([x, z]) => new Vector2(x, z)),
     [],
-  )) {
+  ).map(([a, b, c]) => {
     // Wound to face up (+y): in x/z, counter-clockwise seen from above is clockwise in the plane.
     const cross = (ring[b][0] - ring[a][0]) * (ring[c][1] - ring[a][1]) - (ring[b][1] - ring[a][1]) * (ring[c][0] - ring[a][0])
-    indices.push(...(cross < 0 ? [a, b, c] : [a, c, b]))
-  }
+    return (cross < 0 ? [a, b, c] : [a, c, b]) as [number, number, number]
+  })
+  const indices = refine(points, tris, SLAB_STEP_M).flat()
+  points.forEach(([x, z], i) => {
+    positions.push(x, i < n ? top[i] : heightfield.railY(x, z) + PLATFORM_H, z)
+    colors.push(TOP.r, TOP.g, TOP.b)
+  })
   // Each wall a quad of its own: a, b at the top, then their feet.
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n

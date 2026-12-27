@@ -331,6 +331,12 @@ function PlatformPiece({ piece, assembly }: { piece: string | null; assembly?: A
         sign_back: k.faces.labels.indexOf('5|4'),
       },
     }
+    // A stall shows the first name of its kind, its body painted as that name's.
+    const kind = piece.startsWith('stall-') && k.station ? k.station.stallKinds.indexOf(piece.slice(6)) : -1
+    if (kind >= 0 && k.station) {
+      one.tiles = { ...one.tiles, stall_face: kind }
+      one.paint = { st_stall: k.station.stallBodies[kind] }
+    }
     return placeKit(k, [one], () => 0)
   }, [piece, assembly])
   return <Shown objects={meshes ?? []} upTo={piece === null ? -40 : undefined} />

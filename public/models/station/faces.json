@@ -5,26 +5,92 @@
   "SAGAR SNACKS",
   "AMRUT REFRESHMENTS",
   "MORYA VADA PAV",
-  "GULMOHAR STALL",
+  "GULMOHAR JUICE CENTRE",
   "NEELKAMAL CHAI",
   "CHANDAN FOODS",
-  "PRABHAT SNACKS"
+  "PRABHAT SNACKS",
+  "GYANDEEP BOOK STALL",
+  "TAAZA FRUIT JUICE"
+ ],
+ "stallKinds": [
+  "chai",
+  "snack",
+  "snack",
+  "snack",
+  "juice",
+  "chai",
+  "snack",
+  "snack",
+  "book",
+  "juice"
+ ],
+ "stallBodies": [
+  "st_wall",
+  "st_atvm_blue",
+  "st_steel",
+  "st_dado",
+  "st_stall",
+  "st_steel",
+  "st_wall",
+  "st_stall",
+  "st_atvm_blue",
+  "st_wall"
+ ],
+ "osopProducts": [
+  "WARLI PAINTINGS",
+  "KOLHAPURI CHAPPALS",
+  "PAITHANI SAREES",
+  "BAMBOO CRAFTS",
+  "MALVANI SPICES",
+  "HANDLOOM TEXTILES",
+  "CLAY POTTERY",
+  "KOKAN CASHEWS"
+ ],
+ "canteenNames": [
+  "CONT : R. K. SHETTY & SONS TEA STALL",
+  "CONT : M. D. PATIL REFRESHMENT STALL",
+  "CONT : S. N. KAMATH & CO. CANTEEN",
+  "CONT : A. B. DESAI TEA STALL"
  ],
  "stalls": {
   "tileW": 512,
   "tileH": 96,
   "cols": 2,
-  "rows": 4
+  "rows": 5
  },
  "office": {
   "tileW": 1024,
-  "tileH": 94,
+  "tileH": 102,
   "cols": 1,
   "rows": 1
  },
  "entrance": {
   "tileW": 512,
   "tileH": 256,
+  "cols": 1,
+  "rows": 1
+ },
+ "osop": {
+  "tileW": 1024,
+  "tileH": 273,
+  "cols": 2,
+  "rows": 4
+ },
+ "canteen": {
+  "tileW": 1024,
+  "tileH": 179,
+  "cols": 1,
+  "rows": 4
+ },
+ "canteen-price": {
+  "tileW": 128,
+  "tileH": 533,
+  "cols": 1,
+  "rows": 1
+ },
+ "osop-side": {
+  "tileW": 512,
+  "tileH": 825,
   "cols": 1,
   "rows": 1
  }
