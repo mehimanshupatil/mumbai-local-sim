@@ -64,6 +64,22 @@ describe('the C coaches holding divyangjan and luggage', () => {
   })
 })
 
+describe('an AC Rake', () => {
+  // An AC local has no classes: only its ladies' and divyangjan doors are marked.
+  for (const cars of [12, 15] as const)
+    it(`of ${cars} coaches marks only ladies and divyangjan, where the Plan has them`, () => {
+      const ac = rakeCoaches(cars, true)
+      const plain = rakeCoaches(cars)
+      expect(new Set(ac.flatMap((c) => c.doorStyles))).toEqual(new Set([0, 2, 3]))
+      ac.forEach((c, i) =>
+        c.doorStyles.forEach((s, k) => {
+          const was = plain[i].doorStyles[k]
+          expect(s).toBe(was === 2 ? 2 : was === 3 || was === 6 ? 3 : 0)
+        }),
+      )
+    })
+})
+
 describe('rake lengths', () => {
   it('are about 270 m and 335 m', () => {
     expect(rakeLengthM(12)).toBeGreaterThan(260)
