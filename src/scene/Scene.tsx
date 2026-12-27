@@ -7,6 +7,7 @@ import { StopMarks } from './StopMarks'
 import { LevelCrossings } from './LevelCrossings'
 import { CarSheds } from './CarSheds'
 import { LinesideSigns } from './LinesideSigns'
+import { Signals } from './Signals'
 import { LinesideEquipment } from './LinesideEquipment'
 import { Overhead } from './Overhead'
 import { stopKey, stopMarks } from './stop-marks'
@@ -233,6 +234,10 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           />
           {/* After Fleet: the followed Rake's leading cab's live controls, posed where Fleet drew it. */}
           <CabControls />
+          {/* After Fleet: the signals show aspects from where it drew the trains this frame. */}
+          {railwayContext && marks && (
+            <Signals track={centerTrack} marks={marks} rails={railwayContext.rails} platforms={platformRings} heightfield={heightfield} />
+          )}
           {/* After the components that register labels: one pass decides
               which Station names are visible this frame. */}
           <DevCamera controls={controlsRef as React.RefObject<ControlsLike | null>} />

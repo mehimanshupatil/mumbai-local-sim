@@ -1,0 +1,61 @@
+{
+  "_": "Colour-light signals, metres: our own estimates of the automatic four-aspect signals along Indian Railways suburban lines, read off the maintainer's cab-view clips; no drawing is copied, the numbers on the plates are made up. z up from the ballast top beside the track.",
+  "HEAD": {
+    "_": "A four-aspect head: a black backplate with rounded ends, four lamps in a column under hoods (from the bottom: red, yellow, green, the second yellow), the lit one the sim's to choose. LAMP_PITCH between lamp centres.",
+    "W": 0.42,
+    "H": 1.32,
+    "T": 0.08,
+    "LAMP_R": 0.095,
+    "LAMP_PITCH": 0.29,
+    "HOOD_L": 0.2,
+    "BOX_D": 0.26
+  },
+  "POST": {
+    "_": "A post signal: a steel post on a concrete plinth, the head near its top, a ladder up its back to a small platform under the head, the number plate below it.",
+    "H": 5.2,
+    "D": 0.16,
+    "PLINTH": [0.6, 0.6, 0.35],
+    "HEAD_Z": 3.9,
+    "LADDER_W": 0.4,
+    "STAGE": [0.7, 0.5],
+    "PLATE": [0.34, 0.22, 2.9]
+  },
+  "GANTRY": {
+    "_": "A signal gantry over several tracks: a lattice girder a bay at a time (the sim repeats it across its tracks), on two legs stretched up from the ground; heads hang from it over each track. BAY along the girder, DEPTH of the girder, H its underside above the rails: above the overhead wires, the heads hung on rods between the tracks, clear of the pantographs.",
+    "BAY": 2.5,
+    "DEPTH": 0.9,
+    "WIDTH": 0.6,
+    "H": 8.2,
+    "CHORD": 0.08,
+    "LEG": 0.3
+  },
+  "ROUTE": {
+    "_": "A junction route indicator: a row of five white lamps along an arm angled up from the head's top to the side the route diverges to (ANGLE from level).",
+    "LAMPS": 5,
+    "PITCH": 0.17,
+    "LAMP_R": 0.045,
+    "ANGLE": 45
+  },
+  "CALLING_ON": {
+    "_": "A calling-on head under a home signal: a small backplate with one white lamp, lit to call a train on past it into an occupied platform.",
+    "W": 0.26,
+    "H": 0.32,
+    "LAMP_R": 0.055,
+    "BELOW": 0.25
+  },
+  "SHUNT": {
+    "_": "A ground shunt signal: a low box on a stub post, its round face with two lamps that read as a bar (red, horizontal, on), lit white at an angle to proceed.",
+    "H": 0.7,
+    "FACE_R": 0.2,
+    "LAMP_R": 0.04
+  },
+  "PLACE": {
+    "_": "Where the sim stands them (src/scene/signal-layout.ts reads these from kit.json): a starter this far beyond the stop mark at a platform end, a home this far before the platform's near end (a 12-car Rake's length short of the stop mark), automatics no further apart than BLOCK between them, none within GAP of another on its Line, CLEAR from the Track's centre to a post, a gantry where a post would stand nearer a rail than RAIL_CLEAR.",
+    "STARTER": 25,
+    "HOME": 220,
+    "BLOCK": 1000,
+    "GAP": 350,
+    "CLEAR": 2.6,
+    "RAIL_CLEAR": 2.3
+  }
+}

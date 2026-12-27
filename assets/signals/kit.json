@@ -1,0 +1,43 @@
+{
+ "pieces": {
+  "post-signal": {
+   "kind": "post",
+   "headX": 0.32,
+   "top": 5.22,
+   "headZ": 3.9
+  },
+  "gantry-head": {
+   "kind": "hung",
+   "drop": 1.97
+  },
+  "gantry-bay": {
+   "kind": "bay",
+   "length": 2.5,
+   "depth": 0.9
+  },
+  "gantry-leg": {
+   "kind": "leg"
+  },
+  "gantry-hanger": {
+   "kind": "hanger"
+  },
+  "route-indicator": {
+   "kind": "arm"
+  },
+  "calling-on": {
+   "kind": "head",
+   "below": 0.25
+  },
+  "shunt": {
+   "kind": "ground"
+  }
+ },
+ "place": {
+  "STARTER": 25,
+  "HOME": 220,
+  "BLOCK": 1000,
+  "GAP": 350,
+  "CLEAR": 2.6,
+  "RAIL_CLEAR": 2.3
+ }
+}
