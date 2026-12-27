@@ -10,6 +10,7 @@ import { DisplayAtlas, type DisplayService } from './coach-displays'
 import { LAMP_UNIFORMS } from './coach-livery'
 import { COACH_TYPES, type CoachModelType, loadCoachModel } from './coach-model'
 import { coachSettings } from './coach-settings'
+import { drawnRakes } from './drawn-rakes'
 import { followedRake, publishFollowed } from './followed-rake'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
@@ -265,6 +266,13 @@ export function Fleet({
         r.refOffset = nose - r.state.chainageM
         aheadTail = r.state.chainageM + r.refOffset - sign * r.lengthM
       }
+    }
+    // For the signals: each running Rake's nose and tail as drawn.
+    drawnRakes.length = 0
+    for (const r of rakes) {
+      if (r.state.parkedYardId !== null) continue
+      const nose = r.state.chainageM + r.refOffset
+      drawnRakes.push({ lineId: r.state.lineId, dir: r.dirSign as 1 | -1, nose, tail: nose - r.dirSign * r.lengthM })
     }
 
     markers.viewportHeightPx = size.height
