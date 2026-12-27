@@ -11,7 +11,7 @@ body,
 
 /* Behind the scene while it loads. */
 body {
-  background: #0b0e14;
+  background: var(--color-night);
 }
 
 .app {
@@ -25,16 +25,11 @@ body {
 
 /* --- follow ticket (FollowTicket.tsx, printed by ticket-printer.ts) ---
  * A UTS ticket on pre-printed roll stationery, coming out of a ticket
- * machine's slot. Colours are the stationery's: off-white paper, the band's
- * brown; the print itself is drawn on canvases in the ribbon's black.
+ * machine's slot. Colours are the stationery's tokens (theme.css: paper, form,
+ * band, print, slot, steel); the print itself is drawn on canvases in the
+ * ribbon's black. Its sizes are the paper's own, measured off a real ticket,
+ * so they stay here rather than on the overlay's type scale.
  */
-:root {
-  --ticket-paper: #f3f2ec;
-  --ticket-paper-edge: #e2e0d6;
-  --ticket-form: #7a4a2c;
-  --ticket-band: #7d4527;
-  --ticket-band-ink: #fbf1e2;
-}
 
 /* The ticket overlays the scene like a caption: drags pass through it to the
    camera, and only the machine's keys take clicks. */
@@ -50,12 +45,12 @@ body {
   position: relative;
   width: 412px;
   padding: 10px 34px 12px 44px;
-  color: var(--ticket-form);
-  background-color: var(--ticket-paper);
+  color: var(--color-form);
+  background-color: var(--color-paper);
   /* The stationery's security print, our emblem in roundels over rows of
      small text, is set from emblem.ts as an inline background-image. */
   background-position: 6px 46px;
-  box-shadow: 0 1px 0 var(--ticket-paper-edge) inset, 0 10px 28px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 0 var(--color-paper-edge) inset, 0 10px 28px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.2);
   /* The roll's tractor-feed holes down both edges, half an inch apart and
      about 4 mm across, punched through so the scene shows behind. */
   --hole-pitch: 44px;
@@ -93,8 +88,8 @@ body {
   align-items: center;
   gap: 10px;
   padding: 3px 6px 3px 8px;
-  background: var(--ticket-band);
-  color: var(--ticket-band-ink);
+  background: var(--color-band);
+  color: var(--color-band-ink);
 }
 
 .ticket-band-words {
@@ -124,7 +119,7 @@ body {
   display: grid;
   place-items: center;
   width: 20px;
-  border: 1.5px solid var(--ticket-form);
+  border: 1.5px solid var(--color-form);
   font-size: 15px;
   font-weight: 700;
 }
@@ -137,7 +132,7 @@ body {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  color: #2b2b2e;
+  color: var(--color-print);
 }
 
 /* The issuer up the left edge, the stationery's print date up the right. */
@@ -148,7 +143,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.08em;
   white-space: nowrap;
-  color: var(--ticket-form);
+  color: var(--color-form);
 }
 
 .ticket-edge-left {
@@ -190,8 +185,8 @@ body {
   height: 8px;
   margin: -16px 6px 10px;
   border-radius: 4px;
-  background: #07090c;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--color-slot);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.08);
 }
 
 /* The manual cutting edge along the slot: steel teeth the ticket is torn against. */
@@ -203,9 +198,9 @@ body {
   top: -5px;
   height: 6px;
   background:
-    linear-gradient(135deg, transparent 50%, #b9c0c9 50%) 0 0 / 8px 6px repeat-x,
-    linear-gradient(225deg, transparent 50%, #9aa2ad 50%) 0 0 / 8px 6px repeat-x;
-  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.5));
+    linear-gradient(135deg, transparent 50%, var(--color-steel) 50%) 0 0 / 8px 6px repeat-x,
+    linear-gradient(225deg, transparent 50%, var(--color-steel-low) 50%) 0 0 / 8px 6px repeat-x;
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.5));
 }
 
 @media (prefers-reduced-motion: reduce) {

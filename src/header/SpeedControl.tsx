@@ -12,7 +12,7 @@ const SPEEDS = [
 ]
 
 const key =
-  'focus-ring press grid h-6 min-w-7 place-items-center rounded-key px-1.5 text-[11px] font-bold tabular-nums text-muted ring-1 ring-line hover:text-ink pointer-coarse:h-9 pointer-coarse:min-w-9 pointer-coarse:text-[13px]'
+  'focus-ring press grid h-6 min-w-7 place-items-center rounded-key px-1.5 text-caption font-bold tabular-nums text-muted ring-1 ring-line hover:text-ink pointer-coarse:h-9 pointer-coarse:min-w-9 pointer-coarse:text-row'
 
 /** Pause, 1×, 10×, 60×, and IST to jump to Mumbai's time now. */
 export function SpeedControl({ speed }: { speed: number }) {

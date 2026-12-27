@@ -9,6 +9,7 @@ import { IS_COARSE_POINTER } from './scene/config'
 import { padLine, printTicket, type Printer, type TicketLine } from './ticket-printer'
 import { emblemSvg, watermarkTile } from './emblem'
 
+// SVG attributes can't read CSS variables: these are the band and paper tokens (theme.css), as values.
 const BAND_EMBLEM = emblemSvg({ ink: '#7d4527', paper: '#f3f2ec', size: 30, id: 'band' })
 const WATERMARK = watermarkTile()
 
@@ -96,7 +97,7 @@ function nextStopLed(trainId: string): string {
 
 /** A physical key: raised on a shadow that it presses into. */
 const KEY =
-  'focus-ring press h-10 rounded-board text-[11.5px] font-bold tracking-wide uppercase shadow-[0_3px_0_var(--key-edge)] active:translate-y-[2px] active:shadow-[0_1px_0_var(--key-edge)] focus-visible:ring-led focus-visible:ring-offset-[#1d1f24] pointer-coarse:h-11'
+  'focus-ring press h-10 rounded-board text-label font-bold tracking-wide uppercase shadow-[0_3px_0_var(--key-edge)] active:translate-y-[2px] active:shadow-[0_1px_0_var(--key-edge)] focus-visible:ring-led focus-visible:ring-offset-machine pointer-coarse:h-11'
 
 /** The roll's pre-printed stock number for the train's ticket. */
 function stockNumber(trainId: string, epochDay: number): string {
@@ -171,11 +172,11 @@ export function FollowTicket({
           <div className="ticket-print" ref={printRef} />
         </div>
       </div>
-      <div className="relative z-[1] -mt-0.5 w-full rounded-[6px] bg-linear-to-b from-[#3a3d44] to-[#1d1f24] px-3 pt-2.5 pb-3 font-sans shadow-[0_2px_0_rgb(0_0_0/0.4),0_20px_50px_-16px_rgb(0_0_0/0.6)] ring-1 ring-black">
+      <div className="relative z-[1] -mt-0.5 w-full rounded-[6px] bg-linear-to-b from-machine-top to-machine px-3 pt-2.5 pb-3 font-sans shadow-machine ring-1 ring-black">
         <div className="ticket-slot" aria-hidden="true" />
         <div
           role="status"
-          className="mb-2 flex items-center justify-between gap-3 rounded-key bg-board px-2.5 py-1.5 font-dot text-[15px] font-bold text-led [text-shadow:0_0_6px_rgb(255_178_26/0.55)]"
+          className="mb-2 flex items-center justify-between gap-3 rounded-key bg-board px-2.5 py-1.5 font-dot text-sub font-bold text-led text-shadow-led"
         >
           <span className="shrink-0">FOLLOWING {trainId}</span>
           <span className="truncate" aria-label={`Next stop ${led}`}>
@@ -193,7 +194,7 @@ export function FollowTicket({
               <Toggle
                 key={v.id}
                 value={v.id}
-                className={`${KEY} bg-linear-to-b from-[#f4f2ec] to-[#d9d6cd] text-[#1b1b1b] [--key-edge:#8d8a82] data-pressed:from-sign data-pressed:to-[#e6b800] data-pressed:[--key-edge:#9a7a00]`}
+                className={`${KEY} bg-linear-to-b from-key to-key-low text-key-ink [--key-edge:var(--color-key-edge)] data-pressed:from-sign data-pressed:to-sign-low data-pressed:[--key-edge:var(--color-sign-edge)]`}
               >
                 {v.label}
               </Toggle>
@@ -202,7 +203,7 @@ export function FollowTicket({
           <button
               type="button"
               onClick={onRelease}
-              className={`${KEY} bg-linear-to-b from-[#d84a35] to-[#a8301f] text-white [--key-edge:#6e1d12]`}
+              className={`${KEY} bg-linear-to-b from-stop to-stop-low text-white [--key-edge:var(--color-stop-edge)]`}
             >
               Stop
             </button>
@@ -211,7 +212,7 @@ export function FollowTicket({
             no Esc, but the keys above are the cycle and the last one stops
             following. The views that put the viewer somewhere look around under
             a drag (CameraRig). */}
-        <div className="mt-2 text-center text-[11px] text-[#9aa4b5]">
+        <div className="mt-2 text-center text-caption text-machine-hint">
           {[LOOK_VIEWS.has(view) && 'drag to look around', !IS_COARSE_POINTER && 'C to cycle view · Esc to stop']
             .filter(Boolean)
             .join(' · ')}

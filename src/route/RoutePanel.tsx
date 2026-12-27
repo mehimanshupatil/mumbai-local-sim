@@ -74,7 +74,7 @@ const readMarkers = (): Marker[] =>
       dwelling: s.dwelling,
     }))
 
-const panelTop = 'top-[96px] narrow:top-[100px]'
+const panelTop = 'top-below-header narrow:top-below-header-narrow'
 
 export function RoutePanel({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) => void }) {
   /**
@@ -102,9 +102,9 @@ export function RoutePanel({ focus, onFocus }: { focus: Focus; onFocus: (f: Focu
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`focus-ring press pointer-events-auto absolute left-3 z-10 flex h-10 items-center gap-2 rounded-board bg-sign px-3 font-sans text-[13px] font-extrabold tracking-wide text-sign-ink uppercase shadow-board pointer-coarse:h-12 pointer-coarse:px-4 ${panelTop}`}
+        className={`focus-ring press pointer-events-auto absolute left-3 z-10 flex h-10 items-center gap-2 rounded-board bg-sign px-3 font-sans text-row font-extrabold tracking-wide text-sign-ink uppercase shadow-board pointer-coarse:h-12 pointer-coarse:px-4 ${panelTop}`}
       >
-        <PathIcon aria-hidden className="text-[17px]" />
+        <PathIcon aria-hidden className="text-icon" />
         Route <span className="font-semibold tabular-nums">{markers.length}</span>
       </button>
     )
@@ -123,15 +123,15 @@ export function RoutePanel({ focus, onFocus }: { focus: Focus; onFocus: (f: Focu
       className={`pointer-events-auto absolute bottom-3 left-3 z-10 flex w-[268px] flex-col overflow-hidden rounded-board bg-surface font-sans text-ink shadow-board ring-1 ring-line transition-[opacity,translate] duration-200 ease-(--ease-out-strong) starting:-translate-x-3 starting:opacity-0 motion-reduce:transition-none narrow:w-[calc(100%-24px)] ${panelTop}`}
     >
       <header className="flex items-center gap-2 bg-sign py-2 pr-1.5 pl-3 text-sign-ink">
-        <h2 className="text-[13px] font-extrabold tracking-wide uppercase">Route</h2>
-        <span className="text-[12px] font-semibold tabular-nums">{markers.length} trains running</span>
+        <h2 className="text-row font-extrabold tracking-wide uppercase">Route</h2>
+        <span className="text-label font-semibold tabular-nums">{markers.length} trains running</span>
         <button
           type="button"
           onClick={() => setOpen(false)}
           aria-label="Hide route"
           className="focus-ring press ml-auto grid size-7 place-items-center rounded-key hover:bg-black/10 pointer-coarse:size-10"
         >
-          <CaretLeftIcon aria-hidden className="text-[16px]" />
+          <CaretLeftIcon aria-hidden className="text-icon-sm" />
         </button>
       </header>
       {/* Laid out at a fixed pitch per station, scrolling when the panel is
@@ -159,11 +159,11 @@ export function RoutePanel({ focus, onFocus }: { focus: Focus; onFocus: (f: Focu
                   aria-hidden
                   className={`shrink-0 rounded-full border-[3px] border-ink bg-surface group-aria-[current]:border-sign-ink ${s.fastHalt ? 'size-4' : 'ml-0.5 size-3'}`}
                 />
-                <span className={`min-w-0 truncate text-[13.5px] ${s.fastHalt ? 'font-bold tracking-wide uppercase' : 'font-medium'}`}>
+                <span className={`min-w-0 truncate text-row ${s.fastHalt ? 'font-bold tracking-wide uppercase' : 'font-medium'}`}>
                   {s.name}
                 </span>
                 {s.fastHalt && (
-                  <span lang="mr" className="ml-auto shrink-0 pr-2 text-[11px] whitespace-nowrap text-muted group-aria-[current]:text-sign-ink">
+                  <span lang="mr" className="ml-auto shrink-0 pr-2 text-caption whitespace-nowrap text-muted group-aria-[current]:text-sign-ink">
                     {s.nameMr}
                   </span>
                 )}
