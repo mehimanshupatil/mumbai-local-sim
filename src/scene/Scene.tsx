@@ -193,6 +193,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
               crossings={railwayContext.crossings}
               bridges={bridgeDecks}
               heightfield={heightfield}
+              night={daylight.night}
               projection={projection}
             />
           )}

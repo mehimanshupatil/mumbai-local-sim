@@ -108,8 +108,12 @@ export async function loadCoachModel(type: CoachModelType, colours: LiveryColour
       const geometry = dequantize(mesh.geometry).applyMatrix4(mesh.matrixWorld)
       geometry.computeBoundingSphere()
       const material = swap(mesh.material as Material)
-      // The saloon is lit after dark; afar, its windows (coach-livery.ts).
-      const lit = node.name === 'interior' || (node.name === 'far' && material.name === 'far_window')
+      // The saloon is lit after dark; afar, its windows; and an AC coach's sealed
+      // glass, which hides its saloon, near and far alike (coach-livery.ts).
+      const lit =
+        node.name === 'interior' ||
+        (node.name === 'far' && material.name === 'far_window') ||
+        ((node.name === 'shell' || node.name === 'far') && material.name === 'glass')
       pieces.push({ geometry, material: lit ? saloonLight(material) : material })
     })
     if (pieces.length) parts.set(node.name as CoachPartName, pieces)

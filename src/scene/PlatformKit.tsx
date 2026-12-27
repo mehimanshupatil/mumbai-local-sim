@@ -42,11 +42,16 @@ import { formatSimTime } from '../sim/clock'
 import { simClock } from './sim-clock'
 import { boardLines, boardTrains, entranceTrains, stationTrains, type BoardTrain } from './board-rows'
 import { drawClock, drawEntrance, drawIndicator, drawTrainBoard, LiveAtlas, type BoardField } from './live-boards'
+import { TUBES, TUBE_UNIFORMS, withTubeLight } from './tube-light'
 
 const base = `${import.meta.env.BASE_URL}models/platform/`
 /** Built and shown within this of the camera, and only below SHOW_BELOW_M. */
 const NEAR_M = 1400
 const SHOW_BELOW_M = 700
+/** The tubes' light on the platforms at full night (tube-light.ts), and how far below its tube it comes from. */
+const TUBE_STRENGTH = 9
+const TUBE_DROP_M = 0.2
+
 /** A built Station's boards go live within this of the camera (#171); further off they show their idle faces. */
 const LIVE_M = 700
 /** A live tile's width in pixels; its height keeps the idle atlas's shape. */
@@ -253,6 +258,8 @@ async function loadKitset(): Promise<Kitset> {
             tubes.push(material)
           }
         }
+        // Lit by the tubes after dark, except the tubes themselves.
+        if (src.name !== 'tube') withTubeLight(material)
         shared.set(src.name, material)
         baked.set(src.name, material.color.clone())
         if (PAINTED.has(src.name)) material.color = new Color('#ffffff')
@@ -269,14 +276,16 @@ async function loadKitset(): Promise<Kitset> {
   })
   const floorTex = tex.get('floor-edge')!
   floorTex.wrapT = RepeatWrapping
-  const floor = new MeshStandardMaterial({
-    map: floorTex,
-    roughness: 0.9,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-    side: DoubleSide,
-  })
+  const floor = withTubeLight(
+    new MeshStandardMaterial({
+      map: floorTex,
+      roughness: 0.9,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: DoubleSide,
+    }),
+  )
   return {
     kit,
     faces,
@@ -328,6 +337,8 @@ interface Station {
   placements?: Placement[]
   /** While its boards are live. */
   live?: LiveStation
+  /** Once built, where each of its tube lights hangs (x, y, z in turn). */
+  tubes?: Float32Array
 }
 
 /** A live piece's boards: their atlas, and each instanced mesh's idle material and tiles, put back when it goes idle. */
@@ -476,6 +487,21 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
   const equipment = new Set<string>(STATION_PIECES)
   s.equipment = placements.filter((p) => equipment.has(p.piece)).map(({ piece, x, z }) => ({ piece, x, z }))
   s.placements = placements
+  // Where each tube hangs, for the night's point lights.
+  const tubes: number[] = []
+  const m = new Matrix4()
+  const c = new Vector3()
+  group.traverse((o) => {
+    if (!(o instanceof InstancedMesh) || !k.tubes.includes(o.material as MeshStandardMaterial)) return
+    o.geometry.computeBoundingBox()
+    const centre = o.geometry.boundingBox!.getCenter(new Vector3())
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m)
+      c.copy(centre).applyMatrix4(m)
+      tubes.push(c.x, c.y, c.z)
+    }
+  })
+  s.tubes = new Float32Array(tubes)
   return group
 }
 
@@ -654,10 +680,35 @@ export function PlatformKit({
   })
   useEffect(() => () => clock.current?.atlas.dispose(), [])
 
-  // The roofs' tube lights, on at night.
+  // The roofs' tube lights, on at night: their glow, and their light on the
+  // platforms from the TUBES tubes nearest the camera, chosen every few frames.
+  const frame = useRef(0)
   useFrame(() => {
     const k = state.current.kitset
     if (k) for (const t of k.tubes) t.emissiveIntensity = night * 2.5
+    const on = night > 0.03
+    TUBE_UNIFORMS.uTubeLight.value = on ? TUBE_STRENGTH * night : 0
+    if (!on || frame.current++ % 6) return
+    // The nearest TUBES tubes of the Stations shown, by a running list sorted nearest first.
+    const { x, y, z } = camera.position
+    const best: { d: number; i: number; t: Float32Array }[] = []
+    for (const st of stations) {
+      const t = st.group?.visible ? st.tubes : undefined
+      if (!t) continue
+      for (let i = 0; i < t.length; i += 3) {
+        const d = (t[i] - x) ** 2 + (t[i + 1] - y) ** 2 + (t[i + 2] - z) ** 2
+        if (best.length === TUBES && d >= best[TUBES - 1].d) continue
+        if (best.length === TUBES) best.pop()
+        let j = best.length
+        while (j > 0 && best[j - 1].d > d) j--
+        best.splice(j, 0, { d, i, t })
+      }
+    }
+    TUBE_UNIFORMS.uTubes.value.forEach((v, j) => {
+      const b = best[j]
+      if (b) v.set(b.t[b.i], b.t[b.i + 1] - TUBE_DROP_M, b.t[b.i + 2])
+      else v.set(0, -1e4, 0)
+    })
   })
 
   useEffect(() => {
