@@ -1,0 +1,62 @@
+{
+  "_": "Our own level crossing kit (#127), metres. Approximations of a manned, gated crossing as seen on the Western line north of Virar in reference footage (it stays private), sized against the road and the track kit's gauge. No drawing is copied.",
+  "GAUGE": 1.676,
+  "RAIL_HEAD": 0.072,
+  "ROAD": {
+    "_": "The road surface over the track: an asphalt slab level with the rail heads (the sim stretches a unit slab to the road's width and the crossing's length), with a skirt down to hide the ballast's edge.",
+    "SKIRT": 1.2,
+    "COLOUR": "4a4a48",
+    "RAMP_GRADE": 8
+  },
+  "PANEL": {
+    "_": "Laid at each track: concrete panels outside and between the rails, a check rail inside each running rail leaving a flangeway; one metre along the rails, stretched by the sim to the road's width.",
+    "OUT": 0.75,
+    "FLANGEWAY": 0.065,
+    "CHECK_W": 0.07,
+    "COLOUR": "a8a49a"
+  },
+  "BARRIER": {
+    "_": "A lifting barrier: a boom on a pedestal with its counterweight behind the pivot, red and white bands, a red lamp and a reflector disc at its middle. The boom is built LENGTH long and the sim stretches it to the road's width; it rises about its pivot.",
+    "PIVOT_Z": 1.05,
+    "LENGTH": 6.0,
+    "BOOM_D": 0.11,
+    "BAND": 0.5,
+    "POST_W": 0.35,
+    "POST_H": 1.25,
+    "WEIGHT_L": 0.8,
+    "SKIRT_H": 0.35
+  },
+  "LIGHTS": {
+    "_": "Road traffic lights at the barrier: two red lamps side by side on a black backboard, on a post; they flash in turn while the barrier is down.",
+    "POST_H": 2.6,
+    "LAMP_D": 0.3,
+    "APART": 0.6
+  },
+  "SIGN": {
+    "_": "The warning before a gated crossing: a red-bordered white triangle with a gate drawn in black, on a post.",
+    "SIDE": 0.9,
+    "BORDER": 0.09,
+    "BOTTOM": 1.5
+  },
+  "LODGE": {
+    "_": "The gateman's lodge: a small cream room with a maroon dado, a door and a window facing the line, under a sloping roof.",
+    "L": 3.0,
+    "D": 2.4,
+    "H": 2.6,
+    "WALL": "e6dcc4",
+    "DADO": "7a3328"
+  },
+  "PLACE": {
+    "_": "How the sim lays a crossing out. Barriers stand BARRIER_OUT beyond the outermost rail on each side; the warning sign SIGN_BACK further along the road; the lodge LODGE_OFF beside the road. ROAD_W where OSM's road gives no width. A crossing closes when a train is APPROACH_M (or APPROACH_S at its speed) away and opens TAIL_M after its last coach has passed; a train standing at a platform closes it only within DWELL_M.",
+    "BARRIER_OUT": 3.5,
+    "SIGN_BACK": 25,
+    "LODGE_OFF": 3,
+    "ROAD_W": 6,
+    "RAIL_CLEAR": 2.5,
+    "APPROACH_M": 700,
+    "APPROACH_S": 45,
+    "TAIL_M": 30,
+    "DWELL_M": 120,
+    "SWING_S": 7
+  }
+}

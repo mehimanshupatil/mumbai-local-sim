@@ -4,6 +4,7 @@ import { City } from './City'
 import { TrackKit } from './TrackKit'
 import { PlatformKit } from './PlatformKit'
 import { StopMarks } from './StopMarks'
+import { LevelCrossings } from './LevelCrossings'
 import { LinesideSigns } from './LinesideSigns'
 import { LinesideEquipment } from './LinesideEquipment'
 import { Overhead } from './Overhead'
@@ -166,6 +167,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
               heightfield={heightfield}
             />
           )}
+          {railwayContext && <LevelCrossings track={centerTrack} rails={railwayContext.rails} heightfield={heightfield} projection={projection} />}
           {railwayContext && (
             <LinesideEquipment
               track={centerTrack}
