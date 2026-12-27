@@ -397,6 +397,7 @@ export function dressPlatform(
         : 'canopy-bay'
   // Most roofs are grey sheet; some Stations' are blue.
   const paint = roofIsBlue(stationId, ring, P.BLUE_SHARE) ? { roof: 'roof_blue' } : undefined
+  const fans: { k: number; side: number; s: number; off: number }[] = []
   for (let k = 0; k < nb; k++) {
     const s = r0 + k * kit.bay
     if (cleared(s, s + kit.bay)) continue
@@ -406,7 +407,8 @@ export function dressPlatform(
     else put(bay, s, r.col, 0, r.sx, undefined, paint)
     put('canopy-column', s, r.col, 0)
     // The fans' heads where the bay's stretched down-rods end, unstretched; each turned its own way.
-    if (kit.fan) for (const side of single ? [single] : [-1, 1]) put('canopy-fan', s + kit.bay / 2, r.col + side * kit.fan.x * r.sx, ((k * 47 + (side > 0 ? 29 : 0)) % 120) * (Math.PI / 180))
+    // Put once the boards are hung: a truss with a board over a side has no fan on that side.
+    if (kit.fan) for (const side of single ? [single] : [-1, 1]) fans.push({ k, side, s: s + kit.bay / 2, off: r.col + side * kit.fan.x * r.sx })
     if (named && k % P.ROUNDEL_COLUMNS === 1) put('roundel', s, r.col, 0, 1, { roundel_face: station })
   }
   // The roof's ends: a board in its outline at some Stations, facing along (a gable's only).
@@ -531,6 +533,8 @@ export function dressPlatform(
     sideNumber.set(a, nums[0])
     sideNumber.set(b, nums[1])
   } else if (nums.length) for (const side of facing) sideNumber.set(side, nums[0])
+  /** Each truss with a board hung over a side, as `k:side`. */
+  const hung = new Set<string>()
   for (const [i, side] of facing.entries()) {
     const used = new Set<number>()
     const hang = (piece: string, k: number, tiles?: Record<string, number>) => {
@@ -538,6 +542,7 @@ export function dressPlatform(
       while (bare(k) && k < nb - 1) k++
       if (bare(k) || k < 0 || k >= nb) return
       used.add(k)
+      hung.add(`${k}:${side}`)
       const s = r0 + k * kit.bay + kit.bay / 2
       const r = roofAt(s)
       put(piece, s, r.col + side * kit.hangAt * r.half, side > 0 ? 0 : Math.PI, 1, tiles)
@@ -556,6 +561,8 @@ export function dressPlatform(
     if (label >= 0)
       for (let s = P.SIGN_EVERY / 2; s < roofLen; s += P.SIGN_EVERY) hang('number-sign', Math.floor(s / kit.bay), { sign_face: label, sign_back: label })
   }
+
+  for (const f of fans) if (!hung.has(`${f.k}:${f.side}`)) put('canopy-fan', f.s, f.off, ((f.k * 47 + (f.side > 0 ? 29 : 0)) % 120) * (Math.PI / 180))
 
   // Secondary boards beyond the roof, down the middle, facing the tracks.
   if (named && minW >= 3)
