@@ -1,0 +1,74 @@
+{
+ "pieces": {
+  "pole-single": {
+   "lamps": [
+    [
+     2.06,
+     9.49
+    ]
+   ]
+  },
+  "pole-double": {
+   "lamps": [
+    [
+     2.06,
+     9.49
+    ],
+    [
+     -2.06,
+     9.49
+    ]
+   ]
+  },
+  "high-mast": {
+   "lamps": [
+    [
+     0.935,
+     0.54,
+     23.49
+    ],
+    [
+     0.0,
+     1.08,
+     23.49
+    ],
+    [
+     -0.935,
+     0.54,
+     23.49
+    ],
+    [
+     -0.935,
+     -0.54,
+     23.49
+    ],
+    [
+     -0.0,
+     -1.08,
+     23.49
+    ],
+    [
+     0.935,
+     -0.54,
+     23.49
+    ]
+   ],
+   "top": 24
+  }
+ },
+ "place": {
+  "MAIN_STEP": 32,
+  "MINOR_STEP": 42,
+  "LANE_STEP": 55,
+  "MAIN_WIDTH": 12,
+  "MINOR_WIDTH": 5.5,
+  "MIN_WIDTH": 4.4,
+  "KERB": 0.6,
+  "MEDIAN_WIDTH": 16,
+  "JUNCTION_R": 15,
+  "JUNCTION_ENDS": 3,
+  "JUNCTION_RANK": 4,
+  "MAST_OUT": 14,
+  "MAST_GAP": 250
+ }
+}

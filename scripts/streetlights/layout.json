@@ -1,0 +1,12 @@
+{
+  "POLE": { "H": 9, "R0": 0.085, "R1": 0.045, "SEG": 8, "BASE": [0.36, 0.45], "DOOR": [0.1, 0.3, 0.6] },
+  "ARM": { "REACH": 1.8, "RISE": 0.55, "FROM": 0.7, "R": 0.035, "STEPS": 5 },
+  "HEAD": { "L": 0.62, "W": 0.28, "T": 0.08, "TILT": 8 },
+  "MAST": { "H": 24, "R0": 0.28, "R1": 0.11, "SEG": 12, "BASE": [1.2, 0.5], "RING_R": 1.0, "LAMPS": 6, "LAMP": [0.55, 0.42, 0.16], "TILT": 25 },
+  "PLACE": {
+    "MAIN_STEP": 32, "MINOR_STEP": 42, "LANE_STEP": 55,
+    "MAIN_WIDTH": 12, "MINOR_WIDTH": 5.5, "MIN_WIDTH": 4.4,
+    "KERB": 0.6, "MEDIAN_WIDTH": 16,
+    "JUNCTION_R": 15, "JUNCTION_ENDS": 3, "JUNCTION_RANK": 4, "MAST_OUT": 14, "MAST_GAP": 250
+  }
+}

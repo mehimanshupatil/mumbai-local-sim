@@ -165,7 +165,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
           <TrackKit heightfield={heightfield} />
-          {railwayContext && <City rails={railwayContext.rails} heightfield={heightfield} projection={projection} />}
+          {railwayContext && <City rails={railwayContext.rails} heightfield={heightfield} projection={projection} night={daylight.night} />}
           {marks && <StopMarks marks={marks} heightfield={heightfield} />}
           {railwayContext && (
             <LinesideSigns

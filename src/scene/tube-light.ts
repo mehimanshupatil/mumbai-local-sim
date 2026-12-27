@@ -1,21 +1,97 @@
 /**
- * The platforms' tube lights after dark, as light on the platforms themselves:
- * each material given withTubeLight() adds, to its diffuse light, the light of
- * the TUBES tubes nearest the camera (PlatformKit moves them), falling off with
- * the square of the distance and turned by the surface's facing. Real point
- * lights would be evaluated by every material in the scene, the city and the
- * terrain too (measured: a 17 ms frame became 90 ms with 16 of them); this
- * costs only the platform's own fragments, a few lines a tube.
+ * The platforms' tube lights after dark, as light on the platforms themselves.
+ * Each built Station gets a light map once (tubeLightMap): a top-down grid over
+ * its tubes, every cell holding the light all of them shed on the floor below,
+ * falling off with the square of the distance. Each material given
+ * withTubeLight() reads the map of the Station it stands in and adds that light
+ * to its diffuse, turned by the surface's facing and its height against the
+ * tubes'. So every platform of a Station shown is lit end to end, at the cost
+ * of a texture read, where real point lights would be evaluated by every
+ * material in the scene, the city and the terrain too (measured: a 17 ms frame
+ * became 90 ms with 16 of them). Up to LIT_MAPS Stations' maps are bound at
+ * once, the nearest the camera (PlatformKit chooses them).
  */
-import { Vector3, type Material, type MeshStandardMaterial } from 'three'
+import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, Vector4, type Material, type MeshStandardMaterial } from 'three'
 
-/** How many tubes light the platforms at once. */
-export const TUBES = 8
+/** How many Stations' light maps are bound at once. */
+export const LIT_MAPS = 4
+/** A light map's cell, metres. */
+const CELL_M = 0.5
+/** A tube lights the floor out to this, falling to nothing at the edge. */
+const REACH_M = 16
+/** How far below a tube the floor lies, for the map (the roof's height over the platform). */
+const FLOOR_BELOW_M = 3.5
 
-/** Shared by every lit material: the tubes' world positions, and their strength (0 by day). */
+/** A Station's light map, and where it lies: its corner (x, z), the inverse of its size, and the tubes' height. */
+export interface TubeLightMap {
+  texture: DataTexture
+  rect: Vector4
+  tubeY: number
+}
+
+const blank = new DataTexture(new Uint16Array([0]), 1, 1, RedFormat, HalfFloatType)
+blank.needsUpdate = true
+
+/** Shared by every lit material: the light maps bound, where each lies, the tubes' heights, and the strength (0 by day). */
 export const TUBE_UNIFORMS = {
-  uTubes: { value: Array.from({ length: TUBES }, () => new Vector3(0, -1e4, 0)) },
+  uLitMap: { value: Array.from({ length: LIT_MAPS }, () => blank as DataTexture) },
+  uLitRect: { value: Array.from({ length: LIT_MAPS }, () => new Vector4(0, 0, 0, 0)) },
+  uLitY: { value: new Vector4(0, 0, 0, 0) },
   uTubeLight: { value: 0 },
+}
+
+/** The light map of a Station's tubes (x, y, z in turn); null if it has none. */
+export function tubeLightMap(tubes: Float32Array): TubeLightMap | null {
+  if (!tubes.length) return null
+  let x0 = Infinity
+  let z0 = Infinity
+  let x1 = -Infinity
+  let z1 = -Infinity
+  let ySum = 0
+  for (let i = 0; i < tubes.length; i += 3) {
+    x0 = Math.min(x0, tubes[i])
+    x1 = Math.max(x1, tubes[i])
+    z0 = Math.min(z0, tubes[i + 2])
+    z1 = Math.max(z1, tubes[i + 2])
+    ySum += tubes[i + 1]
+  }
+  x0 -= REACH_M
+  z0 -= REACH_M
+  x1 += REACH_M
+  z1 += REACH_M
+  const w = Math.ceil((x1 - x0) / CELL_M) + 1
+  const d = Math.ceil((z1 - z0) / CELL_M) + 1
+  const light = new Float32Array(w * d)
+  const h2 = FLOOR_BELOW_M * FLOOR_BELOW_M
+  const r = Math.ceil(REACH_M / CELL_M)
+  for (let i = 0; i < tubes.length; i += 3) {
+    const cx = (tubes[i] - x0) / CELL_M
+    const cz = (tubes[i + 2] - z0) / CELL_M
+    for (let j = Math.max(0, Math.floor(cz - r)); j <= Math.min(d - 1, Math.ceil(cz + r)); j++)
+      for (let k = Math.max(0, Math.floor(cx - r)); k <= Math.min(w - 1, Math.ceil(cx + r)); k++) {
+        const dd = ((k - cx) ** 2 + (j - cz) ** 2) * CELL_M * CELL_M
+        if (dd >= REACH_M * REACH_M) continue
+        const edge = 1 - dd / (REACH_M * REACH_M)
+        light[j * w + k] += (edge * edge) / (dd + h2 + 1)
+      }
+  }
+  const half = new Uint16Array(light.length)
+  for (let i = 0; i < light.length; i++) half[i] = DataUtils.toHalfFloat(light[i])
+  const texture = new DataTexture(half, w, d, RedFormat, HalfFloatType)
+  texture.magFilter = texture.minFilter = LinearFilter
+  texture.needsUpdate = true
+  return { texture, rect: new Vector4(x0, z0, 1 / (w * CELL_M), 1 / (d * CELL_M)), tubeY: ySum / (tubes.length / 3) }
+}
+
+/** Bind these Stations' maps, nearest first, at most LIT_MAPS. */
+export function bindTubeLightMaps(maps: TubeLightMap[]) {
+  for (let i = 0; i < LIT_MAPS; i++) {
+    const m = maps[i]
+    TUBE_UNIFORMS.uLitMap.value[i] = m?.texture ?? blank
+    if (m) TUBE_UNIFORMS.uLitRect.value[i].copy(m.rect)
+    else TUBE_UNIFORMS.uLitRect.value[i].set(0, 0, 0, 0)
+    TUBE_UNIFORMS.uLitY.value.setComponent(i, m?.tubeY ?? 0)
+  }
 }
 
 /** A material lit by the tubes too, in place (chained onto its own onBeforeCompile). Idempotent. */
@@ -27,7 +103,9 @@ export function withTubeLight<M extends Material>(m: M): M {
   const prevKey = m.customProgramCacheKey.bind(m)
   m.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer)
-    shader.uniforms.uTubes = TUBE_UNIFORMS.uTubes
+    shader.uniforms.uLitMap = TUBE_UNIFORMS.uLitMap
+    shader.uniforms.uLitRect = TUBE_UNIFORMS.uLitRect
+    shader.uniforms.uLitY = TUBE_UNIFORMS.uLitY
     shader.uniforms.uTubeLight = TUBE_UNIFORMS.uTubeLight
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;')
@@ -45,25 +123,43 @@ export function withTubeLight<M extends Material>(m: M): M {
           vTubeNormal = mat3(modelMatrix) * tn;
         }`,
       )
+    // Each map read only inside its own rectangle (sampler arrays take constant indices).
+    const reads = Array.from(
+      { length: LIT_MAPS },
+      (_, i) => `
+          {
+            vec2 uv = (vTubeWorld.xz - uLitRect[${i}].xy) * uLitRect[${i}].zw;
+            if (uLitRect[${i}].z > 0.0 && all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
+              floorLit = texture2D(uLitMap[${i}], uv).r;
+              tubeY = uLitY[${i}];
+            }
+          }`,
+    ).join('')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;\nuniform vec3 uTubes[${TUBES}];\nuniform float uTubeLight;`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;\nuniform sampler2D uLitMap[${LIT_MAPS}];\nuniform vec4 uLitRect[${LIT_MAPS}];\nuniform vec4 uLitY;\nuniform float uTubeLight;`,
+      )
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         if (uTubeLight > 0.0) {
-          vec3 n = normalize(vTubeNormal);
-          float lit = 0.0;
-          for (int i = 0; i < ${TUBES}; i++) {
-            vec3 l = uTubes[i] - vTubeWorld;
-            float d2 = dot(l, l);
-            // Light from below reaches the roof's underside too: half-facing for surfaces facing away.
-            lit += (0.15 + 0.85 * max(dot(n, l * inversesqrt(d2)), 0.0)) / (d2 + 1.0);
+          float floorLit = 0.0;
+          float tubeY = 0.0;
+          ${reads}
+          if (floorLit > 0.0) {
+            vec3 n = normalize(vTubeNormal);
+            float dy = tubeY - vTubeWorld.y;
+            // Facing the tubes (up below them, down above them) takes it all; a wall about half; a face turned away a little.
+            float facing = 0.2 + 0.8 * max(n.y * sign(dy), 0.0) + 0.35 * (1.0 - abs(n.y));
+            // Nearer the tubes' height than the floor is, brighter, as the falloff would make it.
+            float near = clamp((${(FLOOR_BELOW_M * FLOOR_BELOW_M + 1).toFixed(2)}) / (dy * dy + 1.0), 0.0, 1.4);
+            reflectedLight.directDiffuse += diffuseColor.rgb * uTubeLight * floorLit * facing * near;
           }
-          reflectedLight.directDiffuse += diffuseColor.rgb * uTubeLight * lit;
         }`,
       )
   }
-  m.customProgramCacheKey = () => `${prevKey()}|tube-lit`
+  m.customProgramCacheKey = () => `${prevKey()}|tube-lit-map`
   m.needsUpdate = true
   return m
 }

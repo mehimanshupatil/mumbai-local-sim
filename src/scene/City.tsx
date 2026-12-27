@@ -11,8 +11,11 @@ import { loadContextLayer } from './context-layers'
 import { cityBlock, cityBlockFile, decodeContext, type CityIndex, type ContextCollection } from '../data/context'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial } from 'three'
-import { buildCityTile, CITY_TILE_M, prepareCitySteps, type CityStrip, type CityTile } from './city-geometry'
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, PerspectiveCamera } from 'three'
+import { buildCityTile, CITY_TILE_M, prepareCitySteps, RailGrid, type CityStrip, type CityTile } from './city-geometry'
+import { junctionMasts, roadLights, type StreetLight } from './street-lights'
+import { loadStreetLightKit, StreetLightMeshes } from './StreetLightMeshes'
+import { litWindows } from './lit-windows'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { SEA_LEVEL_Y } from './config'
@@ -34,6 +37,8 @@ const M_PER_DEG_LAT = 111_320
 const BUILD_MS = 4
 /** The ground the city lies on is never below the sea plane's shore (Terrain.tsx lifts the whole terrain to it). */
 const SHORE_Y = SEA_LEVEL_Y + 0.06
+/** Time a frame spends working out tiles' street lights, at most. */
+const LIGHTS_MS = 1.5
 
 
 function geometry(s: CityStrip): BufferGeometry | null {
@@ -56,17 +61,27 @@ export function City({
   rails,
   heightfield,
   projection,
+  night,
 }: {
   rails: [number, number][][]
   heightfield: Heightfield
   projection: Projection
+  /** 0 day … 1 night: the street lights and the windows come on with it (#117). */
+  night: number
 }) {
   const camera = useThree((s) => s.camera)
+  const gl = useThree((s) => s.gl)
+  const railGrid = useMemo(() => new RailGrid(rails, heightfield.railY), [rails, heightfield])
+  const lightsRef = useRef<StreetLightMeshes | null>(null)
+  const nightRef = useRef(night)
+  nightRef.current = night
+  /** DEV: window.city.streetLights = false turns the lights and windows off, to measure what they cost. */
+  const lightsOn = useRef(true)
   const root = useMemo(() => new Group(), [])
   const ground = useMemo(() => (x: number, z: number) => Math.max(heightfield.groundY(x, z), SHORE_Y), [heightfield])
   const materials = useMemo(
     () => ({
-      buildings: new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }),
+      buildings: litWindows(new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })),
       // Two-sided: a bridge deck's sides are seen from either side.
       roads: new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       green: new MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
@@ -81,6 +96,8 @@ export function City({
     asked: new Set<string>(),
     fetching: 0,
     preparing: [] as Generator<void, Map<string, CityTile>>[],
+    /** Tiles whose street lights are worked out: every tile, built or not, so the lamps outline the city from far above too. */
+    lit: new Set<string>(),
   })
 
   useEffect(() => {
@@ -118,6 +135,37 @@ export function City({
       Object.values(materials).forEach((m) => m.dispose())
     }
   }, [materials])
+
+  /** A tile's street lights. */
+  const tileLights = (lights: StreetLightMeshes, key: string, tile: CityTile) => {
+    const out: StreetLight[] = []
+    const dist = (p: [number, number]) => railGrid.distance(p)
+    for (const r of tile.roads) roadLights(r, lights.placeRules, ground, dist, out)
+    junctionMasts(tile.roads, lights.placeRules, ground, dist, out)
+    lights.set(key, out)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    let made: StreetLightMeshes | null = null
+    loadStreetLightKit()
+      .then((kit) => {
+        if (cancelled) return
+        made = new StreetLightMeshes(kit)
+        lightsRef.current = made
+        root.add(made.group)
+      })
+      .catch((err) => console.warn('street lights failed to load:', err))
+    return () => {
+      cancelled = true
+      if (made) {
+        root.remove(made.group)
+        made.dispose()
+      }
+      lightsRef.current = null
+    }
+    // Once, with the root.
+  }, [root])
 
   const build = (key: string, tile: CityTile): Built => {
     const g = buildCityTile(tile, ground)
@@ -172,6 +220,13 @@ export function City({
 
   useFrame(() => {
     const s = state.current
+    const lit = lightsOn.current ? nightRef.current : 0
+    materials.buildings.userData.night.value = lit
+    if (lightsRef.current) {
+      lightsRef.current.group.visible = lightsOn.current
+      const fov = camera instanceof PerspectiveCamera ? camera.fov : 50
+      lightsRef.current.update(camera.position, lit, gl.domElement.height / (2 * Math.tan((fov * Math.PI) / 360)))
+    }
     if (!s.tiles) return
     const { x, y, z } = camera.position
     const height = Math.max(0, y - ground(x, z))
@@ -210,6 +265,7 @@ export function City({
               had.roads.push(...t.roads)
               had.green.push(...t.green)
             }
+            s.lit.delete(key)
             const built = s.built.get(key)
             if (built) {
               built.dispose()
@@ -217,6 +273,18 @@ export function City({
             }
           }
         }
+      }
+    }
+
+    // Street lights for the tiles that have none worked out yet, a few a frame.
+    const lights = lightsRef.current
+    if (lights && s.lit.size < s.tiles.size) {
+      const start = performance.now()
+      for (const [key, t] of s.tiles) {
+        if (s.lit.has(key)) continue
+        tileLights(lights, key, t)
+        s.lit.add(key)
+        if (performance.now() - start > LIGHTS_MS) break
       }
     }
 
@@ -264,6 +332,16 @@ export function City({
         return [...state.current.built.keys()]
       },
       /** City blocks beyond the band (#142): asked for, and how many there are. */
+      /** The street lights (#117): how many lamps in the built tiles, poles drawn, pools of light. */
+      get lights() {
+        return lightsRef.current?.count ?? null
+      },
+      get streetLights() {
+        return lightsOn.current
+      },
+      set streetLights(on: boolean) {
+        lightsOn.current = on
+      },
       get blocks() {
         const c = state.current
         return { asked: [...c.asked], of: c.city ? Object.keys(c.city.blocks).length : 0, preparing: c.preparing.length }
