@@ -1,0 +1,58 @@
+{
+  "_": "Our own EMU car shed kit (#128), metres. Approximations of the Western line's car sheds as they show from the line and in aerial views: long steel sheds of several gabled spans over the roads, open at the ends. No drawing is copied.",
+  "GAUGE": 1.676,
+  "BAY": {
+    "_": "One bay of the roof: BAY long, one SPAN across (two roads), a gable on steel columns at both edges with a lattice truss, a glazed strip along the ridge. The sim repeats it along and across the shed's OSM footprint and stretches it to fit.",
+    "BAY": 8.0,
+    "SPAN": 10.6,
+    "EAVES": 7.6,
+    "RISE": 1.8,
+    "COLUMN": 0.4,
+    "TRUSS": 1.2,
+    "LIGHT": 1.6
+  },
+  "WALL": {
+    "_": "A long side's wall for one bay: brick to DADO, open to SILL, corrugated sheet from SILL to the eaves.",
+    "DADO": 1.4,
+    "SILL": 3.6,
+    "BRICK": "8a4b38",
+    "SHEET": "8f969a"
+  },
+  "FLOOR": {
+    "_": "The shed's concrete floor, its top level with the rail foot, over the ballast.",
+    "DROP": 0.172,
+    "COLOUR": "a9a59c"
+  },
+  "PIT": {
+    "_": "An inspection pit between a road's rails, one metre long, stretched along the road inside the shed; walkways either side.",
+    "W": 1.1,
+    "DEPTH": 1.4
+  },
+  "RAILS": {
+    "_": "Rails on a concrete plinth, one metre long, for the roads we lay through a shed OSM draws no tracks through.",
+    "HEAD": 0.072,
+    "FOOT": 0.15,
+    "HEIGHT": 0.172
+  },
+  "WASH": {
+    "_": "An automatic washing plant over a road outside the shed: two portal frames, upright brushes either side, a spray bar across.",
+    "L": 7.0,
+    "W": 4.8,
+    "H": 5.6,
+    "BRUSH_D": 0.9
+  },
+  "OFFICE": {
+    "_": "The shed's office beside it: two storeys, cream with a maroon band, windows along both floors.",
+    "L": 18.0,
+    "D": 9.0,
+    "H": 7.2,
+    "WALL": "e6dcc4",
+    "BAND": "7a3328"
+  },
+  "PLACE": {
+    "_": "How the sim lays a shed out: the office OFFICE_OFF beyond the shed's long side, clear of every rail by RAIL_CLEAR; the wash plant WASH_OUT beyond the shed's end over its first road.",
+    "OFFICE_OFF": 12,
+    "RAIL_CLEAR": 4,
+    "WASH_OUT": 20
+  }
+}

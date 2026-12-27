@@ -1,0 +1,24 @@
+{
+ "_": "Written by pnpm bake:carshed from scripts/carshed/layout.json: what the sim lays a car shed out by.",
+ "bay": {
+  "bay": 8.0,
+  "span": 10.6,
+  "eaves": 7.6,
+  "column": 0.4
+ },
+ "floorDrop": 0.172,
+ "railHeight": 0.172,
+ "wash": {
+  "l": 7.0,
+  "w": 4.8
+ },
+ "office": {
+  "l": 18.0,
+  "d": 9.0
+ },
+ "place": {
+  "OFFICE_OFF": 12,
+  "RAIL_CLEAR": 4,
+  "WASH_OUT": 20
+ }
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import westernJson from '../data/western.json'
 import type { NetworkData } from '../data/network-types'
 import type { ServiceDef, TrainState } from './types'
-import { buildRealTimetable, buildTimetable, PARK_DURATION_S, trainStates } from './simulate'
+import { buildRealTimetable, buildTimetable, MORNING_BY_S, NIGHT_FROM_S, PARK_DURATION_S, trainStates } from './simulate'
 
 const network = westernJson as NetworkData
 
@@ -160,6 +160,27 @@ describe('yard origination (#17)', () => {
     expect(dwelling.parkedYardId).toBeNull()
     expect(dwelling.dwelling).toBe(true) // simTime === stop.arriveT: pre-departure dwell begins
     expect(dwelling.chainageM).toBe(parked.chainageM)
+  })
+})
+
+describe('a night at the car shed (#128)', () => {
+  const late = buildTimetable(network, { ...slowLocal, id: 'LATE', departureTime: NIGHT_FROM_S + 30 * 60 })
+  const early = buildTimetable(network, { ...slowLocal, id: 'EARLY', departureTime: MORNING_BY_S - 60 * 60 })
+  const lateEnd = late.endT
+
+  it('a Rake whose last run ends late at night stays parked at its shed until the day ends', () => {
+    for (const t of [lateEnd + PARK_DURATION_S + 60, lateEnd + 3 * 3600]) {
+      const s = trainStates([late], t)[0]
+      expect(s?.parkedYardId).toBe(late.def.homeYardId)
+    }
+  })
+
+  it('a Rake whose first run starts early stood at its shed since midnight', () => {
+    for (const t of [0, 2 * 3600, early.stops[0].arriveT - PARK_DURATION_S - 60]) expect(trainStates([early], t)[0]?.parkedYardId).toBe(early.def.originYardId)
+  })
+
+  it('a Rake ending its run by day still leaves its shed after PARK_DURATION_S', () => {
+    expect(trainStates([timetable], timetable.endT + PARK_DURATION_S + 60)).toEqual([])
   })
 })
 

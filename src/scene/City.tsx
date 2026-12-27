@@ -16,6 +16,10 @@ import { buildCityTile, CITY_TILE_M, prepareCitySteps, type CityStrip, type City
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { SEA_LEVEL_Y } from './config'
+import { trackLayout } from '../app-data'
+
+/** The car sheds' buildings, which CarSheds.tsx draws (#128). */
+const SHEDS: ReadonlySet<string> = new Set(Object.values(trackLayout.sheds ?? {}).flatMap((s) => [s.building, ...s.covers]))
 
 /** Reach from the camera at ground level, and how much each metre of its height adds, up to MAX_REACH_M. */
 const REACH_M = 2500
@@ -85,7 +89,7 @@ export function City({
       .then(([buildings, roads, green]) => {
         if (cancelled) return
         // A batch a frame (prepareCitySteps), rather than all of it in one long stall.
-        const steps = prepareCitySteps({ buildings, roads, green, rails }, projection, ground, heightfield.railY)
+        const steps = prepareCitySteps({ buildings, roads, green, rails, skip: SHEDS }, projection, ground, heightfield.railY)
         const next = () => {
           if (cancelled) return
           const r = steps.next()
@@ -156,7 +160,7 @@ export function City({
           type: 'FeatureCollection',
           features: all.features.filter((f) => f.properties._layer === layer),
         })
-        s.preparing.push(prepareCitySteps({ buildings: of('buildings'), roads: of('roads'), green: of('green'), rails }, projection, ground, heightfield.railY))
+        s.preparing.push(prepareCitySteps({ buildings: of('buildings'), roads: of('roads'), green: of('green'), rails, skip: SHEDS }, projection, ground, heightfield.railY))
       })
       // Asked again when the camera next comes near.
       .catch((err) => {
