@@ -15,6 +15,7 @@ import { ShapeUtils, Vector2 } from 'three'
 import type { Geometry, Position } from 'geojson'
 import type { ContextCollection, ContextProperties } from '../data/context'
 import type { Projection } from './projection'
+import { subwayFloor, underDeck, type Subway } from './subway-layout'
 
 /** Side of the square the city is built and drawn a piece at a time. */
 export const CITY_TILE_M = 500
@@ -49,6 +50,8 @@ const DECK_DEPTH_M = 1.2
  * are: its piers this far along the road past the first and last rail it crosses.
  */
 const ROB_PIER_PAST_M = 6
+/** A road under a subway's deck is drawn this much darker, as its floor is (Subways.tsx). */
+const UNDER_DECK_SHADE = 0.4
 /** The span's half-through plate girders along both edges: their top over the road, and their foot under the deck. */
 const GIRDER_UP_M = 1.5
 const GIRDER_DOWN_M = 0.5
@@ -217,6 +220,8 @@ export interface CityRoad {
   span?: boolean[]
   /** The index of its first point along its whole way, so piers keep their spacing across tiles. */
   start?: number
+  /** Each point's shade, 1 in the open, darker under a subway's deck; absent where it is all open. */
+  shade?: number[]
   /** Its class, bigger the more important (ROAD_RANK): 0 a footway, 1 a lane, up to 7 a motorway. */
   rank: number
 }
@@ -306,6 +311,12 @@ export class RailGrid {
   /** The highest rail top where rails cross the segment p–q, or null where none does. */
   crossing(p: XZ, q: XZ): number | null {
     let top: number | null = null
+    for (const c of this.crossings(p, q)) top = top === null ? c.y : Math.max(top, c.y)
+    return top
+  }
+  /** Every rail crossing the segment p–q: how far along it (0 at p, 1 at q), and the rail top there. */
+  crossings(p: XZ, q: XZ): { t: number; y: number }[] {
+    const out: { t: number; y: number }[] = []
     const seen = new Set<[XZ, XZ, number, number]>()
     for (const s of [...this.around(p), ...this.around(q)]) {
       if (seen.has(s)) continue
@@ -316,10 +327,9 @@ export class RailGrid {
       const t = ((a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0])) / d
       const u = ((a[0] - p[0]) * (q[1] - p[1]) - (a[1] - p[1]) * (q[0] - p[0])) / d
       if (t < 0 || t > 1 || u < 0 || u > 1) continue
-      const y = ya + (yb - ya) * u
-      top = top === null ? y : Math.max(top, y)
+      out.push({ t, y: ya + (yb - ya) * u })
     }
-    return top
+    return out
   }
 }
 
@@ -375,6 +385,8 @@ export interface CityInput {
   rails: XZ[][]
   /** OSM ids of buildings drawn by something else (the car sheds, #128). */
   skip?: ReadonlySet<string>
+  /** The subways under the rails (subway-layout.ts): their roads are drawn, and every road in a cut lies on its floor. */
+  subways?: Subway[]
 }
 
 /** Features handled between two pauses of prepareCity, about a frame's worth. */
@@ -403,6 +415,8 @@ export function* prepareCitySteps(
   let done = 0
   const step = () => ++done % PREPARE_BATCH === 0
   const tiles = new Map<string, CityTile>()
+  const subways = input.subways ?? []
+  const subwayRoads = new Set(subways.flatMap((s) => s.ids))
   const tile = (p: XZ) => {
     const k = tileKey(p)
     let t = tiles.get(k)
@@ -445,7 +459,7 @@ export function* prepareCitySteps(
   for (const f of input.roads.features) {
     if (step()) yield
     const p = f.properties
-    if (f.geometry.type !== 'LineString' || p.tunnel === 'yes' || Number(p.layer) < 0) continue
+    if (f.geometry.type !== 'LineString' || ((p.tunnel === 'yes' || Number(p.layer) < 0) && !subwayRoads.has(p.id))) continue
     ways.push({ p, points: f.geometry.coordinates.map((q) => projection.toScene([q[0], q[1]])) })
   }
   const endKey = ([x, z]: XZ) => `${Math.round(x * 10)},${Math.round(z * 10)}`
@@ -513,6 +527,15 @@ export function* prepareCitySteps(
         }
       }
     }
+    // Down into a subway's cut, on its floor, and dark under its deck.
+    let shade: number[] | undefined
+    if (deck === undefined && subways.length)
+      for (let i = 0; i < pts.length; i++) {
+        const floor = subwayFloor(subways, pts[i][0], pts[i][1], ground(pts[i][0], pts[i][1]))
+        if (floor === null) continue
+        ys[i] = Math.min(ys[i], floor + lift)
+        if (underDeck(subways, pts[i][0], pts[i][1])) (shade ??= pts.map(() => 1))[i] = UNDER_DECK_SHADE
+      }
     const highway = w.p.highway
     const colour = highway === 'pedestrian' ? ROAD_COLOURS.foot : MAIN_ROADS.has(highway) ? ROAD_COLOURS.main : ROAD_COLOURS.minor
     const width = roadWidth(w.p)
@@ -529,6 +552,7 @@ export function* prepareCitySteps(
         bridge: deck !== undefined,
         rank,
         ...(deck !== undefined && { start: a, ...(span && { span: span.slice(a, b) }) }),
+        ...(shade && { shade: shade.slice(a, b) }),
       })
     }
   }
@@ -735,7 +759,8 @@ function addRoad(out: CityStrip, r: CityRoad, ground: (x: number, z: number) => 
     const [x, z] = r.points[i]
     P.push(x - rx * half, r.ys[i], z - rz * half, x + rx * half, r.ys[i], z + rz * half)
     N.push(0, 1, 0, 0, 1, 0)
-    C.push(...r.colour, ...r.colour)
+    const k = r.shade?.[i] ?? 1
+    C.push(r.colour[0] * k, r.colour[1] * k, r.colour[2] * k, r.colour[0] * k, r.colour[1] * k, r.colour[2] * k)
   }
   for (let i = 0; i < n - 1; i++) {
     const l = first + i * 2
