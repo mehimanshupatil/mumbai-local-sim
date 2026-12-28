@@ -1,5 +1,5 @@
 {
- "_": "Written by pnpm bake:facades (scripts/facades/kit.py). The fa\u00e7ade atlas: a row per family, COLS tiles each, every tile TW x TH px inside a GUTTER of its own edge; tile (row r, col c) starts at x c*(TW+2G)+G, y r*(TH+2G)+G from the top left. Alpha: MASK_FLOOR + (1 - MASK_FLOOR) * mask, the mask paint 1 (tinted by the building), glass 0.5 (lit at night), anything else 0.",
+ "_": "Written by pnpm bake:facades (scripts/facades/kit.py). The fa\u00e7ade atlas: a row per family, COLS tiles each, every tile TW x TH px inside a GUTTER of its own edge; tile (row r, col c) starts at x c*(TW+2G)+G, y r*(TH+2G)+G from the top left. relief.png: the same grid, R and G the surface facing across and up (0.5 square on), B its height out of the wall, relief[0] to relief[1] metres. the alpha of facades.png: MASK_FLOOR + (1 - MASK_FLOOR) * mask, the mask paint 1 (tinted by the building), glass 0.5 (lit at night), anything else 0.",
  "families": [
   "chawl",
   "lowrise",
@@ -17,6 +17,10 @@
  "bay": 3.0,
  "storey": 3.2,
  "maskFloor": 0.3,
+ "relief": [
+  -0.4,
+  1.4
+ ],
  "upper": 6,
  "signBand": [
   0.72,

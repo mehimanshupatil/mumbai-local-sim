@@ -8,13 +8,17 @@
 #
 # Each tile in its own frame: x across the bay from 0 to BAY, z up the storey from 0 to
 # STOREY, the wall's face at y 0, everything standing out of it toward -y, where an
-# orthographic camera looks at it square on. Each is rendered twice: in colour, lit from
-# above and to one side, and flat as a mask (paint 1, glass 0.5, anything else 0). The
-# atlas's colour is the colour render; its alpha the mask: the sim tints the paint with
-# each building's own colour and lights the glass at night.
+# orthographic camera looks at it square on. Each is rendered three times: in colour, lit
+# by the sky alone (no sun, so no shadow is painted in: the sim lights it from its own
+# sun), flat as a mask (paint 1, glass 0.5, anything else 0), and as its relief: the
+# surface's facing and how far it stands out of the wall. The atlas's colour is the colour
+# render, its alpha the mask: the sim tints the paint with each building's own colour and
+# lights the glass at night. The relief atlas is the facing across (R) and up (G), and
+# the height out of the wall (B, RELIEF metres from 0 to 1): the sim marches into it
+# (parallax occlusion), lights it by its facing and shades it by its own shadows.
 #
-# Writes <out>/atlas.png and kit.blend (every tile laid out), and <sim>/facades.png and
-# facades.json (the tile grid).
+# Writes <out>/atlas.png and kit.blend (every tile laid out), and <sim>/facades.png,
+# relief.png and facades.json (the tile grid).
 import bpy, bmesh, json, math, os, sys
 import numpy as np
 
@@ -413,7 +417,17 @@ scene.world = bpy.data.worlds.new('sky')
 scene.world.use_nodes = True
 bg = next(n for n in scene.world.node_tree.nodes if n.type == 'BACKGROUND')
 bg.inputs['Color'].default_value = (0.75, 0.78, 0.82, 1)
-bg.inputs['Strength'].default_value = 0.9
+bg.inputs['Strength'].default_value = 1.25
+VIEW = {}
+for v in ('Standard', 'Raw'):
+    try:
+        scene.view_settings.view_transform = v
+        VIEW[v] = v
+    except TypeError:
+        pass
+def view(v):
+    if v in VIEW:
+        scene.view_settings.view_transform = v
 
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
 cam.data.type = 'ORTHO'
@@ -423,12 +437,6 @@ cam.location = (W / 2, -30, H / 2)
 cam.rotation_euler = (math.pi / 2, 0, 0)
 scene.collection.objects.link(cam)
 scene.camera = cam
-sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
-sun.data.energy = 2.2
-sun.data.angle = math.radians(4)
-# From above, a little to the left and in front: shadows fall down and right, under sills and slabs.
-sun.rotation_euler = (math.radians(38), math.radians(-18), math.radians(-12))
-scene.collection.objects.link(sun)
 
 MASK = {}
 for c in (0.0, 0.5, 1.0):
@@ -443,6 +451,36 @@ for c in (0.0, 0.5, 1.0):
     nt.links.new(e.outputs[0], o.inputs[0])
     MASK[c] = m
 
+# The relief: the facing across and up (0.5 is square on), and the height out of the wall.
+R0, R1 = L['RELIEF']
+RELIEF = bpy.data.materials.new('relief')
+RELIEF.use_nodes = True
+nt = RELIEF.node_tree
+for n in list(nt.nodes):
+    nt.nodes.remove(n)
+geo = nt.nodes.new('ShaderNodeNewGeometry')
+sep_n = nt.nodes.new('ShaderNodeSeparateXYZ')
+sep_p = nt.nodes.new('ShaderNodeSeparateXYZ')
+nt.links.new(geo.outputs['Normal'], sep_n.inputs[0])
+nt.links.new(geo.outputs['Position'], sep_p.inputs[0])
+def lin(src, mul, add):
+    m = nt.nodes.new('ShaderNodeMath')
+    m.operation = 'MULTIPLY_ADD'
+    m.use_clamp = True
+    nt.links.new(src, m.inputs[0])
+    m.inputs[1].default_value = mul
+    m.inputs[2].default_value = add
+    return m.outputs[0]
+comb = nt.nodes.new('ShaderNodeCombineXYZ')
+nt.links.new(lin(sep_n.outputs['X'], 0.5, 0.5), comb.inputs['X'])
+nt.links.new(lin(sep_n.outputs['Z'], 0.5, 0.5), comb.inputs['Y'])
+# Height out of the wall is -y.
+nt.links.new(lin(sep_p.outputs['Y'], -1 / (R1 - R0), -R0 / (R1 - R0)), comb.inputs['Z'])
+em = nt.nodes.new('ShaderNodeEmission')
+nt.links.new(comb.outputs[0], em.inputs['Color'])
+out_ = nt.nodes.new('ShaderNodeOutputMaterial')
+nt.links.new(em.outputs[0], out_.inputs[0])
+
 def render(path):
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
@@ -456,6 +494,7 @@ FLOOR = L['MASK_FLOOR']
 ATLAS_W = COLS * (TW + 2 * G)
 ATLAS_H = len(L['FAMILIES']) * (TH + 2 * G)
 atlas = np.zeros((ATLAS_H, ATLAS_W, 4), dtype=np.float32)
+relief = np.zeros((ATLAS_H, ATLAS_W, 4), dtype=np.float32)
 tmp = os.path.join(OUT, '_tile.png')
 laid = bpy.data.collections.new('tiles')
 scene.collection.children.link(laid)
@@ -464,14 +503,25 @@ for r, fam in enumerate(L['FAMILIES']):
         before = set(bpy.data.objects)
         build()
         objs = [o for o in bpy.data.objects if o not in before and o.type == 'MESH']
+        view('Standard')
         colour = render(tmp)
         saved = [[s.material for s in o.material_slots] for o in objs]
+        # Data, not a picture: no sky behind and no filter reaching past a pixel, so no tile's edge reads the sky's colour as a height.
+        view('Raw')
+        bg.inputs['Strength'].default_value = 0
+        scene.cycles.filter_width = 0.01
+        scene.cycles.samples = 4
         for o in objs:
             for s in o.material_slots:
                 s.material = MASK[CLASS.get(s.material.name, 0.0)]
-        scene.cycles.samples = 4
         mask = render(tmp)
+        for o in objs:
+            for s in o.material_slots:
+                s.material = RELIEF
+        rel = render(tmp)
         scene.cycles.samples = 48
+        scene.cycles.filter_width = 1.5
+        bg.inputs['Strength'].default_value = 1.25
         for o, ms in zip(objs, saved):
             for s, m in zip(o.material_slots, ms):
                 s.material = m
@@ -480,6 +530,8 @@ for r, fam in enumerate(L['FAMILIES']):
         tile = np.pad(tile, ((G, G), (G, G), (0, 0)), mode='edge')
         y0, x0 = r * (TH + 2 * G), c * (TW + 2 * G)
         atlas[y0:y0 + TH + 2 * G, x0:x0 + TW + 2 * G] = tile
+        rel[:, :, 3] = 1
+        relief[y0:y0 + TH + 2 * G, x0:x0 + TW + 2 * G] = np.pad(rel, ((G, G), (G, G), (0, 0)), mode='edge')
         # Lay the tile out in kit.blend, out of the way of the next one's render.
         for o in objs:
             for col in o.users_collection:
@@ -501,13 +553,14 @@ def save(arr, path):
     bpy.data.images.remove(img)
 
 save(atlas, os.path.join(SIM, 'facades.png'))
+save(relief, os.path.join(SIM, 'relief.png'))
 preview = atlas.copy()
 preview[:, :, 3] = 1
 save(preview, os.path.join(OUT, 'atlas.png'))
 json.dump({
-    '_': 'Written by pnpm bake:facades (scripts/facades/kit.py). The façade atlas: a row per family, COLS tiles each, every tile TW x TH px inside a GUTTER of its own edge; tile (row r, col c) starts at x c*(TW+2G)+G, y r*(TH+2G)+G from the top left. Alpha: MASK_FLOOR + (1 - MASK_FLOOR) * mask, the mask paint 1 (tinted by the building), glass 0.5 (lit at night), anything else 0.',
+    '_': 'Written by pnpm bake:facades (scripts/facades/kit.py). The façade atlas: a row per family, COLS tiles each, every tile TW x TH px inside a GUTTER of its own edge; tile (row r, col c) starts at x c*(TW+2G)+G, y r*(TH+2G)+G from the top left. relief.png: the same grid, R and G the surface facing across and up (0.5 square on), B its height out of the wall, relief[0] to relief[1] metres. the alpha of facades.png: MASK_FLOOR + (1 - MASK_FLOOR) * mask, the mask paint 1 (tinted by the building), glass 0.5 (lit at night), anything else 0.',
     'families': L['FAMILIES'], 'cols': COLS, 'tileW': TW, 'tileH': TH, 'gutter': G, 'width': ATLAS_W, 'height': ATLAS_H,
-    'bay': W, 'storey': H, 'maskFloor': FLOOR, 'upper': 6, 'signBand': L['SIGN_BAND'], 'window': L['WINDOW'],
+    'bay': W, 'storey': H, 'maskFloor': FLOOR, 'relief': [R0, R1], 'upper': 6, 'signBand': L['SIGN_BAND'], 'window': L['WINDOW'],
 }, open(os.path.join(SIM, 'facades.json'), 'w'), indent=1)
 for o in bpy.data.objects:
     o.hide_render = False

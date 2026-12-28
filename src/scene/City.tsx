@@ -50,6 +50,7 @@ function geometry(s: CityStrip): BufferGeometry | null {
   g.setAttribute('normal', new BufferAttribute(new Float32Array(s.normals), 3))
   g.setAttribute('color', new BufferAttribute(new Float32Array(s.colours), 3))
   if (s.facade) g.setAttribute('facade', new BufferAttribute(new Float32Array(s.facade), 4))
+  if (s.facadeWall) g.setAttribute('facadeWall', new BufferAttribute(new Float32Array(s.facadeWall), 2))
   g.setIndex(s.indices)
   g.computeBoundingSphere()
   return g
@@ -364,6 +365,13 @@ export function City({
       },
       set facades(on: boolean) {
         materials.buildings.userData.facadeOn.value = on ? 1 : 0
+      },
+      /** The façades' depth (parallax): false draws them flat, to measure what it costs. */
+      get relief() {
+        return materials.buildings.userData.reliefOn.value > 0.5
+      },
+      set relief(on: boolean) {
+        materials.buildings.userData.reliefOn.value = on ? 1 : 0
       },
       get blocks() {
         const c = state.current
