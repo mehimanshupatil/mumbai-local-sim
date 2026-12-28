@@ -1,21 +1,146 @@
 {
-  "_": "Our own birds (pnpm bake:fauna), sized from field-guide measurements: length bill to tail, wingspan. Colours from their common look. x forward, z up, wings along y; feet at the origin.",
+  "_": "Our own birds and street animals (pnpm bake:fauna), sized from field-guide and breed measurements. Colours from their common look. x forward, z up, wings or sides along y; feet at the origin.",
   "SAMPLES": 48,
   "BIRDS": {
     "crow": {
       "_": "House crow: 40-43 cm, wings about 85 cm; glossy black with a grey nape and breast.",
-      "length": 0.42, "span": 0.85, "body": 0.055, "head": 0.042, "beak": 0.05, "tail": 0.15, "tailw": 0.09, "fork": 0, "chord": 0.15, "tip": 0.07, "perch": 0.07,
-      "colours": { "body": "1d1d20", "nape": "5f5c5a", "wing": "151518", "tip": "101012", "tail": "151518", "beak": "0e0e0e" }
+      "length": 0.42,
+      "span": 0.85,
+      "body": 0.055,
+      "head": 0.042,
+      "beak": 0.05,
+      "tail": 0.15,
+      "tailw": 0.09,
+      "fork": 0,
+      "chord": 0.15,
+      "tip": 0.07,
+      "perch": 0.07,
+      "colours": {
+        "body": "1d1d20",
+        "nape": "5f5c5a",
+        "wing": "151518",
+        "tip": "101012",
+        "tail": "151518",
+        "beak": "0e0e0e"
+      }
     },
     "pigeon": {
       "_": "Rock dove: 31-34 cm, wings about 65 cm; blue-grey, a darker head and an iridescent neck, two black wing bars, a dark tail band.",
-      "length": 0.32, "span": 0.65, "body": 0.058, "head": 0.034, "beak": 0.018, "tail": 0.11, "tailw": 0.085, "fork": 0, "chord": 0.13, "tip": 0.06, "perch": 0.065,
-      "colours": { "body": "8b909a", "nape": "55686a", "wing": "9ba1aa", "bar": "35373c", "tip": "3a3c42", "tail": "6c7079", "beak": "403c3c" }
+      "length": 0.32,
+      "span": 0.65,
+      "body": 0.058,
+      "head": 0.034,
+      "beak": 0.018,
+      "tail": 0.11,
+      "tailw": 0.085,
+      "fork": 0,
+      "chord": 0.13,
+      "tip": 0.06,
+      "perch": 0.065,
+      "colours": {
+        "body": "8b909a",
+        "nape": "55686a",
+        "wing": "9ba1aa",
+        "bar": "35373c",
+        "tip": "3a3c42",
+        "tail": "6c7079",
+        "beak": "403c3c"
+      }
     },
     "kite": {
       "_": "Black kite: 55-60 cm, wings about 1.5 m; dark brown, paler head, a shallow fork to the tail.",
-      "length": 0.58, "span": 1.5, "body": 0.065, "head": 0.045, "beak": 0.03, "tail": 0.26, "tailw": 0.17, "fork": 0.05, "chord": 0.26, "tip": 0.13, "perch": 0.09,
-      "colours": { "body": "56402d", "nape": "7e6a54", "wing": "4b3828", "tip": "241c15", "tail": "5a4532", "beak": "c8a43e" }
+      "length": 0.58,
+      "span": 1.5,
+      "body": 0.065,
+      "head": 0.045,
+      "beak": 0.03,
+      "tail": 0.26,
+      "tailw": 0.17,
+      "fork": 0.05,
+      "chord": 0.26,
+      "tip": 0.13,
+      "perch": 0.09,
+      "colours": {
+        "body": "56402d",
+        "nape": "7e6a54",
+        "wing": "4b3828",
+        "tip": "241c15",
+        "tail": "5a4532",
+        "beak": "c8a43e"
+      }
+    }
+  },
+  "ANIMALS": {
+    "dog": {
+      "_": "Indian pariah dog: about 50 cm at the shoulder, lean, a wedge head, upright ears, the tail curled up over the back. The coat is white here: the sim tints each one (fawn, brown, black, cream).",
+      "length": 0.62,
+      "height": 0.5,
+      "girth": 0.13,
+      "leg": 0.032,
+      "neck": 0.16,
+      "head": 0.2,
+      "headr": 0.065,
+      "ears": 0.07,
+      "tail": 0.3,
+      "curl": 0.9,
+      "hump": 0,
+      "horns": 0,
+      "colours": {
+        "coat": "ffffff",
+        "belly": "f2ead8",
+        "nose": "1a1614",
+        "paws": "d8cfbf",
+        "ears": "e0d6c6"
+      }
+    },
+    "cow": {
+      "_": "Zebu cow, as strays and tethered cows on Mumbai's streets: about 1.25 m at the shoulder, a hump, a dewlap, short curved horns, a long tail with a dark switch. White coat, tinted per cow (white, grey, fawn, brown).",
+      "length": 1.45,
+      "height": 1.25,
+      "girth": 0.27,
+      "leg": 0.07,
+      "neck": 0.4,
+      "head": 0.42,
+      "headr": 0.13,
+      "ears": 0.14,
+      "tail": 0.8,
+      "curl": 0,
+      "hump": 0.1,
+      "horns": 0.2,
+      "colours": {
+        "coat": "ffffff",
+        "belly": "efe9df",
+        "nose": "2a2422",
+        "paws": "2e2824",
+        "ears": "f0ebe3",
+        "horns": "6b5a48",
+        "switch": "2a2420"
+      },
+      "neckUp": 0.4,
+      "headDown": 1.1
+    },
+    "cat": {
+      "_": "Street cat: about 25 cm at the shoulder, a long tail held low. White coat, tinted per cat.",
+      "length": 0.34,
+      "height": 0.25,
+      "girth": 0.075,
+      "leg": 0.016,
+      "neck": 0.06,
+      "head": 0.09,
+      "headr": 0.045,
+      "ears": 0.04,
+      "tail": 0.28,
+      "curl": 0.2,
+      "hump": 0,
+      "horns": 0,
+      "colours": {
+        "coat": "ffffff",
+        "belly": "f4eee4",
+        "nose": "c98a80",
+        "paws": "f0ece4",
+        "ears": "e8dcd4"
+      },
+      "neckUp": 0.7
     }
   }
 }
