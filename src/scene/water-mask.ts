@@ -73,3 +73,35 @@ export const WATER_GLSL = /* glsl */ `
     return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
   }
 `
+
+/**
+ * The mask read on the CPU (#197): whether a scene point is over water, for
+ * what must stand on land (the city's trees). Past the mask's edge, land.
+ */
+export async function loadWaterLookup(projection: Projection): Promise<(x: number, z: number) => boolean> {
+  const base = import.meta.env.BASE_URL
+  const [info, blob] = await Promise.all([
+    fetch(`${base}terrain/water.json`).then((r) => {
+      if (!r.ok) throw new Error(`water mask info: HTTP ${r.status}`)
+      return r.json() as Promise<WaterMaskInfo>
+    }),
+    fetch(`${base}terrain/water.png`).then((r) => {
+      if (!r.ok) throw new Error(`water mask: HTTP ${r.status}`)
+      return r.blob()
+    }),
+  ])
+  const bitmap = await createImageBitmap(blob)
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('water mask: no 2d context')
+  ctx.drawImage(bitmap, 0, 0)
+  const { data, width, height } = ctx.getImageData(0, 0, bitmap.width, bitmap.height)
+  const [x0, z0] = projection.toScene([info.west, info.north])
+  const [x1, z1] = projection.toScene([info.east, info.south])
+  return (x, z) => {
+    const i = Math.floor(((x - x0) / (x1 - x0)) * width)
+    const j = Math.floor(((z - z0) / (z1 - z0)) * height)
+    if (i < 0 || j < 0 || i >= width || j >= height) return false
+    return data[(j * width + i) * 4] >= 128
+  }
+}

@@ -18,6 +18,9 @@ import { buildCityTile, CITY_TILE_M, prepareCitySteps, RailGrid, type CityStrip,
 import { junctionMasts, roadLights, type StreetLight } from './street-lights'
 import { loadStreetLightKit, StreetLightMeshes } from './StreetLightMeshes'
 import { loadRoadSurfaces, roadSurface } from './road-surface'
+import { loadTreeKit, TreeMeshes } from './TreeMeshes'
+import { tileTrees } from './tree-layout'
+import { loadWaterLookup } from './water-mask'
 import { litWindows, loadFacades } from './lit-windows'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
@@ -44,6 +47,10 @@ const BUILD_MS = 4
 const SHORE_Y = SEA_LEVEL_Y + 0.06
 /** Time a frame spends working out tiles' street lights, at most. */
 const LIGHTS_MS = 1.5
+/** The trees (#197): worked out for the tiles within TREES_M of the camera, at most TREES_MS a frame; let go beyond TREES_DROP_M. */
+const TREES_M = 1800
+const TREES_DROP_M = 3200
+const TREES_MS = 2
 
 
 function geometry(s: CityStrip): BufferGeometry | null {
@@ -86,6 +93,10 @@ export function City({
   const gl = useThree((s) => s.gl)
   const railGrid = useMemo(() => new RailGrid(rails, heightfield.railY), [rails, heightfield])
   const lightsRef = useRef<StreetLightMeshes | null>(null)
+  const treesRef = useRef<TreeMeshes | null>(null)
+  const waterRef = useRef<((x: number, z: number) => boolean) | null>(null)
+  /** DEV: window.city.treesOn = false hides the trees, to measure what they cost. */
+  const treesOn = useRef(true)
   const nightRef = useRef(night)
   nightRef.current = night
   /** DEV: window.city.streetLights = false turns the lights and windows off, to measure what they cost. */
@@ -124,6 +135,8 @@ export function City({
     preparing: [] as Generator<void, Map<string, CityTile>>[],
     /** Tiles whose street lights are worked out: every tile, built or not, so the lamps outline the city from far above too. */
     lit: new Set<string>(),
+    /** Tiles whose trees are worked out. */
+    treed: new Set<string>(),
   })
 
   useEffect(() => {
@@ -170,6 +183,44 @@ export function City({
     junctionMasts(tile.roads, lights.placeRules, ground, dist, out)
     lights.set(key, out)
   }
+
+  /** A tile's trees, clear of its own and its neighbours' buildings and roads. */
+  const tileTreesOf = (trees: TreeMeshes, key: string, tiles: Map<string, CityTile>) => {
+    const [cx, cz] = key.split(',').map(Number)
+    const near: CityTile[] = []
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        const t = tiles.get(`${cx + dx},${cz + dz}`)
+        if (t) near.push(t)
+      }
+    const water = waterRef.current
+    const ground = (x: number, z: number) => (water?.(x, z) ? -Infinity : heightfield.groundY(x, z))
+    trees.set(key, tileTrees(tiles.get(key)!, near, ground, SHORE_Y - 1, (p) => railGrid.distance(p)))
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    let made: TreeMeshes | null = null
+    const time = { value: 0 }
+    Promise.all([loadTreeKit(time), loadWaterLookup(projection)])
+      .then(([kit, water]) => {
+        if (cancelled) return
+        waterRef.current = water
+        made = new TreeMeshes(kit, time)
+        treesRef.current = made
+        root.add(made.group)
+      })
+      .catch((err) => console.warn('trees failed to load:', err))
+    return () => {
+      cancelled = true
+      if (made) {
+        root.remove(made.group)
+        made.dispose()
+      }
+      treesRef.current = null
+      state.current.treed.clear()
+    }
+  }, [root, projection])
 
   useEffect(() => {
     let cancelled = false
@@ -251,8 +302,12 @@ export function City({
       .finally(() => s.fetching--)
   }
 
-  useFrame(() => {
+  useFrame((three) => {
     const s = state.current
+    if (treesRef.current) {
+      treesRef.current.group.visible = treesOn.current
+      treesRef.current.update(camera.position, three.clock.elapsedTime)
+    }
     const lit = lightsOn.current ? nightRef.current : 0
     materials.buildings.userData.night.value = lit
     if (lightsRef.current) {
@@ -299,6 +354,9 @@ export function City({
               had.green.push(...t.green)
             }
             s.lit.delete(key)
+            // Its trees and its neighbours', which keep clear of what it now holds.
+            const [kx, kz] = key.split(',').map(Number)
+            for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) s.treed.delete(`${kx + dx},${kz + dz}`)
             const built = s.built.get(key)
             if (built) {
               built.dispose()
@@ -327,6 +385,34 @@ export function City({
       const dx = Math.max(cx * CITY_TILE_M - x, 0, x - (cx + 1) * CITY_TILE_M)
       const dz = Math.max(cz * CITY_TILE_M - z, 0, z - (cz + 1) * CITY_TILE_M)
       return Math.hypot(dx, dz)
+    }
+
+    // Trees for the tiles near the camera, nearest first, a few a frame; let go far behind.
+    const trees = treesRef.current
+    if (trees) {
+      for (const key of s.treed)
+        if (away(key) > TREES_DROP_M) {
+          trees.remove(key)
+          s.treed.delete(key)
+        }
+      const tr = Math.ceil(TREES_M / CITY_TILE_M)
+      const tx = Math.floor(x / CITY_TILE_M)
+      const tz = Math.floor(z / CITY_TILE_M)
+      const todo: [string, number][] = []
+      for (let dx = -tr; dx <= tr; dx++)
+        for (let dz = -tr; dz <= tr; dz++) {
+          const key = `${tx + dx},${tz + dz}`
+          if (s.treed.has(key) || !s.tiles.has(key)) continue
+          const d = away(key)
+          if (d <= TREES_M) todo.push([key, d])
+        }
+      todo.sort((a, b) => a[1] - b[1])
+      const start = performance.now()
+      for (const [key] of todo) {
+        tileTreesOf(trees, key, s.tiles)
+        s.treed.add(key)
+        if (performance.now() - start > TREES_MS) break
+      }
     }
     for (const [key, b] of s.built)
       if (away(key) > reach + KEEP_BEYOND_M) {
@@ -369,6 +455,17 @@ export function City({
       /** The street lights (#117): how many lamps in the built tiles, poles drawn, pools of light. */
       get lights() {
         return lightsRef.current?.count ?? null
+      },
+      /** The trees (#197): how many are worked out, and drawn near and far. */
+      get trees() {
+        return treesRef.current?.count ?? null
+      },
+      /** false hides the trees, to measure what they cost. */
+      get treesOn() {
+        return treesOn.current
+      },
+      set treesOn(on: boolean) {
+        treesOn.current = on
       },
       get streetLights() {
         return lightsOn.current

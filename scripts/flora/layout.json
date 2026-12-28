@@ -1,0 +1,179 @@
+{
+  "_": "Our own trees (#197, scripts/flora/kit.py): the kinds that line Mumbai's streets and fill its parks, shaped from their common look (no model or photo copied). Metres, colours sRGB hex. Each tree stands on its origin, z up.",
+  "SAMPLES": 24,
+  "LEAVES": {
+    "_": "The leaf atlas: a tile per kind of spray, each a 1 m square of twig and leaves seen from above; alpha 0 between the leaves.",
+    "px": 512,
+    "cols": 4,
+    "tiles": [
+      "fine",
+      "gulmohar",
+      "heart",
+      "broad",
+      "narrow",
+      "frond",
+      "shrub",
+      "oval"
+    ]
+  },
+  "SPECIES": {
+    "raintree": {
+      "_": "Rain tree (Samanea saman): a huge low umbrella, wider than tall, fine feathery leaves.",
+      "height": 14,
+      "bole": 3.5,
+      "trunk": 0.5,
+      "bark": "5b5146",
+      "canopy": [
+        9,
+        3.6
+      ],
+      "lumps": 10,
+      "cards": 520,
+      "card": 2.4,
+      "leaf": "fine",
+      "branches": 7
+    },
+    "gulmohar": {
+      "_": "Gulmohar (Delonix regia): a spreading umbrella, fern-like leaves, flame-red flowers in the summer before the rains.",
+      "height": 10,
+      "bole": 2.8,
+      "trunk": 0.32,
+      "bark": "6b6358",
+      "canopy": [
+        6.5,
+        2.6
+      ],
+      "lumps": 8,
+      "cards": 380,
+      "card": 2.0,
+      "leaf": "gulmohar",
+      "branches": 6
+    },
+    "peepal": {
+      "_": "Peepal (Ficus religiosa): tall and rounded, heart-shaped leaves on long tips; often by a temple.",
+      "height": 15,
+      "bole": 3.2,
+      "trunk": 0.65,
+      "bark": "8a8378",
+      "canopy": [
+        6.5,
+        5.5
+      ],
+      "lumps": 9,
+      "cards": 480,
+      "card": 2.2,
+      "leaf": "heart",
+      "branches": 6
+    },
+    "banyan": {
+      "_": "Banyan (Ficus benghalensis): wide and dense with dark glossy leaves, aerial roots hanging from its branches.",
+      "height": 14,
+      "bole": 3.0,
+      "trunk": 1.0,
+      "bark": "7d756a",
+      "canopy": [
+        10.5,
+        4.6
+      ],
+      "lumps": 13,
+      "cards": 640,
+      "card": 2.6,
+      "leaf": "broad",
+      "branches": 8,
+      "roots": 16
+    },
+    "ashoka": {
+      "_": "False ashoka (Polyalthia longifolia): the tall narrow column of drooping leaves planted in rows along roads and compounds.",
+      "height": 12,
+      "bole": 0.4,
+      "trunk": 0.18,
+      "bark": "4e463c",
+      "column": [
+        1.5,
+        0.25
+      ],
+      "cards": 340,
+      "card": 1.5,
+      "leaf": "narrow"
+    },
+    "coconut": {
+      "_": "Coconut palm (Cocos nucifera): a slender leaning trunk, a crown of long arching fronds.",
+      "height": 13,
+      "trunk": 0.17,
+      "bark": "7a6e5e",
+      "fronds": 16,
+      "frond": 4.6,
+      "lean": 0.14,
+      "leaf": "frond"
+    },
+    "shrub": {
+      "_": "A shrub of a garden or a median: hibiscus, croton and the like, a low mound.",
+      "height": 1.6,
+      "bole": 0.0,
+      "trunk": 0.05,
+      "bark": "4e463c",
+      "canopy": [
+        1.1,
+        0.75
+      ],
+      "lumps": 3,
+      "cards": 80,
+      "card": 0.9,
+      "leaf": "shrub",
+      "branches": 0
+    }
+  },
+  "COLOURS": {
+    "_": "Each leaf tile's leaves: a few greens picked per leaf, and its flowers.",
+    "fine": [
+      "5b7d34",
+      "6a8c3c",
+      "4f7030",
+      "789a45"
+    ],
+    "gulmohar": [
+      "5f8a36",
+      "6f9840",
+      "54792f"
+    ],
+    "gulmohar_flowers": [
+      "d2401e",
+      "e2582a",
+      "c2301c"
+    ],
+    "heart": [
+      "4d7a2f",
+      "5c8a37",
+      "6f9a44",
+      "8aa24e"
+    ],
+    "broad": [
+      "3a6a2c",
+      "467a33",
+      "335e28",
+      "528a3c"
+    ],
+    "narrow": [
+      "4a7a33",
+      "578a3b",
+      "426d2e"
+    ],
+    "frond": [
+      "6f8f3a",
+      "7d9c44",
+      "62813a"
+    ],
+    "shrub": [
+      "3f6e2f",
+      "558538",
+      "8a3a3a",
+      "b88a2e"
+    ],
+    "oval": [
+      "3e6430",
+      "4a7236",
+      "35592b"
+    ],
+    "twig": "5a4a38"
+  }
+}
