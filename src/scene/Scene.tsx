@@ -34,6 +34,8 @@ import { SimClockDriver } from './sim-clock'
 import { StationDressing } from './StationDressing'
 import { buildTrainTrack } from './track-geometry'
 import { Terrain } from './Terrain'
+import { useSubways } from './Subways'
+import { subwayPits } from './subway-layout'
 
 const FOV_DEG = 45
 /**
@@ -72,6 +74,9 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   const controlsRef = useRef<React.ComponentRef<typeof MapControls> | null>(null)
   const daylight = useSimDaylight()
   const [heightfield, setHeightfield] = useState<Heightfield | null>(null)
+  // The road subways under the line (#122): the terrain's cuts, and the city draws them.
+  const subways = useSubways(railwayContext?.rails, heightfield, projection)
+  const pits = useMemo(() => (subways ? subwayPits(subways) : undefined), [subways])
   useEffect(() => {
     let cancelled = false
     loadHeightfield(projection)
@@ -148,6 +153,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             projection={projection}
             daylight={daylight}
             corridor={centerTrack.points}
+            pits={pits}
           />
           <StationDressing
             network={network}
@@ -161,7 +167,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           <Bridges heightfield={heightfield} crossings={railwayContext?.crossings ?? []} />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
           <TrackKit heightfield={heightfield} />
-          {railwayContext && <City rails={railwayContext.rails} heightfield={heightfield} projection={projection} night={daylight.night} />}
+          {railwayContext && subways && <City rails={railwayContext.rails} heightfield={heightfield} projection={projection} night={daylight.night} subways={subways} />}
           {marks && <StopMarks marks={marks} heightfield={heightfield} />}
           {railwayContext && (
             <LinesideSigns

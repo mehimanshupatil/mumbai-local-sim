@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BufferAttribute, BufferGeometry, Color, type WebGLProgramParametersWithUniforms } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Vector2, Vector4, type WebGLProgramParametersWithUniforms } from 'three'
 import { SEA_LEVEL_Y } from './config'
 import type { Daylight } from './daylight'
 import { smooth } from './daylight'
@@ -111,18 +111,56 @@ function distanceToCorridor(grid: Map<string, [number, number][]>, x: number, z:
 }
 
 /** The draped terrain mesh plus the sea plane. */
+/** At most this many subway cuts (subway-layout.ts) drop the terrain's pixels. */
+const MAX_PITS = 48
+const PIT_GLSL = `
+uniform vec4 uPitA[${MAX_PITS}];
+uniform vec2 uPitB[${MAX_PITS}];
+uniform int uPits;
+bool inPit(vec2 p) {
+  for (int i = 0; i < ${MAX_PITS}; i++) {
+    if (i >= uPits) break;
+    vec2 d = p - uPitA[i].xy;
+    float along = dot(d, uPitA[i].zw);
+    float across = -d.x * uPitA[i].w + d.y * uPitA[i].z;
+    if (abs(along) < uPitB[i].x && abs(across) < uPitB[i].y) return true;
+  }
+  return false;
+}
+`
+
 export function Terrain({
   heightfield,
   projection,
   daylight,
   corridor,
+  pits,
 }: {
   heightfield: Heightfield
   projection: Projection
   daylight: Daylight
   /** Scene-space corridor centerline, for the urban tint's distance falloff. */
   corridor: [number, number][]
+  /** The subways' cuts (subwayPits): the terrain drops its pixels over them, as over water. */
+  pits?: [number, number, number, number, number, number][]
 }) {
+  // One uniform set for the material's life, filled in when the cuts arrive, so the shader never recompiles for them.
+  const pitUniforms = useMemo(
+    () => ({
+      uPitA: { value: Array.from({ length: MAX_PITS }, () => new Vector4()) },
+      uPitB: { value: Array.from({ length: MAX_PITS }, () => new Vector2()) },
+      uPits: { value: 0 },
+    }),
+    [],
+  )
+  useEffect(() => {
+    const list = (pits ?? []).slice(0, MAX_PITS)
+    list.forEach(([cx, cz, dx, dz, along, across], i) => {
+      pitUniforms.uPitA.value[i].set(cx, cz, dx, dz)
+      pitUniforms.uPitB.value[i].set(along, across)
+    })
+    pitUniforms.uPits.value = list.length
+  }, [pits, pitUniforms])
   const corridorGrid = useMemo(() => buildCorridorGrid(corridor), [corridor])
   const [water, setWater] = useState<WaterMask | null>(null)
   useEffect(() => {
@@ -141,14 +179,15 @@ export function Terrain({
       ((shader: WebGLProgramParametersWithUniforms) => {
         shader.uniforms.uWater = { value: water.texture }
         shader.uniforms.uWaterBox = { value: water.box }
+        Object.assign(shader.uniforms, pitUniforms)
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec2 vWaterXZ;')
           .replace('#include <project_vertex>', '#include <project_vertex>\nvWaterXZ = (modelMatrix * vec4(transformed, 1.0)).xz;')
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\nvarying vec2 vWaterXZ;\n${WATER_GLSL}`)
-          .replace('void main() {', 'void main() {\n  if (waterAt(vWaterXZ) > 0.5) discard;')
+          .replace('#include <common>', `#include <common>\nvarying vec2 vWaterXZ;\n${WATER_GLSL}\n${PIT_GLSL}`)
+          .replace('void main() {', 'void main() {\n  if (waterAt(vWaterXZ) > 0.5 || inPit(vWaterXZ)) discard;')
       }),
-    [water],
+    [water, pitUniforms],
   )
 
   const geometry = useMemo(() => {

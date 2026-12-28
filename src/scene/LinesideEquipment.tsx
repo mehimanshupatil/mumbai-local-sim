@@ -85,7 +85,7 @@ async function load(projection: Projection, track: TrainTrack, rails: Pt[][], pl
     rails,
     platforms,
     roads: roads.features.flatMap((f) =>
-      f.geometry.type === 'LineString' && f.properties.bridge !== 'yes' && f.properties.tunnel !== 'yes' && !(Number(f.properties.layer) < 0)
+      f.geometry.type === 'LineString' && f.properties.bridge !== 'yes'
         ? [{ points: f.geometry.coordinates.map((q) => projection.toScene([q[0], q[1]]) as Pt), pad: roadWidth(f.properties) / 2 + ROAD_MARGIN_M }]
         : [],
     ),

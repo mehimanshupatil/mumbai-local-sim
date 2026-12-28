@@ -8,6 +8,8 @@
  * reads from above and only the streets round it are drawn from the cab.
  */
 import { loadContextLayer } from './context-layers'
+import { Subways } from './Subways'
+import type { Subway } from './subway-layout'
 import { cityBlock, cityBlockFile, decodeContext, type CityIndex, type ContextCollection } from '../data/context'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -62,8 +64,11 @@ export function City({
   heightfield,
   projection,
   night,
+  subways,
 }: {
   rails: [number, number][][]
+  /** The subways under the rails (subway-layout.ts): drawn here, and the roads in their cuts laid on their floors. */
+  subways: Subway[]
   heightfield: Heightfield
   projection: Projection
   /** 0 day … 1 night: the street lights and the windows come on with it (#117). */
@@ -106,7 +111,7 @@ export function City({
       .then(([buildings, roads, green]) => {
         if (cancelled) return
         // A batch a frame (prepareCitySteps), rather than all of it in one long stall.
-        const steps = prepareCitySteps({ buildings, roads, green, rails, skip: SHEDS }, projection, ground, heightfield.railY)
+        const steps = prepareCitySteps({ buildings, roads, green, rails, skip: SHEDS, subways }, projection, ground, heightfield.railY)
         const next = () => {
           if (cancelled) return
           const r = steps.next()
@@ -125,7 +130,7 @@ export function City({
     return () => {
       cancelled = true
     }
-  }, [rails, projection, ground, heightfield])
+  }, [rails, projection, ground, heightfield, subways])
 
   useEffect(() => {
     const s = state.current
@@ -208,7 +213,7 @@ export function City({
           type: 'FeatureCollection',
           features: all.features.filter((f) => f.properties._layer === layer),
         })
-        s.preparing.push(prepareCitySteps({ buildings: of('buildings'), roads: of('roads'), green: of('green'), rails, skip: SHEDS }, projection, ground, heightfield.railY))
+        s.preparing.push(prepareCitySteps({ buildings: of('buildings'), roads: of('roads'), green: of('green'), rails, skip: SHEDS, subways }, projection, ground, heightfield.railY))
       })
       // Asked again when the camera next comes near.
       .catch((err) => {
@@ -352,5 +357,10 @@ export function City({
     }
   }, [])
 
-  return <primitive object={root} />
+  return (
+    <>
+      <primitive object={root} />
+      <Subways subways={subways} ground={ground} />
+    </>
+  )
 }
