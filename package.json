@@ -36,9 +36,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
-    "@fontsource-variable/inter": "^5.3.2",
-    "@fontsource/doto": "^5.3.1",
-    "@mantine/hooks": "^9.9.1",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource/doto": "^6.0.0",
+    "@mantine/hooks": "^9.9.2",
     "@phosphor-icons/react": "^2.1.10",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
@@ -63,15 +63,15 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "meshoptimizer": "^1.3.0",
     "osmtogeojson": "3.0.0-beta.5",
     "playwright-core": "1.60.0",
     "pngjs": "^7.0.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
