@@ -30,6 +30,8 @@ FAR_UNDERFRAME = ('wheel', 'axle', 'side_frame', 'solebar', 'equipment', 'transo
 FAR_UNDERFRAME_SKIP = ('wheel_hub', 'wheel_flange', 'axlebox_wing', 'equipment_latch', 'equipment_seam',
                        'equipment_louvre', 'equipment_hanger', 'side_frame_end')
 FAR_ROOF_SKIP = ('rmpu_grille', 'rmpu_frame', 'rmpu_eye', 'rmpu_jbox')   # the AC unit far off: its body and block
+# The shell's small parts far off: the bellows' folds, the junction box's ledge and the jumpers go.
+FAR_SHELL_SKIP = ('gangway_fold', 'junction_ledge', 'jumper')
 FAR_THINNED = {'pantograph': 1200, 'cab': 2500}   # triangles each may keep
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -85,7 +87,7 @@ for o in meshes:
 def base(name): return name.split('.')[0]
 def copy(objs):
     select(objs); bpy.ops.object.duplicate(); return list(bpy.context.selected_objects)
-pieces = copy([o for p in FAR_WHOLE for o in parts.get(p, []) if not base(o.name).startswith(FAR_ROOF_SKIP)])
+pieces = copy([o for p in FAR_WHOLE for o in parts.get(p, []) if not base(o.name).startswith(FAR_ROOF_SKIP + FAR_SHELL_SKIP)])
 big = [o for o in parts.get('underframe', [])
        if base(o.name).startswith(FAR_UNDERFRAME) and not base(o.name).startswith(FAR_UNDERFRAME_SKIP)]
 if big: pieces += copy(big)

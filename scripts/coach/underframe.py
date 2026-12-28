@@ -105,15 +105,26 @@ for by in BOGIES:
     box('bolster', (0, by, BOLSTER_Z), (2.0, 0.75, 0.16), 'bogie')
     disc(0.22, FLOOR - 0.05 - BOLSTER_Z - 0.08, (0, by, (BOLSTER_Z + 0.08 + FLOOR - 0.05) / 2), 'bogie', verts=20)   # centre pivot up to the body
 
-# --- At each coupled end: the coupler and jumper cables looping between coaches.
+# --- At each coupled end (the maintainer's shot from between two coaches): the coupler, a
+# round bar out to where it meets the next coach's (GAP, coach.py), clamped there. The AC
+# coach's jumper cables hang under its bellows: a socket box each side, on the headstock's
+# face, its cables side by side in a U to the next coach's (the non-AC coach's are high on
+# its end wall, coach.py).
 for sy in ((1,) if CAB else (1, -1)):
     ye = sy * (L / 2)
-    box('coupler', (0, ye + sy * 0.12, FLOOR - 0.3), (0.3, 0.4, 0.22), 'dark')
-    for k, x in enumerate((-0.75, -0.6, 0.6, 0.75)):
-        drop = 0.42 + 0.08 * (k % 2)
-        pts = [(x, ye - sy * 0.05, FLOOR - 0.15), (x, ye + sy * 0.08, FLOOR - 0.15 - drop), (x, ye + sy * 0.2, FLOOR - 0.2 - drop * 0.6), (x, ye + sy * 0.26, FLOOR - 0.12)]
-        for a, b in zip(pts, pts[1:]):
-            tube('jumper_cable', a, b, 0.022, 'dark', 8)
+    box('coupler', (0, ye + sy * 0.06, FLOOR - 0.3), (0.3, 0.12, 0.22), 'dark')          # the draft gear's housing
+    tube('coupler', (0, ye + sy * 0.1, FLOOR - 0.3), (0, ye + sy * GAP, FLOOR - 0.3), 0.06, 'dark', 12)
+    box('coupler_clamp', (0, ye + sy * (GAP - 0.05), FLOOR - 0.3), (0.17, 0.1, 0.17), 'dark')
+    for sx in ((1, -1) if AC else ()):
+        x0 = sx * 0.62
+        box('jumper_socket', (x0, ye + sy * 0.11, FLOOR - 0.17), (0.24, 0.1, 0.15), 'dark')   # on the headstock's face
+        for k in range(3):
+            x = x0 + (k - 1) * 0.055
+            drop = 0.44 + 0.04 * k
+            pts = [(x, ye + sy * 0.12, FLOOR - 0.24), (x, ye + sy * 0.13, FLOOR - 0.24 - drop * 0.55),
+                   (x, ye + sy * 0.2, FLOOR - 0.24 - drop * 0.92), (x, ye + sy * GAP, FLOOR - 0.24 - drop)]
+            for a, b in zip(pts, pts[1:]):
+                tube('jumper_cable', a, b, 0.02, 'dark', 8)
 
 # --- A small ladder under every doorway, both sides: the passenger doors, a single door
 # (motor coach's equipment room, cab door), for climbing up from track level.

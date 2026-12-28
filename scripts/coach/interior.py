@@ -331,14 +331,11 @@ for i, (y0, y1) in enumerate(BAYS):
         for sx in (1, -1):
             partition(y1 if short_a else y0, sx)
             seats(y0, yc, k, sx); seats(yc, y1, k, sx)
-            tube('pole', (sx * X_IN, yc, FLOOR), (sx * X_IN, yc, FLOOR + 1.95), 0.02)
         continue
     for sx in (1, -1):
         if kA != 'luggage': partition(y0, sx)
         if kB != 'luggage': partition(y1, sx)
         seats(y0, yc, kA, sx); seats(yc, y1, kB, sx)
-        if kA == kB and kA != 'luggage':
-            tube('pole', (sx * X_IN, yc, FLOOR), (sx * X_IN, yc, FLOOR + 1.95), 0.02)
     if kA != kB:
         divider(yc, 'luggage' in (kA, kB))
 
@@ -356,24 +353,42 @@ for sx in (1, -1):
     for y0, y1 in BAYS:
         for k in range(4):
             tube('rack', (sx * (1.28 + k * 0.13), y0 + 0.1, FLOOR + 1.98 - k * 0.04), (sx * (1.28 + k * 0.13), y1 - 0.1, FLOOR + 1.98 - k * 0.04), 0.011)
-# Hand loops: stainless, a rounded triangle (wide at the grip), on a short stem.
-# A ring tapered toward the top into a rounded triangle, its plane across the coach.
-bpy.ops.mesh.primitive_torus_add(major_radius=0.056, minor_radius=0.009, major_segments=12, minor_segments=3, location=(0, 0, 0))
-ring_src = bpy.context.active_object; ring_src.name = 'handle'; ring_src.data.materials.append(M['stainless'])
-for v in ring_src.data.vertices:
-    x, z = v.co.x, v.co.y                  # the torus lies in XY: stand it up in XZ
-    t = (z + 0.075) / 0.15                 # 0 at the grip, 1 at the top
-    v.co = (x * (1.2 - 0.9 * t), v.co.z, z * 1.1)
-ring_src.data.polygons.foreach_set('use_smooth', [True] * len(ring_src.data.polygons))
-strap_src = tube('handle_strap', (0, 0, 0), (0, 0, 0.12), 0.008)
+# Hand loops (the maintainer's photo of them, #179): a stainless D, its flat side up and its
+# plane along the coach, on a flat stem hung from a collar clamped round the rail. One mesh,
+# built once and instanced: the D swept as a 12 mm tube through 11 points, six sides round.
+def hand_loop():
+    bm = bmesh.new()
+    path = [(-0.04, 0.0), (0.04, 0.0)] + [(0.062 * math.cos(math.radians(a)), -0.012 + 0.068 * math.sin(math.radians(a)))
+                                          for a in range(-10, -171, -20)]
+    pts = [Vector((0.0, y, z)) for y, z in path]
+    n, r = 6, 0.006
+    rings = []
+    for i, p in enumerate(pts):
+        t = (pts[(i + 1) % len(pts)] - pts[i - 1]).normalized()
+        u = Vector((1, 0, 0)); v = t.cross(u).normalized()
+        rings.append([bm.verts.new(p + r * (math.cos(2 * math.pi * k / n) * u + math.sin(2 * math.pi * k / n) * v)) for k in range(n)])
+    for i in range(len(rings)):
+        ra, rb = rings[i], rings[(i + 1) % len(rings)]
+        for k in range(n): bm.faces.new((ra[k], ra[(k + 1) % n], rb[(k + 1) % n], rb[k]))
+    def block(c, s):
+        g = bmesh.ops.create_cube(bm, size=1)['verts']
+        for vv in g: vv.co = Vector((vv.co.x * s[0] + c[0], vv.co.y * s[1] + c[1], vv.co.z * s[2] + c[2]))
+    block((0, 0, 0.05), (0.004, 0.014, 0.1))          # the flat stem, loop top to the collar
+    block((0, 0, 0.106), (0.012, 0.012, 0.016))       # the link
+    block((0, 0, 0.12), (0.042, 0.03, 0.044))         # the collar round the rail
+    me = bpy.data.meshes.new('handle'); bm.to_mesh(me); bm.free()
+    for f in me.polygons: f.use_smooth = True
+    o = bpy.data.objects.new('handle', me); scene.collection.objects.link(o); me.materials.append(M['stainless'])
+    return o
+loop_src = hand_loop()
 first = True
 for sx in (1, -1):
     for xr, zr, pitch in RAILS:
         y = SALOON0 + 0.35
         while y < L / 2 - END_WALL - 0.3:
-            if first: ring_src.location = (sx * xr, y, zr - 0.19); strap_src.location = (sx * xr, y, zr - 0.13); first = False
-            else:
-                instance(ring_src, (sx * xr, y, zr - 0.19)); instance(strap_src, (sx * xr, y, zr - 0.13))
+            at = (sx * xr, y, zr - 0.12)      # the collar's middle on the rail's axis
+            if first: loop_src.location = at; first = False
+            else: instance(loop_src, at)
             y += pitch
 
 # Caged fans in a row over each side of the aisle, tilted toward it.
@@ -423,6 +438,15 @@ for i, d in enumerate(DOORS):
         box('led_face', (xb, d + f_ * 0.061, zc - 0.005), (0.54, 0.004, 0.06), 'led')
     for dx in (-0.22, 0.22):
         tube('led_hanger', (xb + dx, d, zc + 0.065), (xb + dx, d, ceiling_z(abs(xb + dx))), 0.008, 'stainless', 6)
+
+# The AC coach's closed doorways from inside (the maintainer's AC clip): a yellow strip down
+# each side and across the top, round the leaves.
+if AC:
+    for d in DOORS:
+        for sx in (1, -1):
+            for dy in (-1, 1):
+                box('door_edge', (sx * (IW - 0.004), d + dy * (DOOR_W / 2 + 0.025), (FLOOR + DOOR_TOP) / 2), (0.012, 0.05, DOOR_TOP - FLOOR), 'yellow')
+            box('door_edge', (sx * (IW - 0.004), d, DOOR_TOP + 0.025), (0.012, DOOR_W + 0.1, 0.05), 'yellow')
 
 # In each doorway, the pole people hold to hang out of the door; and a rail across
 # the vestibule ceiling.
@@ -500,6 +524,7 @@ for i, d in enumerate(DOORS):
     # On the switch box's face, toward the aisle.
     on_wall('switch', d + VEST + 0.2, SIDE_Z, sx_alarm, 0.2, inset=0.035 + 0.027)
     if k in SHORT: continue
+    if AC and not k.startswith('ladies'): continue   # the AC coach has no classes (#153)
     for sx in (1, -1):
         for dy in (1, -1):
             y = d + dy * (VEST + 0.85)
