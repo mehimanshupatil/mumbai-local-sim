@@ -272,6 +272,8 @@ export interface CityRoad {
 export interface CityGreen {
   rings: XZ[][]
   colour: [number, number, number]
+  /** Its kind: OSM's `leisure`, `landuse` or `natural` (park, wood, scrub…), for what grows on it. */
+  kind?: string
 }
 
 export interface CityTile {
@@ -704,7 +706,7 @@ export function* prepareCitySteps(
     const p = f.properties
     const colour = GREEN_COLOURS[p.leisure ?? ''] ?? GREEN_COLOURS[p.landuse ?? ''] ?? GREEN_COLOURS[p.natural ?? ''] ?? GREEN_DEFAULT
     for (const rings of areaRings(f.geometry, projection))
-      if (Math.abs(signedArea2(rings[0])) / 2 <= GREEN_MAX_M2) tile(centroid(rings[0])).green.push({ rings, colour })
+      if (Math.abs(signedArea2(rings[0])) / 2 <= GREEN_MAX_M2) tile(centroid(rings[0])).green.push({ rings, colour, kind: p.leisure ?? p.landuse ?? p.natural })
   }
   return tiles
 }

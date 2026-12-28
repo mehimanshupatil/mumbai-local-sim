@@ -1,0 +1,68 @@
+{
+  "_": "Our own trees (pnpm bake:flora): each species near (<name>.glb, leaf cards on leaves.png) and far (<name>-far.glb, canopy blobs coloured `canopy`). reach is how far its canopy spreads from the trunk.",
+  "atlas": {
+    "cols": 4,
+    "rows": 2,
+    "tiles": [
+      "fine",
+      "gulmohar",
+      "heart",
+      "broad",
+      "narrow",
+      "frond",
+      "shrub",
+      "oval"
+    ]
+  },
+  "species": {
+    "raintree": {
+      "height": 14,
+      "reach": 11.67,
+      "canopy": "5a7933",
+      "tris": 1210,
+      "farTris": 242
+    },
+    "gulmohar": {
+      "height": 10,
+      "reach": 8.72,
+      "canopy": "587c31",
+      "tris": 908,
+      "farTris": 202
+    },
+    "peepal": {
+      "height": 15,
+      "reach": 9.1,
+      "canopy": "618338",
+      "tris": 1106,
+      "farTris": 222
+    },
+    "banyan": {
+      "height": 14,
+      "reach": 13.69,
+      "canopy": "3b692c",
+      "tris": 1632,
+      "farTris": 302
+    },
+    "ashoka": {
+      "height": 12,
+      "reach": 1.55,
+      "canopy": "446f2e",
+      "tris": 692,
+      "farTris": 70
+    },
+    "coconut": {
+      "height": 13,
+      "reach": 6.7,
+      "canopy": "658137",
+      "tris": 192,
+      "farTris": 30
+    },
+    "shrub": {
+      "height": 1.6,
+      "reach": 1.61,
+      "canopy": "74682e",
+      "tris": 160,
+      "farTris": 84
+    }
+  }
+}
