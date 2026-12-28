@@ -132,6 +132,17 @@ export interface CoachTextures {
   ads: Texture
   /** The saloon's sign plates, a 4 x 2 atlas (interior.py's INSIDE_TILES); null for a model baked before it. */
   inside: Texture | null
+  /** The saloons' TV screens' ads, a 2 x 2 atlas of slides (textures.mjs); null if none. */
+  tv: Texture | null
+}
+
+/** Seconds each slide stays on the saloons' TV screens. */
+export const TV_SLIDE_S = 8
+const TV_TEXTURES = new Set<Texture>()
+/** Move every TV screen on to the slide for sim time t (seconds): all screens show the same ad. */
+export function showTvSlide(t: number): void {
+  const k = Math.floor(t / TV_SLIDE_S) % 4
+  for (const tex of TV_TEXTURES) tex.offset.set((k % 2) * 0.5, Math.floor(k / 2) * 0.5)
 }
 
 /** The non-AC livery's colours, as in coach.py's NON_AC (sRGB hex). */
@@ -173,7 +184,7 @@ export async function loadCoachTextures(base: string): Promise<CoachTextures> {
     } else t.anisotropy = 8
     return t
   }
-  const [info, mask, doors, areas, signs, shade, ads, inside] = await Promise.all([
+  const [info, mask, doors, areas, signs, shade, ads, inside, tv] = await Promise.all([
     fetch(base + 'livery.json').then((r) => r.json() as Promise<LiveryInfo>),
     tex('mask.png', true),
     tex('doors.png', true),
@@ -182,8 +193,10 @@ export async function loadCoachTextures(base: string): Promise<CoachTextures> {
     tex('shade.jpg', false),
     tex('ads.png', false),
     tex('inside.png', false).catch(() => null),
+    tex('tv.png', false).catch(() => null),
   ])
-  return { info, mask, doors, areas, signs, shade, ads, inside }
+  if (tv) TV_TEXTURES.add(tv)
+  return { info, mask, doors, areas, signs, shade, ads, inside, tv }
 }
 
 const glsl = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n))
@@ -451,6 +464,12 @@ export function simMaterials(t: CoachTextures, livery: Material): (m: Material) 
     const signs = new MeshStandardMaterial({ map: t.inside, alphaTest: 0.5, roughness: 0.6, side: DoubleSide })
     signs.name = 'inside_signs'
     inside.inside_signs = signs
+  }
+  if (t.tv) {
+    // Lit from within: the slide is its own light, day or night (offset moved by showTvSlide).
+    const tv = new MeshStandardMaterial({ map: t.tv, emissiveMap: t.tv, emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.3 })
+    tv.name = 'tv_screen'
+    inside.tv_screen = tv
   }
   inside.lens = lampMaterial('lens', '#f4f2ea', '#fff3c4', 'lead')
   inside.tail_lamp = lampMaterial('tail_lamp', '#5a1014', '#ff2a1a', 'rear')

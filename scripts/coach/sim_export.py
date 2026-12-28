@@ -40,7 +40,7 @@ SIM_TEX = os.path.join(ROOT, 'public', 'models', f'coach-{TYPE}')
 
 import shutil, numpy as np
 os.makedirs(SIM_TEX, exist_ok=True)
-for name in ('mask.png', 'doors.png', 'areas.png', 'signs.png', 'ads.png', 'inside.png', 'livery.json') + (('display-left.png', 'display-right.png') if CAB else ()):
+for name in ('mask.png', 'doors.png', 'areas.png', 'signs.png', 'ads.png', 'inside.png', 'tv.png', 'livery.json') + (('display-left.png', 'display-right.png') if CAB else ()):
     shutil.copyfile(os.path.join(OUT, 'textures', name), os.path.join(SIM_TEX, name))
 def pixels(img):
     a = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32); img.pixels.foreach_get(a)
