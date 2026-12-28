@@ -17,6 +17,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardM
 import { buildCityTile, CITY_TILE_M, prepareCitySteps, RailGrid, type CityStrip, type CityTile } from './city-geometry'
 import { junctionMasts, roadLights, type StreetLight } from './street-lights'
 import { loadStreetLightKit, StreetLightMeshes } from './StreetLightMeshes'
+import { loadRoadSurfaces, roadSurface } from './road-surface'
 import { litWindows, loadFacades } from './lit-windows'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
@@ -35,6 +36,8 @@ const KEEP_BEYOND_M = 1500
 /** City blocks (#142) fetched at once, at most. */
 const BLOCK_FETCHES = 3
 const M_PER_DEG_LAT = 111_320
+/** A tile's footpaths, kerbs and medians are drawn while the camera is this near it (#116): further off they are under a pixel. */
+const KERBS_M = 350
 /** Time a frame spends building tiles, at most (one tile is built whatever it costs). */
 const BUILD_MS = 4
 /** The ground the city lies on is never below the sea plane's shore (Terrain.tsx lifts the whole terrain to it). */
@@ -51,6 +54,7 @@ function geometry(s: CityStrip): BufferGeometry | null {
   g.setAttribute('color', new BufferAttribute(new Float32Array(s.colours), 3))
   if (s.facade) g.setAttribute('facade', new BufferAttribute(new Float32Array(s.facade), 4))
   if (s.facadeWall) g.setAttribute('facadeWall', new BufferAttribute(new Float32Array(s.facadeWall), 2))
+  if (s.road) g.setAttribute('road', new BufferAttribute(new Float32Array(s.road), 4))
   g.setIndex(s.indices)
   g.computeBoundingSphere()
   return g
@@ -58,6 +62,8 @@ function geometry(s: CityStrip): BufferGeometry | null {
 
 interface Built {
   group: Group
+  /** Its footpaths, kerbs and medians, shown within KERBS_M. */
+  kerbs?: Mesh
   dispose: () => void
 }
 
@@ -90,7 +96,7 @@ export function City({
     () => ({
       buildings: litWindows(new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })),
       // Two-sided: a bridge deck's sides are seen from either side.
-      roads: new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      roads: roadSurface(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
       green: new MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     }),
     [],
@@ -101,6 +107,9 @@ export function City({
     loadFacades(`${import.meta.env.BASE_URL}models/facades/`)
       .then((f) => live && materials.buildings.userData.setFacades(f))
       .catch((e) => console.warn('façades not loaded:', e))
+    loadRoadSurfaces(import.meta.env.BASE_URL + 'models/roads/')
+      .then((s) => live && materials.roads.userData.setSurfaces(s))
+      .catch((e) => console.warn('road surfaces not loaded:', e))
     return () => {
       live = false
     }
@@ -188,9 +197,11 @@ export function City({
     const g = buildCityTile(tile, ground)
     const group = new Group()
     const owned: BufferGeometry[] = []
+    let kerbs: Mesh | undefined
     for (const [s, m] of [
       [g.green, materials.green],
       [g.roads, materials.roads],
+      [g.kerbs, materials.roads],
       [g.buildings, materials.buildings],
     ] as const) {
       const geo = geometry(s)
@@ -199,11 +210,16 @@ export function City({
       const mesh = new Mesh(geo, m)
       mesh.receiveShadow = true
       mesh.name = `city ${key}`
+      if (s === g.kerbs) {
+        kerbs = mesh
+        mesh.visible = false
+      }
       group.add(mesh)
     }
     root.add(group)
     return {
       group,
+      kerbs,
       dispose: () => {
         root.remove(group)
         owned.forEach((o) => o.dispose())
@@ -317,6 +333,7 @@ export function City({
         b.dispose()
         s.built.delete(key)
       }
+    for (const [key, b] of s.built) if (b.kerbs) b.kerbs.visible = away(key) < KERBS_M
     const r = Math.ceil(reach / CITY_TILE_M) + 1
     const cx = Math.floor(x / CITY_TILE_M)
     const cz = Math.floor(z / CITY_TILE_M)
@@ -372,6 +389,13 @@ export function City({
       },
       set relief(on: boolean) {
         materials.buildings.userData.reliefOn.value = on ? 1 : 0
+      },
+      /** The roads' surfaces and markings (the kerbs and footpaths stay): false draws them flat, to measure what they cost. */
+      get roadKit() {
+        return materials.roads.userData.roadKitOn.value > 0.5
+      },
+      set roadKit(on: boolean) {
+        materials.roads.userData.roadKitOn.value = on ? 1 : 0
       },
       get blocks() {
         const c = state.current

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Geometry } from 'geojson'
 import type { ContextCollection, ContextProperties } from '../data/context'
+import { ROAD_CODE, ROAD_KIT } from './road-kit'
 import { buildCityTile, buildingHeight, FACADE_BAY_M, FACADE_FAMILIES, facadeFamily, LEVEL_M, prepareCity, roadWidth, type CityTile } from './city-geometry'
 import type { Projection } from './projection'
 
@@ -27,6 +28,7 @@ const square = (x: number, z: number, side: number): Geometry => ({
 })
 const line = (...pts: [number, number][]): Geometry => ({ type: 'LineString', coordinates: pts })
 const none = collection([])
+const ROAD_RANK_PRIMARY = 5
 const tilesOf = (input: Partial<Parameters<typeof prepareCity>[0]>) =>
   [...prepareCity({ buildings: none, roads: none, green: none, rails: [], ...input }, projection, flat, railY).values()]
 const all = <K extends keyof CityTile>(tiles: CityTile[], k: K): CityTile[K] => tiles.flatMap((t) => t[k] as CityTile[K][number][]) as CityTile[K]
@@ -105,6 +107,55 @@ describe('a building’s façade (#116)', () => {
     // The shop wall's family is marked +8, the others not.
     const fams = new Set(walls.map((i) => F[i * 4 + 2]))
     expect(fams).toEqual(new Set([2, 10]))
+  })
+})
+
+describe('a road’s kit (#116)', () => {
+  // A primary road along z = 0 crossing a secondary along x = 0, meeting at a shared node; a lane off to one side.
+  const roads = collection([
+    { geometry: line([-200, 0], [0, 0], [200, 0]), properties: tags({ id: 'way/1', highway: 'primary' }) },
+    { geometry: line([0, -200], [0, 0], [0, 200]), properties: tags({ id: 'way/2', highway: 'secondary' }) },
+    { geometry: line([100, 100], [100, 180]), properties: tags({ id: 'way/3', highway: 'residential' }) },
+  ])
+  // Each road is filed in the tile of its first point: build them all.
+  const tiles = tilesOf({ roads })
+  const built = tiles.map((t) => buildCityTile(t, flat))
+  type Strip = (typeof built)[number]['roads']
+  const verts = (s: Strip) => Array.from({ length: s.positions.length / 3 }, (_, i) => ({ x: s.positions[i * 3], y: s.positions[i * 3 + 1], z: s.positions[i * 3 + 2], code: s.road![i * 4 + 3] }))
+  const kerbs = built.flatMap((g) => verts(g.kerbs))
+  const road = built.flatMap((g) => verts(g.roads))
+  const primary = all(tiles, 'roads').find((r) => r.rank === ROAD_RANK_PRIMARY)!
+  const halfP = roadWidth(tags({ highway: 'primary' })) / 2
+  const halfS = roadWidth(tags({ highway: 'secondary' })) / 2
+
+  it('knows where other roads meet it, and how far along their edges reach', () => {
+    expect(primary.junctions?.map((j) => j.at)).toEqual([200])
+    expect(primary.junctions![0].reach).toBeGreaterThan(halfS)
+  })
+
+  it('has raised footpaths along both sides of a main road, and a painted median down a wide one', () => {
+    for (const g of built) for (const s of [g.roads, g.kerbs]) expect(s.road!.length / 4).toBe(s.positions.length / 3)
+    const walks = kerbs.filter((v) => v.code === ROAD_CODE.paving && Math.abs(v.x) > 50 && Math.abs(v.x) < 150)
+    expect(walks.some((v) => v.z > halfP && v.z < halfP + 3)).toBe(true)
+    expect(walks.some((v) => v.z < -halfP && v.z > -halfP - 3)).toBe(true)
+    const top = Math.max(...walks.map((v) => v.y))
+    const carriage = Math.max(...road.filter((v) => Math.abs(v.x) > 50 && Math.abs(v.z) <= halfP + 1e-6).map((v) => v.y))
+    expect(top - carriage).toBeCloseTo(ROAD_KIT.kerb)
+    expect(kerbs.some((v) => v.code === ROAD_CODE.painted && Math.abs(v.z) <= ROAD_KIT.median / 2 + 1e-6 && Math.abs(v.x) > 50)).toBe(true)
+  })
+
+  it('stops its footpaths and median short of a junction, and paints zebras just outside it on both roads', () => {
+    expect(kerbs.some((v) => Math.abs(v.x) < halfS && Math.abs(v.z) < halfP)).toBe(false)
+    const zebra = (v: { code: number }) => v.code >= 32
+    expect(road.some((v) => zebra(v) && v.x < -halfS && v.x > -halfS - 15 && Math.abs(v.z) <= halfP + 1e-6)).toBe(true)
+    expect(road.some((v) => zebra(v) && v.z > halfP && v.z < halfP + 15 && Math.abs(v.x) <= halfS + 1e-6)).toBe(true)
+    // In the junction itself the carriageway is plain.
+    expect(road.some((v) => v.code === ROAD_CODE.plain && Math.abs(v.x) < 1)).toBe(true)
+  })
+
+  it('leaves a lane bare: no footpaths, no markings', () => {
+    expect(kerbs.some((v) => v.x > 95 && v.x < 105 && v.z > 110 && v.z < 170)).toBe(false)
+    expect(road.filter((v) => v.x > 95 && v.x < 105 && v.z > 110 && v.z < 170).every((v) => v.code === ROAD_CODE.plain)).toBe(true)
   })
 })
 
