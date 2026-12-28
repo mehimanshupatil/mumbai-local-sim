@@ -140,9 +140,9 @@ def spray(kind, x0, y0):
             groups.update({'f' + h: b for h, b in flowers.items()})
             for h in COL['gulmohar_flowers']:
                 MATS['f' + h] = flat(h)
-    elif kind in ('heart', 'broad', 'shrub', 'oval'):
-        n = {'heart': 46, 'broad': 40, 'shrub': 60, 'oval': 60}[kind]
-        size = {'heart': (0.22, 0.15), 'broad': (0.24, 0.14), 'shrub': (0.15, 0.09), 'oval': (0.14, 0.07)}[kind]
+    elif kind in ('heart', 'broad', 'shrub', 'mangrove'):
+        n = {'heart': 46, 'broad': 40, 'shrub': 60, 'mangrove': 70}[kind]
+        size = {'heart': (0.22, 0.15), 'broad': (0.24, 0.14), 'shrub': (0.15, 0.09), 'mangrove': (0.13, 0.06)}[kind]
         stems = [(rnd.uniform(0.25, 0.75), rnd.uniform(0.25, 0.75)) for _ in range(3)]
         for a, b in zip(stems, stems[1:] + stems[:1]):
             stick(a, b, 0.012)
@@ -349,7 +349,8 @@ def build(name, s):
         rx, ry = s['canopy']
         cz = H - ry
         top = Vector((0, 0, s['bole']))
-        tapered(bm, (0, 0, 0), top, s['trunk'] * 1.15, s['trunk'], 8)
+        if not s.get('stems'):
+            tapered(bm, (0, 0, 0), top, s['trunk'] * 1.15, s['trunk'], 8)
         lumps = []
         for k in range(s['lumps']):
             ang = 2 * math.pi * k / s['lumps'] + rnd.uniform(-0.3, 0.3)
@@ -361,6 +362,18 @@ def build(name, s):
             mid = Vector((c.x * 0.45, c.y * 0.45, (top.z + c.z) / 2))
             tapered(bm, top, mid, s['trunk'] * 0.6, s['trunk'] * 0.35, 6)
             tapered(bm, mid, Vector((c.x * 0.85, c.y * 0.85, c.z - 0.2)), s['trunk'] * 0.35, s['trunk'] * 0.12, 5)
+        # Several stems leaning out from the foot, each up into a lump (a mangrove's habit).
+        for c, _ in lumps[:s.get('stems', 0)]:
+            foot = Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), -0.1))
+            mid = Vector((c.x * 0.5, c.y * 0.5, s['bole'] * 1.4))
+            tapered(bm, foot, mid, s['trunk'], s['trunk'] * 0.7, 5)
+            tapered(bm, mid, Vector((c.x * 0.8, c.y * 0.8, c.z - 0.2)), s['trunk'] * 0.7, s['trunk'] * 0.25, 4)
+        # Pencil roots out of the mud, thinning out from the stems.
+        for k in range(s.get('pegs', 0)):
+            ang = rnd.uniform(0, 2 * math.pi)
+            r = rx * 1.15 * math.sqrt(rnd.random())
+            x, y = math.cos(ang) * r, math.sin(ang) * r
+            tapered(bm, (x, y, -0.05), (x + rnd.uniform(-0.02, 0.02), y + rnd.uniform(-0.02, 0.02), rnd.uniform(0.12, 0.3)), 0.018, 0.006, 3)
         for k in range(s.get('roots', 0)):
             ang = rnd.uniform(0, 2 * math.pi)
             r = rx * rnd.uniform(0.3, 0.8)
@@ -424,7 +437,9 @@ def build_far(name, s, blobs):
         for c, _ in big:
             tapered(bm, top, c, s['trunk'] * 0.5, s['trunk'] * 0.2, 4)
     n_bark = len(bm.faces)
-    for c, size in blobs:
+    # The biggest few blobs carry the shape from afar (`far_blobs`, all if unset).
+    keep = sorted(blobs, key=lambda b: -b[1].x * b[1].y * b[1].z)[:s.get('far_blobs', len(blobs))]
+    for c, size in keep:
         ret = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
         for v in ret['verts']:
             v.co = Vector((v.co.x * size.x, v.co.y * size.y, v.co.z * size.z * (0.6 if 'fronds' in s else 1))) + c

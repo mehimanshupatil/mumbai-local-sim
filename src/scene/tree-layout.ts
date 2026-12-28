@@ -16,7 +16,7 @@ import type { CityRoad, CityTile } from './city-geometry'
 type XZ = [number, number]
 
 /** The kit's species, in the order the sim draws them. */
-export const TREE_KINDS = ['raintree', 'gulmohar', 'peepal', 'banyan', 'ashoka', 'coconut', 'shrub'] as const
+export const TREE_KINDS = ['raintree', 'gulmohar', 'peepal', 'banyan', 'ashoka', 'coconut', 'shrub', 'mangrove'] as const
 export type TreeKind = (typeof TREE_KINDS)[number]
 
 export interface Tree {
