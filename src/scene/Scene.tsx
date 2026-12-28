@@ -26,6 +26,7 @@ import { CameraRig, type ControlsLike } from './CameraRig'
 import { Effects } from './Effects'
 import { useSimDaylight } from './daylight'
 import { DevCamera } from './dev-camera'
+import { Birds } from './Birds'
 import { Fleet } from './Fleet'
 import { loadHeightfield, type Heightfield } from './heightfield'
 import { createProjection } from './projection'
@@ -244,6 +245,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           <Headlight night={daylight.night} />
           {/* After Fleet: the followed Rake's leading cab's live controls, posed where Fleet drew it. */}
           <CabControls />
+          {/* After Fleet: the birds on the wires take off from where it drew the trains this frame. */}
+          {railwayContext && <Birds track={centerTrack} heightfield={heightfield} />}
           {/* After Fleet: the signals show aspects from where it drew the trains this frame. */}
           {railwayContext && marks && (
             <Signals track={centerTrack} marks={marks} rails={railwayContext.rails} platforms={platformRings} heightfield={heightfield} />

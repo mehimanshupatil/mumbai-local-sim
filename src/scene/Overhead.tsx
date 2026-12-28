@@ -27,6 +27,7 @@ import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
 import type { Pt } from './lineside-place'
 import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
+import { overheadWires } from './overhead-wires'
 import { oheLayout, type Ohe, type OhePlace, type OheWire, type WireSample, type OheAnchor } from './ohe-layout'
 import type { Projection } from './projection'
 import { corridorLocator, osmRails, type Crossing } from './railway-context'
@@ -330,6 +331,13 @@ export function Overhead({
     [loaded, tiles, heightfield, wireMaterial],
   )
   const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M)
+  // Handed on for the birds on the wires.
+  useEffect(() => {
+    if (!loaded) return
+    const W = loaded.kit.wire
+    overheadWires.runs = loaded.ohe.wires
+    overheadWires.catenaryY = (x, z, sag) => heightfield.railY(x, z) + W.CATENARY - sag
+  }, [loaded, heightfield])
   useEffect(() => {
     if (!loaded || !import.meta.env.DEV) return
     const { ohe } = loaded
