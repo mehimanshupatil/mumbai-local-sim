@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Geometry } from 'geojson'
 import type { ContextCollection, ContextProperties } from '../data/context'
-import { buildCityTile, buildingHeight, LEVEL_M, prepareCity, roadWidth, type CityTile } from './city-geometry'
+import { buildCityTile, buildingHeight, FACADE_BAY_M, FACADE_FAMILIES, facadeFamily, LEVEL_M, prepareCity, roadWidth, type CityTile } from './city-geometry'
 import type { Projection } from './projection'
 
 /** Scene metres straight through: made-up layouts are drawn in metres. */
@@ -52,6 +52,51 @@ describe('a road’s width', () => {
     expect(roadWidth(tags({ highway: 'residential', lanes: '4' }))).toBeCloseTo(4 * 3.3 + 1)
     expect(roadWidth(tags({ highway: 'primary' }))).toBeGreaterThan(roadWidth(tags({ highway: 'residential' })))
     expect(roadWidth(tags({ highway: 'trunk', oneway: 'yes' }))).toBeLessThan(roadWidth(tags({ highway: 'trunk' })))
+  })
+})
+
+describe('a building’s façade (#116)', () => {
+  const family = (t: Record<string, string>, height: number) => FACADE_FAMILIES[facadeFamily(tags(t), height)] ?? null
+  it('is a glass tower when tall, a housing society from five storeys, a shed for an industrial kind, none for a temple', () => {
+    expect(family({ building: 'apartments' }, 60)).toBe('tower')
+    expect(family({ building: 'office' }, 30)).toBe('tower')
+    expect(family({ building: 'apartments' }, 21)).toBe('society')
+    expect(family({ building: 'warehouse' }, 9)).toBe('industrial')
+    expect(family({ building: 'temple' }, 9)).toBeNull()
+    expect(family({ building: 'roof' }, 4)).toBeNull()
+    expect(['chawl', 'lowrise']).toContain(family({ building: 'yes' }, 9))
+  })
+
+  it('has shops along the wall facing a road, whole bays to each wall and storeys from the street, and none on the roof', () => {
+    // A 3-storey block 20 m by 10 m beside a road along z = -4, its other walls far from any road.
+    const buildings = collection([
+      { geometry: { type: 'Polygon', coordinates: [[[0, 0], [20, 0], [20, 10], [0, 10], [0, 0]]] }, properties: tags({ building: 'apartments', 'building:levels': '5' }) },
+    ])
+    const roads = collection([{ geometry: line([-50, -4], [70, -4]), properties: tags({ id: 'way/9', highway: 'secondary' }) }])
+    const [tile] = tilesOf({ buildings, roads })
+    const [b] = tile.buildings
+    expect(b.facade?.family).toBe(FACADE_FAMILIES.indexOf('society'))
+    // The ring's first edge runs along z = 0, facing the road; the far one, z = 10, does not.
+    expect(b.facade?.shop?.[0]).toBe(true)
+    expect(b.facade?.shop?.[2]).toBe(false)
+    const g = buildCityTile(tile, flat).buildings
+    const F = g.facade!
+    expect(F.length / 4).toBe(g.positions.length / 3)
+    const walls: number[] = []
+    const roofs: number[] = []
+    for (let i = 0; i < F.length / 4; i++) (g.normals[i * 3 + 1] > 0.5 ? roofs : walls).push(i)
+    expect(roofs.every((i) => F[i * 4 + 2] === -1)).toBe(true)
+    // Walls: bays a whole number at each corner, ending at the perimeter's bays; the street at storey 0, the top at five and a bit.
+    const us = walls.map((i) => F[i * 4])
+    expect(us.every((u) => Number.isInteger(u))).toBe(true)
+    expect(Math.max(...us)).toBe(2 * Math.round(20 / FACADE_BAY_M) + 2 * Math.round(10 / FACADE_BAY_M))
+    const vs = walls.map((i) => F[i * 4 + 1])
+    expect(Math.min(...vs)).toBeCloseTo(-1 / LEVEL_M)
+    expect(Math.max(...vs)).toBeGreaterThan(5)
+    expect(Math.floor(F[walls[0] * 4 + 3])).toBe(5)
+    // The shop wall's family is marked +8, the others not.
+    const fams = new Set(walls.map((i) => F[i * 4 + 2]))
+    expect(fams).toEqual(new Set([2, 10]))
   })
 })
 

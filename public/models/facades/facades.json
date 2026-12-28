@@ -1,0 +1,31 @@
+{
+ "_": "Written by pnpm bake:facades (scripts/facades/kit.py). The fa\u00e7ade atlas: a row per family, COLS tiles each, every tile TW x TH px inside a GUTTER of its own edge; tile (row r, col c) starts at x c*(TW+2G)+G, y r*(TH+2G)+G from the top left. Alpha: MASK_FLOOR + (1 - MASK_FLOOR) * mask, the mask paint 1 (tinted by the building), glass 0.5 (lit at night), anything else 0.",
+ "families": [
+  "chawl",
+  "lowrise",
+  "society",
+  "tower",
+  "industrial",
+  "shop"
+ ],
+ "cols": 8,
+ "tileW": 240,
+ "tileH": 256,
+ "gutter": 8,
+ "width": 2048,
+ "height": 1632,
+ "bay": 3.0,
+ "storey": 3.2,
+ "maskFloor": 0.3,
+ "upper": 6,
+ "signBand": [
+  0.72,
+  0.96
+ ],
+ "window": [
+  0.2,
+  0.8,
+  0.3,
+  0.8
+ ]
+}
