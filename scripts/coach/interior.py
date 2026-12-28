@@ -441,8 +441,8 @@ for i, d in enumerate(DOORS):
     box('switch_box', (sx * (IW - 0.035), y, SIDE_Z), (0.05, 0.26, 0.17), 'switch')
     ya = d - VEST - 0.2
     box('alarm_box', (sx * (IW - 0.03), ya, SIDE_Z), (0.045, 0.11, 0.14), 'alarm')
-    bent('alarm_handle', [(sx * (IW - 0.06), ya - 0.04, SIDE_Z - 0.05), (sx * (IW - 0.06), ya - 0.04, SIDE_Z - 0.16),
-                          (sx * (IW - 0.06), ya + 0.04, SIDE_Z - 0.16), (sx * (IW - 0.06), ya + 0.04, SIDE_Z - 0.05)], 0.008, 0.02, 'alarm')
+    bent('alarm_handle', [(sx * (IW - 0.06), ya - 0.04, SIDE_Z - 0.05), (sx * (IW - 0.06), ya - 0.04, SIDE_Z - 0.12),
+                          (sx * (IW - 0.06), ya + 0.04, SIDE_Z - 0.12), (sx * (IW - 0.06), ya + 0.04, SIDE_Z - 0.05)], 0.008, 0.02, 'alarm')
     if AC:
         bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.075, depth=0.5, location=(-sx * (IW - 0.12), d + VEST - 0.12, FLOOR + 0.3))
         ex = bpy.context.active_object; ex.name = 'extinguisher'; ex.data.materials.append(M['extinguisher'])
@@ -463,3 +463,55 @@ for y0, y1 in BAYS:
 for y in range(-8, 9, 4):
     lt = bpy.data.lights.new('saloon', 'AREA'); lt.energy = 28; lt.size = 1.2; lt.color = (1, 0.97, 0.9)
     lo = bpy.data.objects.new('saloon_light', lt); lo.location = (0, y, ceiling_z(0) - 0.05); scene.collection.objects.link(lo)
+
+# Signs (textures/inside.png, drawn by textures.mjs: our own wording, no emblem), one
+# plate per sign, all in one object UV'd onto the atlas's 4 x 2 tiles: the compartment's
+# kind on the wall above the windows a little into each bay from its doorway, the alarm's
+# and the switches' labels, no smoking mid-bay, and "keep clear" on each partition facing
+# its doorway (reference clips: small boards above the windows and on the partitions).
+INSIDE_TILES = {'first': 0, 'second': 1, 'ladies': 2, 'ladies-first': 2, 'senior': 3, 'alarm': 4, 'switch': 5, 'smoking': 6, 'door': 7}
+img = bpy.data.images.load(os.path.join(OUT, 'textures', 'inside.png'))
+sm = bpy.data.materials.new('inside_signs'); sm.use_nodes = True
+snt = sm.node_tree; sb = snt.nodes['Principled BSDF']; sb.inputs['Roughness'].default_value = 0.6
+st = snt.nodes.new('ShaderNodeTexImage'); st.image = img
+snt.links.new(st.outputs['Color'], sb.inputs['Base Color']); snt.links.new(st.outputs['Alpha'], sb.inputs['Alpha'])
+M['inside_signs'] = sm
+sbm = bmesh.new(); suv = sbm.loops.layers.uv.new('UVMap')
+def plate(kind, c, right, w, h=None):
+    """A sign facing the viewer whose right hand is `right` (a unit vector across the plate)."""
+    h = h or w; t = INSIDE_TILES[kind]
+    c, right, up = Vector(c), Vector(right), Vector((0, 0, 1))
+    u0, u1 = (t % 4) / 4, (t % 4 + 1) / 4
+    v1 = 1 - (t // 4) / 2; v0 = v1 - 0.5
+    corners = [(-1, -1, u0, v0), (1, -1, u1, v0), (1, 1, u1, v1), (-1, 1, u0, v1)]
+    vs = [sbm.verts.new(c + right * (a * w / 2) + up * (b * h / 2)) for a, b, _, _ in corners]
+    f = sbm.faces.new(vs)
+    for loop, (_, _, u, v) in zip(f.loops, corners): loop[suv].uv = (u, v)
+
+def on_wall(kind, y, z, sx, w, inset=0.012):
+    # Seen from the aisle looking at the wall on side sx, right is -sx * y.
+    plate(kind, (sx * (IW - inset), y, z), (0, -sx, 0), w)
+
+Y0, Y1 = SALOON0 + 0.2, L / 2 - END_WALL - 0.2
+for i, d in enumerate(DOORS):
+    k = DOOR_KIND[i]
+    sx_alarm = 1 if i % 2 == 0 else -1
+    on_wall('alarm', d - VEST - 0.42, SIDE_Z, sx_alarm, 0.2)
+    # On the switch box's face, toward the aisle.
+    on_wall('switch', d + VEST + 0.2, SIDE_Z, sx_alarm, 0.2, inset=0.035 + 0.027)
+    if k in SHORT: continue
+    for sx in (1, -1):
+        for dy in (1, -1):
+            y = d + dy * (VEST + 0.85)
+            if Y0 < y < Y1: on_wall(k, y, SIDE_Z, sx, 0.26)
+for j, (y0, y1) in enumerate(BAYS):
+    if y1 - y0 > 2.4: on_wall('smoking', (y0 + y1) / 2, SIDE_Z, 1 if j % 2 else -1, 0.24)
+# "Keep clear" on each partition's panel, facing the doorway it stands beside.
+for o in [o for o in scene.objects if o.name.startswith('panel')]:
+    bb = [o.matrix_world @ Vector(v) for v in o.bound_box]
+    yc = sum(v.y for v in bb) / 8; xc = sum(v.x for v in bb) / 8
+    d = min(DOORS, key=lambda d: abs(d - yc))
+    face = 1 if d > yc else -1
+    # Seen from the doorway (looking along -face), right is -face * x.
+    plate('door', (xc, yc + face * 0.017, FLOOR + 0.62), (-face, 0, 0), 0.26)
+signs = obj_from_bm(sbm, 'inside_signs', ['inside_signs'])
