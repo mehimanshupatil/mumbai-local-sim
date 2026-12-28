@@ -20,6 +20,7 @@ import { loadStreetLightKit, StreetLightMeshes } from './StreetLightMeshes'
 import { loadRoadSurfaces, roadSurface } from './road-surface'
 import { loadTreeKit, TreeMeshes } from './TreeMeshes'
 import { tileTrees } from './tree-layout'
+import { Mangroves } from './Mangroves'
 import { loadWaterLookup } from './water-mask'
 import { litWindows, loadFacades } from './lit-windows'
 import type { Heightfield } from './heightfield'
@@ -201,12 +202,11 @@ export function City({
   useEffect(() => {
     let cancelled = false
     let made: TreeMeshes | null = null
-    const time = { value: 0 }
-    Promise.all([loadTreeKit(time), loadWaterLookup(projection)])
+    Promise.all([loadTreeKit(), loadWaterLookup(projection)])
       .then(([kit, water]) => {
         if (cancelled) return
         waterRef.current = water
-        made = new TreeMeshes(kit, time)
+        made = new TreeMeshes(kit)
         treesRef.current = made
         root.add(made.group)
       })
@@ -508,6 +508,7 @@ export function City({
     <>
       <primitive object={root} />
       <Subways subways={subways} ground={ground} />
+      <Mangroves railGrid={railGrid} ground={ground} projection={projection} />
     </>
   )
 }

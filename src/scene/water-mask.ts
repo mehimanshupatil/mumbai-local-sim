@@ -78,7 +78,20 @@ export const WATER_GLSL = /* glsl */ `
  * The mask read on the CPU (#197): whether a scene point is over water, for
  * what must stand on land (the city's trees). Past the mask's edge, land.
  */
-export async function loadWaterLookup(projection: Projection): Promise<(x: number, z: number) => boolean> {
+const lookups = new WeakMap<Projection, Promise<(x: number, z: number) => boolean>>()
+
+/** Loaded once per projection, for everyone. */
+export function loadWaterLookup(projection: Projection): Promise<(x: number, z: number) => boolean> {
+  let p = lookups.get(projection)
+  if (!p) {
+    p = readWaterLookup(projection)
+    p.catch(() => lookups.delete(projection))
+    lookups.set(projection, p)
+  }
+  return p
+}
+
+async function readWaterLookup(projection: Projection): Promise<(x: number, z: number) => boolean> {
   const base = import.meta.env.BASE_URL
   const [info, blob] = await Promise.all([
     fetch(`${base}terrain/water.json`).then((r) => {

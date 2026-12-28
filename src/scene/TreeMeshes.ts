@@ -16,7 +16,8 @@ import {
   LinearMipmapLinearFilter,
   Matrix4,
   type Mesh,
-  MeshStandardMaterial,
+  MeshLambertMaterial,
+  type MeshStandardMaterial,
   NoColorSpace,
   Quaternion,
   type Texture,
@@ -29,8 +30,8 @@ import { TREE_KINDS, type Tree } from './tree-layout'
 
 const base = `${import.meta.env.BASE_URL}models/flora/`
 /** Near trees (leaf cards) within this of the camera, far ones (blobs) out to FAR_M; refilled once it has moved REFILL_M. */
-const NEAR_M = 260
-const FAR_M = 1400
+const NEAR_M = 160
+const FAR_M = 1100
 const REFILL_M = 40
 /** New tiles' trees are taken in at most this often, seconds, while the city fills in. */
 const TAKE_IN_S = 0.5
@@ -42,7 +43,7 @@ interface KitInfo {
 }
 interface Part {
   geometry: Mesh['geometry']
-  material: MeshStandardMaterial
+  material: MeshLambertMaterial
   own: Matrix4
 }
 export interface TreeKit {
@@ -55,8 +56,10 @@ export interface TreeKit {
 /** A hex colour's values taken as they are, as the city's colours are. */
 const raw = (hex: string) => new Color().setRGB(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255)
 
-function leavesMaterial(atlas: Texture, time: { value: number }): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ map: atlas, alphaTest: 0.5, side: DoubleSide, roughness: 0.85 })
+// Lambert, not Standard: a leaf is matt, and with thousands of cards overlapping
+// near the camera the cheaper lighting is what keeps a mangrove swamp in budget.
+function leavesMaterial(atlas: Texture, time: { value: number }): MeshLambertMaterial {
+  const m = new MeshLambertMaterial({ map: atlas, alphaTest: 0.5, side: DoubleSide })
   m.name = 'leaves'
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time
@@ -90,7 +93,20 @@ function leavesMaterial(atlas: Texture, time: { value: number }): MeshStandardMa
   return m
 }
 
-export async function loadTreeKit(time: { value: number }): Promise<TreeKit> {
+/** The leaves' wind time, one for every TreeMeshes. */
+export const TREE_TIME = { value: 0 }
+let kitLoad: Promise<TreeKit> | null = null
+
+/** The kit, loaded once for everyone (the city's trees, the mangroves). */
+export function loadTreeKit(): Promise<TreeKit> {
+  kitLoad ??= loadKit(TREE_TIME).catch((e) => {
+    kitLoad = null
+    throw e
+  })
+  return kitLoad
+}
+
+async function loadKit(time: { value: number }): Promise<TreeKit> {
   const r = await fetch(base + 'kit.json')
   if (!r.ok) throw new Error(`kit.json: ${r.status}`)
   const info = (await r.json()) as KitInfo
@@ -109,12 +125,12 @@ export async function loadTreeKit(time: { value: number }): Promise<TreeKit> {
       const mesh = o as Mesh
       if (!mesh.isMesh) return
       const src = mesh.material as MeshStandardMaterial
-      let material: MeshStandardMaterial
+      let material: MeshLambertMaterial
       if (src.name === 'leaves') material = leaves
-      else if (src.name.startsWith('canopy')) material = new MeshStandardMaterial({ color: raw(canopy), roughness: 0.95 })
+      else if (src.name.startsWith('canopy')) material = new MeshLambertMaterial({ color: raw(canopy) })
       else {
         // Bark: the kit's colour, taken as the city's colours are.
-        material = new MeshStandardMaterial({ color: src.color.clone().convertLinearToSRGB(), roughness: 0.95 })
+        material = new MeshLambertMaterial({ color: src.color.clone().convertLinearToSRGB() })
       }
       out.push({ geometry: mesh.geometry, material, own: mesh.matrixWorld.clone() })
     })
@@ -139,11 +155,19 @@ export class TreeMeshes {
   private at = new Vector3(Infinity, 0, Infinity)
   private meshes = new Map<string, InstancedMesh[]>()
   private readonly kit: TreeKit
-  readonly time: { value: number }
+  /** Near trees within this of the camera, far ones out to `far`. */
+  private readonly near: number
+  private readonly far: number
+  /** Over this last stretch of `near` the trees shrink to `sink` of their size (into a canopy round them), so the edge of the near trees doesn't show. */
+  private readonly fade: number
+  private readonly sink: number
 
-  constructor(kit: TreeKit, time: { value: number }) {
+  constructor(kit: TreeKit, near = NEAR_M, far = FAR_M, fade = 0, sink = 1) {
     this.kit = kit
-    this.time = time
+    this.near = near
+    this.far = far
+    this.fade = fade
+    this.sink = sink
   }
 
   set(key: string, trees: Tree[]) {
@@ -195,8 +219,8 @@ export class TreeMeshes {
     for (const list of this.tiles.values())
       for (const t of list) {
         const d = Math.hypot(t.x - x, t.z - z)
-        if (d < NEAR_M) near[t.kind].push(t)
-        else if (d < FAR_M) far[t.kind].push(t)
+        if (d < this.near) near[t.kind].push(t)
+        else if (d < this.far) far[t.kind].push(t)
       }
     const m4 = new Matrix4()
     const q = new Quaternion()
@@ -213,7 +237,12 @@ export class TreeMeshes {
         for (const mesh of meshes) {
           const own = mesh.userData.own as Matrix4
           list.forEach((t, i) => {
-            m4.compose(p.set(t.x, t.y, t.z), q.setFromAxisAngle(UP, t.heading), s.setScalar(t.scale))
+            let size = t.scale
+            if (lod === 'near' && this.fade > 0) {
+              const f = Math.min(1, Math.max(0, (this.near - Math.hypot(t.x - x, t.z - z)) / this.fade))
+              size *= this.sink + (1 - this.sink) * f
+            }
+            m4.compose(p.set(t.x, t.y, t.z), q.setFromAxisAngle(UP, t.heading), s.setScalar(size))
             mesh.setMatrixAt(i, m4.multiply(own))
             mesh.setColorAt(i, tint.setScalar(t.tint))
           })
@@ -226,7 +255,7 @@ export class TreeMeshes {
 
   /** Each frame: refill near the camera when it has moved or the tiles changed, and the wind's time. */
   update(camera: Vector3, seconds: number) {
-    this.time.value = seconds
+    TREE_TIME.value = seconds
     const now = performance.now() / 1000
     if ((this.dirty && now - this.lastRefill > TAKE_IN_S) || Math.hypot(camera.x - this.at.x, camera.z - this.at.z) > REFILL_M) {
       this.dirty = false
@@ -237,6 +266,7 @@ export class TreeMeshes {
   }
 
   dispose() {
+    // The geometries and materials are the kit's, shared: only the instanced meshes go.
     for (const list of this.meshes.values()) list.forEach((m) => m.dispose())
     this.meshes.clear()
   }

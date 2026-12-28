@@ -13,7 +13,7 @@
       "narrow",
       "frond",
       "shrub",
-      "oval"
+      "mangrove"
     ]
   },
   "SPECIES": {
@@ -121,6 +121,25 @@
       "card": 0.9,
       "leaf": "shrub",
       "branches": 0
+    },
+    "mangrove": {
+      "_": "Grey mangrove (Avicennia marina), the commonest on Mumbai's creeks: a low, dense, rounded tree on several leaning stems, small grey-green leaves, pencil roots (pneumatophores) standing out of the mud round it.",
+      "height": 5.5,
+      "bole": 1.0,
+      "trunk": 0.14,
+      "bark": "6e675c",
+      "canopy": [
+        3.4,
+        1.9
+      ],
+      "lumps": 6,
+      "cards": 110,
+      "card": 1.5,
+      "leaf": "mangrove",
+      "branches": 0,
+      "stems": 5,
+      "pegs": 20,
+      "far_blobs": 3
     }
   },
   "COLOURS": {
@@ -169,11 +188,13 @@
       "8a3a3a",
       "b88a2e"
     ],
-    "oval": [
-      "3e6430",
-      "4a7236",
-      "35592b"
-    ],
-    "twig": "5a4a38"
+    "twig": "5a4a38",
+    "mangrove": [
+      "4a6a33",
+      "56783b",
+      "43602e",
+      "62823f",
+      "3c5729"
+    ]
   }
 }

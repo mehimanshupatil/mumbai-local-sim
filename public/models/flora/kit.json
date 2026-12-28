@@ -11,7 +11,7 @@
       "narrow",
       "frond",
       "shrub",
-      "oval"
+      "mangrove"
     ]
   },
   "species": {
@@ -63,6 +63,13 @@
       "canopy": "74682e",
       "tris": 160,
       "farTris": 84
+    },
+    "mangrove": {
+      "height": 5.5,
+      "reach": 4.19,
+      "canopy": "46622f",
+      "tris": 428,
+      "farTris": 102
     }
   }
 }
