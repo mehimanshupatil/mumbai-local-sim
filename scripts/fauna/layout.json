@@ -1,0 +1,21 @@
+{
+  "_": "Our own birds (pnpm bake:fauna), sized from field-guide measurements: length bill to tail, wingspan. Colours from their common look. x forward, z up, wings along y; feet at the origin.",
+  "SAMPLES": 48,
+  "BIRDS": {
+    "crow": {
+      "_": "House crow: 40-43 cm, wings about 85 cm; glossy black with a grey nape and breast.",
+      "length": 0.42, "span": 0.85, "body": 0.055, "head": 0.042, "beak": 0.05, "tail": 0.15, "tailw": 0.09, "fork": 0, "chord": 0.15, "tip": 0.07, "perch": 0.07,
+      "colours": { "body": "1d1d20", "nape": "5f5c5a", "wing": "151518", "tip": "101012", "tail": "151518", "beak": "0e0e0e" }
+    },
+    "pigeon": {
+      "_": "Rock dove: 31-34 cm, wings about 65 cm; blue-grey, a darker head and an iridescent neck, two black wing bars, a dark tail band.",
+      "length": 0.32, "span": 0.65, "body": 0.058, "head": 0.034, "beak": 0.018, "tail": 0.11, "tailw": 0.085, "fork": 0, "chord": 0.13, "tip": 0.06, "perch": 0.065,
+      "colours": { "body": "8b909a", "nape": "55686a", "wing": "9ba1aa", "bar": "35373c", "tip": "3a3c42", "tail": "6c7079", "beak": "403c3c" }
+    },
+    "kite": {
+      "_": "Black kite: 55-60 cm, wings about 1.5 m; dark brown, paler head, a shallow fork to the tail.",
+      "length": 0.58, "span": 1.5, "body": 0.065, "head": 0.045, "beak": 0.03, "tail": 0.26, "tailw": 0.17, "fork": 0.05, "chord": 0.26, "tip": 0.13, "perch": 0.09,
+      "colours": { "body": "56402d", "nape": "7e6a54", "wing": "4b3828", "tip": "241c15", "tail": "5a4532", "beak": "c8a43e" }
+    }
+  }
+}

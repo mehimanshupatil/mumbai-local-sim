@@ -1,0 +1,23 @@
+{
+  "_": "Our own birds (pnpm bake:fauna): <name>.glb, x forward, y up in glTF, wings along z, feet at the origin; uv.x is how far out along a wing (0 body, 1 tip); shoulder is where the wings start, metres from the middle.",
+  "birds": {
+    "crow": {
+      "length": 0.42,
+      "span": 0.85,
+      "shoulder": 0.044,
+      "tris": 113
+    },
+    "pigeon": {
+      "length": 0.32,
+      "span": 0.65,
+      "shoulder": 0.0464,
+      "tris": 121
+    },
+    "kite": {
+      "length": 0.58,
+      "span": 1.5,
+      "shoulder": 0.052,
+      "tris": 113
+    }
+  }
+}
