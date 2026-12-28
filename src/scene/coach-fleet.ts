@@ -126,10 +126,11 @@ class TierDraw {
     }
   }
 
-  add(c: PlacedCoach): boolean {
+  /** Adds a coach, its pose `matrix` given relative to the fleet's origin (see CoachFleet.begin). */
+  add(c: PlacedCoach, matrix: Matrix4): boolean {
     if (this.count >= this.capacity) return false
     const i = this.count++
-    for (const mesh of this.meshes) mesh.setMatrixAt(i, c.matrix)
+    for (const mesh of this.meshes) mesh.setMatrixAt(i, matrix)
     const s = c.doorStyles
     this.styles.setXYZW(i, s[0], s[1], s[2], s[3])
     this.lead.setX(i, c.lead)
@@ -182,6 +183,8 @@ export class CoachFleet {
   private readonly sphere = new Sphere()
   private readonly cameraAt = new Vector3()
   private readonly shadowMatrix = new Matrix4()
+  /** A coach's pose relative to the fleet's origin, reused per coach. */
+  private readonly local = new Matrix4()
   private readonly shadowLocal = new Map<CoachModelType, Matrix4>()
   private shadows = 0
 
@@ -238,6 +241,12 @@ export class CoachFleet {
       this.shadowMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
     camera.getWorldPosition(this.cameraAt)
+    // A floating origin at the camera: the instance matrices hold each coach's pose relative
+    // to it, so their translations stay small. Written whole (tens of km out), float32 kept
+    // only 4-8 mm of them, and as a train moved its parts a few mm apart (the cab desk's
+    // screen, 4 mm proud of its bezel) took turns in front. The group's own offset from the
+    // camera is worked out in doubles on the CPU, so nothing is lost there.
+    this.group.position.set(Math.round(this.cameraAt.x), Math.round(this.cameraAt.y), Math.round(this.cameraAt.z))
     for (const tiers of this.tiers.values()) for (const tier of Object.values(tiers)) tier.count = 0
     this.shadows = 0
   }
@@ -250,12 +259,17 @@ export class CoachFleet {
     this.sphere.radius = COACH_RADIUS_M
     if (!this.frustum.intersectsSphere(this.sphere)) return
     const d = this.sphere.center.distanceTo(this.cameraAt)
-    const near = d < NEAR_M && tiers.near.add(c)
-    if (!near) (d < BOX_M ? tiers.far : tiers.box).add(c)
-    if (near && d < INTERIOR_M) tiers.interior.add(c)
-    else if (near && LAMP_UNIFORMS.uNight.value > LIT_FROM) tiers.panes.add(c)
+    const local = this.local.copy(c.matrix)
+    const o = this.group.position
+    local.elements[12] -= o.x
+    local.elements[13] -= o.y
+    local.elements[14] -= o.z
+    const near = d < NEAR_M && tiers.near.add(c, local)
+    if (!near) (d < BOX_M ? tiers.far : tiers.box).add(c, local)
+    if (near && d < INTERIOR_M) tiers.interior.add(c, local)
+    else if (near && LAMP_UNIFORMS.uNight.value > LIT_FROM) tiers.panes.add(c, local)
     if (this.shadows < this.shadowCapacity) {
-      this.shadow.setMatrixAt(this.shadows++, this.shadowMatrix.multiplyMatrices(c.matrix, this.shadowLocal.get(c.type)!))
+      this.shadow.setMatrixAt(this.shadows++, this.shadowMatrix.multiplyMatrices(local, this.shadowLocal.get(c.type)!))
     }
   }
 
