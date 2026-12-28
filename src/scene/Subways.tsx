@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from 'three'
 import { loadContextLayer } from './context-layers'
 import { RailGrid, roadWidth } from './city-geometry'
+import { isBridge, osmRails } from './railway-context'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { cutHalfLength, dipAt, findSubways, SUBWAY, type Subway } from './subway-layout'
@@ -33,8 +34,10 @@ export function useSubways(rails: [number, number][][] | undefined, heightfield:
   useEffect(() => {
     if (!rails || !heightfield) return
     let cancelled = false
-    loadContextLayer('roads')
-      .then((roads) => findSubways(roads, new RailGrid(rails, heightfield.railY), projection, roadWidth))
+    Promise.all([loadContextLayer('roads'), loadContextLayer('railway')])
+      .then(([roads, railway]) =>
+        findSubways(roads, new RailGrid(rails, heightfield.railY), projection, roadWidth, new RailGrid(osmRails(railway, projection, isBridge), heightfield.railY)),
+      )
       .catch((err) => {
         console.error('subways failed to load, the roads stop at the railway:', err)
         return []

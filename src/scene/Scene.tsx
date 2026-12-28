@@ -35,7 +35,7 @@ import { StationDressing } from './StationDressing'
 import { buildTrainTrack } from './track-geometry'
 import { Terrain } from './Terrain'
 import { useSubways } from './Subways'
-import { subwayPits } from './subway-layout'
+import { overSubway, subwayPits } from './subway-layout'
 
 const FOV_DEG = 45
 /**
@@ -77,6 +77,11 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   // The road subways under the line (#122): the terrain's cuts, and the city draws them.
   const subways = useSubways(railwayContext?.rails, heightfield, projection)
   const pits = useMemo(() => (subways ? subwayPits(subways) : undefined), [subways])
+  // A railway bridge over a subway is the subway's own deck.
+  const bridgeCrossings = useMemo(
+    () => (railwayContext?.crossings ?? []).filter((c) => !subways || !overSubway(subways, c.ways)),
+    [railwayContext, subways],
+  )
   useEffect(() => {
     let cancelled = false
     loadHeightfield(projection)
@@ -164,7 +169,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             osmPlatformStations={railwayContext?.platformStations ?? null}
             onSelectStation={(stationId) => onFocus({ mode: 'station', stationId })}
           />
-          <Bridges heightfield={heightfield} crossings={railwayContext?.crossings ?? []} />
+          <Bridges heightfield={heightfield} crossings={bridgeCrossings} />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
           <TrackKit heightfield={heightfield} />
           {railwayContext && subways && <City rails={railwayContext.rails} heightfield={heightfield} projection={projection} night={daylight.night} subways={subways} />}

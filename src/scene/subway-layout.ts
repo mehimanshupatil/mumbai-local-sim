@@ -55,21 +55,31 @@ interface Grid {
 /** Whether a road is a subway's: a tunnel, or a road a layer down. */
 export const isUnder = (p: ContextProperties) => p.tunnel === 'yes' || Number(p.layer) < 0
 
-/** The subways: every road tunnel crossing the rails, its ways joined end to end. */
-export function findSubways(roads: ContextCollection, rails: Grid, projection: Projection, width: (p: ContextProperties) => number): Subway[] {
+/**
+ * The subways: every road tunnel crossing the rails, its ways joined end to
+ * end; and every road at ground level passing under a rail OSM maps on a
+ * bridge (`bridged`: the Andheri subway is a plain road under seven tracks
+ * mapped as a bridge, with no tunnel of its own).
+ */
+export function findSubways(
+  roads: ContextCollection,
+  rails: Grid,
+  projection: Projection,
+  width: (p: ContextProperties) => number,
+  bridged?: Grid,
+): Subway[] {
+  const toScene = (c: number[][]) => c.map((q) => projection.toScene([q[0], q[1]]) as XZ)
   const ways = roads.features.flatMap((f) =>
-    f.geometry.type === 'LineString' && f.properties.highway && isUnder(f.properties)
-      ? [{ p: f.properties, pts: f.geometry.coordinates.map((q) => projection.toScene([q[0], q[1]]) as XZ) }]
-      : [],
+    f.geometry.type === 'LineString' && f.properties.highway && isUnder(f.properties) ? [{ p: f.properties, pts: toScene(f.geometry.coordinates) }] : [],
   )
   // Chains of ways meeting end to end.
   const near = (a: XZ, b: XZ) => Math.hypot(a[0] - b[0], a[1] - b[1]) < SUBWAY.JOIN_M
   const used = new Set<number>()
-  const chains: { ps: ContextProperties[]; pts: XZ[] }[] = []
+  const chains: { ps: ContextProperties[]; pts: XZ[]; under: Grid | null }[] = []
   for (let i = 0; i < ways.length; i++) {
     if (used.has(i)) continue
     used.add(i)
-    const chain = { ps: [ways[i].p], pts: [...ways[i].pts] }
+    const chain = { ps: [ways[i].p], pts: [...ways[i].pts], under: null }
     for (let grew = true; grew; ) {
       grew = false
       for (let j = 0; j < ways.length; j++) {
@@ -91,40 +101,62 @@ export function findSubways(roads: ContextCollection, rails: Grid, projection: P
     }
     chains.push(chain)
   }
+  // Roads on the ground under a railway bridge: the cut is found from where they pass under it.
+  if (bridged)
+    for (const f of roads.features) {
+      const p = f.properties
+      if (f.geometry.type !== 'LineString' || !p.highway || isUnder(p) || p.bridge === 'yes') continue
+      chains.push({ ps: [p], pts: toScene(f.geometry.coordinates), under: bridged })
+    }
 
   const out: Subway[] = []
-  for (const { ps, pts } of chains) {
-    const a = pts[0]
-    const b = pts[pts.length - 1]
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
-    if (len < 1) continue
-    const dir: XZ = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
-    // Where it crosses the rails, along its way from a.
-    const at: number[] = []
-    let top = Infinity
-    for (let i = 1; i < pts.length; i++) {
-      const p = pts[i - 1]
-      const q = pts[i]
-      for (const c of rails.crossings(p, q)) {
-        const x = p[0] + (q[0] - p[0]) * c.t
-        const z = p[1] + (q[1] - p[1]) * c.t
-        at.push((x - a[0]) * dir[0] + (z - a[1]) * dir[1])
-        top = Math.min(top, c.y)
-      }
+  for (const { ps, pts: raw, under } of chains) {
+    // Short enough for the rail grid, which looks around each segment's ends.
+    const pts = densify(raw, SAMPLE_M)
+    // Distance along the road to each point.
+    const along = [0]
+    for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+    const crossingsOf = (grid: Grid) =>
+      pts.slice(1).flatMap((q, k) => grid.crossings(pts[k], q).map((c) => ({ d: along[k] + (along[k + 1] - along[k]) * c.t, y: c.y, seg: k })))
+    let hits = crossingsOf(rails)
+    if (under) {
+      // Only the rails beside the bridged ones it passes under: a long road may cross others far off.
+      const b = crossingsOf(under)
+      if (!b.length) continue
+      const lo = Math.min(...b.map((h) => h.d)) - BESIDE_M
+      const hi = Math.max(...b.map((h) => h.d)) + BESIDE_M
+      hits = hits.filter((h) => h.d >= lo && h.d <= hi)
     }
-    if (!at.length) continue
-    const from = Math.min(...at) - SUBWAY.PAST_M
-    const to = Math.max(...at) + SUBWAY.PAST_M
-    const mid = (from + to) / 2
-    const deckTop = top - SUBWAY.BALLAST_M
+    if (!hits.length) continue
+    const at = (d: number): XZ => {
+      let k = 1
+      while (k < pts.length - 1 && along[k] < d) k++
+      const t = along[k] > along[k - 1] ? (d - along[k - 1]) / (along[k] - along[k - 1]) : 0
+      return [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * t, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t]
+    }
+    const first = hits.reduce((m, h) => (h.d < m.d ? h : m))
+    const last = hits.reduce((m, h) => (h.d > m.d ? h : m))
+    const p0 = at(first.d)
+    const p1 = at(last.d)
+    let span = Math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+    // Its way through: from the first rail it crosses to the last, or the road's own way where it crosses one.
+    let dir: XZ
+    if (span > 1) dir = [(p1[0] - p0[0]) / span, (p1[1] - p0[1]) / span]
+    else {
+      const [a, b] = [pts[first.seg], pts[first.seg + 1]]
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+      dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+      span = 0
+    }
+    const deckTop = Math.min(...hits.map((h) => h.y)) - SUBWAY.BALLAST_M
     const pedestrian = ps.every((p) => ['pedestrian', 'footway', 'path', 'steps', 'cycleway'].includes(p.highway))
     out.push({
       ids: ps.map((p) => p.id),
       name: ps.find((p) => p.name)?.name ?? null,
       pedestrian,
-      centre: [a[0] + dir[0] * mid, a[1] + dir[1] * mid],
+      centre: [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2],
       dir,
-      covered: (to - from) / 2,
+      covered: span / 2 + SUBWAY.PAST_M,
       halfWidth: Math.max(...ps.map(width)) / 2 + (pedestrian ? 0 : SUBWAY.SIDE_M),
       deckTop,
       deckBottom: deckTop - SUBWAY.DECK_M,
@@ -132,6 +164,22 @@ export function findSubways(roads: ContextCollection, rails: Grid, projection: P
   }
   return merged(out)
 }
+
+/** Roads are resampled to this before looking for the rails they cross. */
+const SAMPLE_M = 20
+
+function densify(pts: XZ[], step: number): XZ[] {
+  const out: XZ[] = [pts[0]]
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]]
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step))
+    for (let k = 1; k <= n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n])
+  }
+  return out
+}
+
+/** Under a railway bridge, the rails within this of the bridged ones (along the road) are the subway's too. */
+const BESIDE_M = 30
 
 /**
  * Subways mapped twice over (two ways side by side whose cuts overlap, as at
@@ -201,6 +249,17 @@ export function underDeck(subways: Subway[], x: number, z: number): boolean {
     const { along, across } = inCut(s, x, z)
     return Math.abs(along) <= s.covered && Math.abs(across) <= s.halfWidth + SUBWAY.WALL_M
   })
+}
+
+/** Whether a railway bridge's way passes over a subway's box: the box's deck carries the tracks there, so the bridge kit leaves it out. */
+export function overSubway(subways: Subway[], ways: XZ[][]): boolean {
+  for (const way of ways)
+    for (let i = 1; i < way.length; i++) {
+      const [a, b] = [way[i - 1], way[i]]
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2))
+      for (let k = 0; k <= n; k++) if (underDeck(subways, a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)) return true
+    }
+  return false
 }
 
 /** The cuts for the terrain to drop its pixels over: centre, direction, half length and half width, outside the walls. */
