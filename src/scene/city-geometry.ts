@@ -43,6 +43,33 @@ const LOW_BRIDGE_M = 1.5
 const RAMP_M = 140
 /** A bridge deck's depth, under its road. */
 const DECK_DEPTH_M = 1.2
+/**
+ * Over the rails a road bridge is one steel span on piers beyond the outermost
+ * tracks, as the rebuilt Gokhale (Andheri) and Delisle (Lower Parel) bridges
+ * are: its piers this far along the road past the first and last rail it crosses.
+ */
+const ROB_PIER_PAST_M = 6
+/** The span's half-through plate girders along both edges: their top over the road, and their foot under the deck. */
+const GIRDER_UP_M = 1.5
+const GIRDER_DOWN_M = 0.5
+/** The web, and its flanges top and bottom: wider than the web, this thick. */
+const GIRDER_THICK_M = 0.25
+const FLANGE_M = [0.7, 0.14] as const
+/** Their web stiffeners, this far apart. */
+const STIFFENER_M = 2.5
+/** Elsewhere on a bridge, a concrete crash barrier along each edge. */
+const BARRIER_UP_M = 1.0
+const BARRIER_THICK_M = 0.3
+/** Off the span, a pier every this many road points (ROAD_STEP_M apart) where the deck stands this high. */
+const PIER_EVERY = 3
+const PIER_MIN_M = 2
+/** A pier: a cap across under the deck, on one column, or two under a road wider than this. */
+const PIER_CAP_M = [1.4, 1.0] as const
+const PIER_COLUMN_M = 1.2
+const PIER_TWIN_WIDTH_M = 9
+const STEEL: [number, number, number] = [0.36, 0.42, 0.48]
+const CONCRETE: [number, number, number] = [0.74, 0.72, 0.67]
+const PIER: [number, number, number] = [0.66, 0.64, 0.6]
 /** Station buildings and canopies this near a rail are the platforms' own, drawn by the platform kit. */
 const STATION_NEAR_RAIL_M = 30
 /** No building stands on the rails: one whose middle is this near a rail is left out. */
@@ -186,6 +213,10 @@ export interface CityRoad {
   colour: [number, number, number]
   /** A bridge: drawn with a deck under it. */
   bridge: boolean
+  /** On a bridge over the rails, each point within its steel span (ROB_PIER_PAST_M past the rails); absent elsewhere. */
+  span?: boolean[]
+  /** The index of its first point along its whole way, so piers keep their spacing across tiles. */
+  start?: number
   /** Its class, bigger the more important (ROAD_RANK): 0 a footway, 1 a lane, up to 7 a motorway. */
   rank: number
 }
@@ -447,6 +478,20 @@ export function* prepareCitySteps(
     const pts = resample(w.points, ROAD_STEP_M)
     const lift = ROAD_LIFT_M + (ROAD_RANK[w.p.highway] ?? 1) * ROAD_RANK_LIFT_M
     const deck = deckOf.get(w)
+    // Over the rails: the points between the first and last rail it crosses, and a pier's distance on.
+    let span: boolean[] | undefined
+    if (deck !== undefined) {
+      const along = [0]
+      for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+      let from = Infinity
+      let to = -Infinity
+      for (let i = 1; i < pts.length; i++)
+        if (rails.crossing(pts[i - 1], pts[i]) !== null) {
+          from = Math.min(from, along[i - 1])
+          to = Math.max(to, along[i])
+        }
+      if (from <= to) span = along.map((a) => a >= from - ROB_PIER_PAST_M && a <= to + ROB_PIER_PAST_M)
+    }
     let ys: number[]
     if (deck !== undefined) ys = pts.map(() => deck + lift)
     else {
@@ -476,7 +521,15 @@ export function* prepareCitySteps(
     const piece = Math.round(CITY_TILE_M / ROAD_STEP_M)
     for (let a = 0; a < pts.length - 1; a += piece) {
       const b = Math.min(pts.length, a + piece + 1)
-      tile(pts[a]).roads.push({ points: pts.slice(a, b), ys: ys.slice(a, b), width, colour, bridge: deck !== undefined, rank })
+      tile(pts[a]).roads.push({
+        points: pts.slice(a, b),
+        ys: ys.slice(a, b),
+        width,
+        colour,
+        bridge: deck !== undefined,
+        rank,
+        ...(deck !== undefined && { start: a, ...(span && { span: span.slice(a, b) }) }),
+      })
     }
   }
 
@@ -555,7 +608,118 @@ function addBuilding(out: CityStrip, b: CityBuilding) {
   }
 }
 
-function addRoad(out: CityStrip, r: CityRoad) {
+/** A box standing on the ground plan: centred at (x, z), its length along (dx, dz), from y0 up to y1. Its four sides and its underside. */
+function addBox(out: CityStrip, x: number, z: number, dx: number, dz: number, along: number, across: number, y0: number, y1: number, c: [number, number, number], top = false) {
+  const { positions: P, normals: N, colours: C, indices: I } = out
+  const ax = (dx * along) / 2
+  const az = (dz * along) / 2
+  const cx = (-dz * across) / 2
+  const cz = (dx * across) / 2
+  const corners: XZ[] = [
+    [x - ax - cx, z - az - cz],
+    [x + ax - cx, z + az - cz],
+    [x + ax + cx, z + az + cz],
+    [x - ax + cx, z - az + cz],
+  ]
+  const quad = (q: [number, number, number][], n: [number, number, number], shade: number) => {
+    const o = P.length / 3
+    for (const v of q) {
+      P.push(...v)
+      N.push(...n)
+      C.push(c[0] * shade, c[1] * shade, c[2] * shade)
+    }
+    I.push(o, o + 1, o + 2, o, o + 2, o + 3)
+  }
+  for (let i = 0; i < 4; i++) {
+    const [px, pz] = corners[i]
+    const [qx, qz] = corners[(i + 1) % 4]
+    const len = Math.hypot(qx - px, qz - pz) || 1
+    quad(
+      [
+        [px, y0, pz],
+        [qx, y0, qz],
+        [qx, y1, qz],
+        [px, y1, pz],
+      ],
+      [(qz - pz) / len, 0, -(qx - px) / len],
+      0.92,
+    )
+  }
+  quad(
+    corners.map(([px, pz]) => [px, y0, pz]),
+    [0, -1, 0],
+    0.7,
+  )
+  if (top)
+    quad(
+      corners.map(([px, pz]) => [px, y1, pz]),
+      [0, 1, 0],
+      1,
+    )
+}
+
+/** A bridge's furniture: plate girders along its span over the rails, crash barriers elsewhere, and piers. */
+function addBridgeParts(out: CityStrip, r: CityRoad, ground: (x: number, z: number) => number) {
+  const n = r.points.length
+  const half = r.width / 2
+  const onSpan = (i: number) => r.span?.[i] ?? false
+  for (let i = 0; i < n - 1; i++) {
+    const [ax, az] = r.points[i]
+    const [bx, bz] = r.points[i + 1]
+    const len = Math.hypot(bx - ax, bz - az)
+    if (len < 0.01) continue
+    const dx = (bx - ax) / len
+    const dz = (bz - az) / len
+    const y = (r.ys[i] + r.ys[i + 1]) / 2
+    const girder = onSpan(i) && onSpan(i + 1)
+    for (const side of [-1, 1]) {
+      const thick = girder ? GIRDER_THICK_M : BARRIER_THICK_M
+      const off = half + thick / 2 - (girder ? 0 : thick)
+      const mx = (ax + bx) / 2 - dz * side * off
+      const mz = (az + bz) / 2 + dx * side * off
+      if (girder) {
+        const foot = y - DECK_DEPTH_M - GIRDER_DOWN_M
+        const top = y + GIRDER_UP_M
+        addBox(out, mx, mz, dx, dz, len, thick, foot, top, STEEL)
+        for (const [y0, y1] of [
+          [top - FLANGE_M[1], top],
+          [foot, foot + FLANGE_M[1]],
+        ])
+          addBox(out, mx, mz, dx, dz, len, FLANGE_M[0], y0, y1, STEEL, true)
+        // Stiffeners on the web's outer face.
+        const ribs = Math.max(1, Math.round(len / STIFFENER_M))
+        for (let k = 0; k < ribs; k++) {
+          const t = (k + 0.5) / ribs - 0.5
+          addBox(out, mx + dx * len * t - dz * side * (thick / 2 + 0.1), mz + dz * len * t + dx * side * (thick / 2 + 0.1), dx, dz, 0.14, 0.2, foot + FLANGE_M[1], top - FLANGE_M[1], STEEL)
+        }
+      } else addBox(out, mx, mz, dx, dz, len, thick, y - 0.05, y + BARRIER_UP_M, CONCRETE, true)
+    }
+  }
+  // Piers: at each end of the span, and every few points off it where the deck stands clear of the ground.
+  const start = r.start ?? 0
+  for (let i = 0; i < n; i++) {
+    const end = r.span !== undefined && ((i > 0 && onSpan(i) !== onSpan(i - 1)) || (i < n - 1 && onSpan(i) !== onSpan(i + 1)))
+    // An end is the span's own point, not the one just off it.
+    const spanEnd = end && onSpan(i)
+    if (!spanEnd && (onSpan(i) || (start + i) % PIER_EVERY !== 0)) continue
+    const [x, z] = r.points[i]
+    const a = r.points[Math.max(0, i - 1)]
+    const b = r.points[Math.min(n - 1, i + 1)]
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const dx = (b[0] - a[0]) / len
+    const dz = (b[1] - a[1]) / len
+    const under = r.ys[i] - DECK_DEPTH_M
+    const floor = ground(x, z)
+    if (under - floor < PIER_MIN_M) continue
+    const capTop = under - (spanEnd ? GIRDER_DOWN_M : 0)
+    const capBottom = capTop - PIER_CAP_M[1]
+    addBox(out, x, z, dx, dz, PIER_CAP_M[0], r.width + (spanEnd ? 2 * GIRDER_THICK_M : 0), capBottom, capTop, PIER)
+    const offsets = r.width > PIER_TWIN_WIDTH_M ? [-r.width / 4, r.width / 4] : [0]
+    for (const o of offsets) addBox(out, x - dz * o, z + dx * o, dx, dz, PIER_COLUMN_M, PIER_COLUMN_M, floor - 1, capBottom, PIER)
+  }
+}
+
+function addRoad(out: CityStrip, r: CityRoad, ground: (x: number, z: number) => number) {
   const { positions: P, normals: N, colours: C, indices: I } = out
   const n = r.points.length
   if (n < 2) return
@@ -614,6 +778,7 @@ function addRoad(out: CityStrip, r: CityRoad) {
     I.push(s, s + 1, s + 4, s + 4, s + 1, s + 5)
     I.push(s + 2, s + 6, s + 3, s + 3, s + 6, s + 7)
   }
+  addBridgeParts(out, r, ground)
 }
 
 /** Split a triangle until no edge is longer than GREEN_EDGE_M. */
@@ -661,7 +826,7 @@ function addGreen(out: CityStrip, g: CityGreen, ground: (x: number, z: number) =
 export function buildCityTile(tile: CityTile, ground: (x: number, z: number) => number): CityTileGeometry {
   const out = { buildings: strip(), roads: strip(), green: strip() }
   for (const b of tile.buildings) addBuilding(out.buildings, b)
-  for (const r of tile.roads) addRoad(out.roads, r)
+  for (const r of tile.roads) addRoad(out.roads, r, ground)
   for (const g of tile.green) addGreen(out.green, g, ground)
   return out
 }
