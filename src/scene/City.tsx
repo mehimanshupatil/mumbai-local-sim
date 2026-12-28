@@ -20,6 +20,8 @@ import { loadStreetLightKit, StreetLightMeshes } from './StreetLightMeshes'
 import { loadRoadSurfaces, roadSurface } from './road-surface'
 import { loadTreeKit, TreeMeshes } from './TreeMeshes'
 import { tileTrees } from './tree-layout'
+import { tileAnimals } from './animal-layout'
+import { AnimalMeshes, loadAnimalKit } from './AnimalMeshes'
 import { Mangroves } from './Mangroves'
 import { loadWaterLookup } from './water-mask'
 import { litWindows, loadFacades } from './lit-windows'
@@ -95,6 +97,8 @@ export function City({
   const railGrid = useMemo(() => new RailGrid(rails, heightfield.railY), [rails, heightfield])
   const lightsRef = useRef<StreetLightMeshes | null>(null)
   const treesRef = useRef<TreeMeshes | null>(null)
+  /** The street animals (#197), worked out with each tile's trees. */
+  const animalsRef = useRef<AnimalMeshes | null>(null)
   const waterRef = useRef<((x: number, z: number) => boolean) | null>(null)
   /** DEV: window.city.treesOn = false hides the trees, to measure what they cost. */
   const treesOn = useRef(true)
@@ -197,18 +201,23 @@ export function City({
     const water = waterRef.current
     const ground = (x: number, z: number) => (water?.(x, z) ? -Infinity : heightfield.groundY(x, z))
     trees.set(key, tileTrees(tiles.get(key)!, near, ground, SHORE_Y - 1, (p) => railGrid.distance(p)))
+    animalsRef.current?.set(key, tileAnimals(tiles.get(key)!, near, ground, SHORE_Y - 1, (p) => railGrid.distance(p)))
   }
 
   useEffect(() => {
     let cancelled = false
     let made: TreeMeshes | null = null
-    Promise.all([loadTreeKit(), loadWaterLookup(projection)])
-      .then(([kit, water]) => {
+    let animals: AnimalMeshes | null = null
+    Promise.all([loadTreeKit(), loadWaterLookup(projection), loadAnimalKit()])
+      .then(([kit, water, animalKit]) => {
         if (cancelled) return
         waterRef.current = water
         made = new TreeMeshes(kit)
         treesRef.current = made
         root.add(made.group)
+        animals = new AnimalMeshes(animalKit)
+        animalsRef.current = animals
+        root.add(animals.group)
       })
       .catch((err) => console.warn('trees failed to load:', err))
     return () => {
@@ -217,7 +226,12 @@ export function City({
         root.remove(made.group)
         made.dispose()
       }
+      if (animals) {
+        root.remove(animals.group)
+        animals.dispose()
+      }
       treesRef.current = null
+      animalsRef.current = null
       state.current.treed.clear()
     }
   }, [root, projection])
@@ -308,6 +322,7 @@ export function City({
       treesRef.current.group.visible = treesOn.current
       treesRef.current.update(camera.position, three.clock.elapsedTime)
     }
+    animalsRef.current?.update(camera.position, three.clock.elapsedTime)
     const lit = lightsOn.current ? nightRef.current : 0
     materials.buildings.userData.night.value = lit
     if (lightsRef.current) {
@@ -393,6 +408,7 @@ export function City({
       for (const key of s.treed)
         if (away(key) > TREES_DROP_M) {
           trees.remove(key)
+          animalsRef.current?.remove(key)
           s.treed.delete(key)
         }
       const tr = Math.ceil(TREES_M / CITY_TILE_M)
@@ -459,6 +475,17 @@ export function City({
       /** The trees (#197): how many are worked out, and drawn near and far. */
       get trees() {
         return treesRef.current?.count ?? null
+      },
+      /** The street animals (#197): how many are worked out and drawn, and each one, to aim a camera at. */
+      get animals() {
+        const a = animalsRef.current
+        return a ? { ...a.count, all: a.all() } : null
+      },
+      get animalsOn() {
+        return animalsRef.current?.group.visible ?? false
+      },
+      set animalsOn(on: boolean) {
+        if (animalsRef.current) animalsRef.current.group.visible = on
       },
       /** false hides the trees, to measure what they cost. */
       get treesOn() {

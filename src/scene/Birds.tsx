@@ -21,7 +21,6 @@ import {
   Quaternion,
   Vector3,
   type BufferGeometry,
-  type Mesh,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -43,6 +42,7 @@ import {
 } from './bird-layout'
 import { drawnRakes } from './drawn-rakes'
 import type { Heightfield } from './heightfield'
+import { meshGeometry } from './gltf-geometry'
 import { overheadWires } from './overhead-wires'
 import { corridorLocator } from './railway-context'
 import type { TrainTrack } from './track-geometry'
@@ -162,20 +162,7 @@ export function Birds({ track, heightfield }: { track: TrainTrack; heightfield: 
       .then(([kit, ...gltfs]) => {
         if (cancelled) return
         const geometries = new Map<BirdKind, BufferGeometry>()
-        KINDS.forEach((k, i) => {
-          let g: BufferGeometry | null = null
-          gltfs[i].scene.traverse((o) => {
-            if ((o as Mesh).isMesh && !g) g = (o as Mesh).geometry
-          })
-          // Blender's exporter writes a white COLOR_0 of its own; the birds' colours are COLOR_1.
-          const geo = g! as BufferGeometry
-          const own = geo.getAttribute('color_1')
-          if (own) {
-            geo.setAttribute('color', own)
-            geo.deleteAttribute('color_1')
-          }
-          geometries.set(k, geo)
-        })
+        KINDS.forEach((k, i) => geometries.set(k, meshGeometry(gltfs[i].scene)))
         state.flight = new Flight(geometries, kit as Kit, group)
       })
       .catch((e) => console.warn('birds failed to load:', e))

@@ -19,5 +19,26 @@
       "shoulder": 0.052,
       "tris": 113
     }
-  }
+  },
+  "animals": {
+    "dog": {
+      "length": 0.62,
+      "height": 0.5,
+      "tris": 331,
+      "trisLying": 331
+    },
+    "cow": {
+      "length": 1.45,
+      "height": 1.25,
+      "tris": 381,
+      "trisLying": 381
+    },
+    "cat": {
+      "length": 0.34,
+      "height": 0.25,
+      "tris": 331,
+      "trisLying": 331
+    }
+  },
+  "_animals": "Street animals: <name>.glb standing, <name>-lying.glb lying down; feet at the origin, facing +x. uv.x: 0 body, 1 and 2 a diagonal pair of legs each, 3 the tail; uv.y in glTF is 1 minus the height a leg swings from, or 1 minus the x a tail sways from. Coat faces are white, for tinting."
 }
