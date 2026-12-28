@@ -130,6 +130,8 @@ export interface CoachTextures {
   signs: Texture
   shade: Texture
   ads: Texture
+  /** The saloon's sign plates, a 4 x 2 atlas (interior.py's INSIDE_TILES); null for a model baked before it. */
+  inside: Texture | null
 }
 
 /** The non-AC livery's colours, as in coach.py's NON_AC (sRGB hex). */
@@ -171,7 +173,7 @@ export async function loadCoachTextures(base: string): Promise<CoachTextures> {
     } else t.anisotropy = 8
     return t
   }
-  const [info, mask, doors, areas, signs, shade, ads] = await Promise.all([
+  const [info, mask, doors, areas, signs, shade, ads, inside] = await Promise.all([
     fetch(base + 'livery.json').then((r) => r.json() as Promise<LiveryInfo>),
     tex('mask.png', true),
     tex('doors.png', true),
@@ -179,8 +181,9 @@ export async function loadCoachTextures(base: string): Promise<CoachTextures> {
     tex('signs.png', false),
     tex('shade.jpg', false),
     tex('ads.png', false),
+    tex('inside.png', false).catch(() => null),
   ])
-  return { info, mask, doors, areas, signs, shade, ads }
+  return { info, mask, doors, areas, signs, shade, ads, inside }
 }
 
 const glsl = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n))
@@ -407,6 +410,11 @@ export function simMaterials(t: CoachTextures, livery: Material): (m: Material) 
   const ads = new MeshStandardMaterial({ map: t.ads, alphaTest: 0.5, roughness: 0.6 })
   ads.name = 'ads'
   const inside = interiorMaterials(t.info)
+  if (t.inside) {
+    const signs = new MeshStandardMaterial({ map: t.inside, alphaTest: 0.5, roughness: 0.6, side: DoubleSide })
+    signs.name = 'inside_signs'
+    inside.inside_signs = signs
+  }
   inside.lens = lampMaterial('lens', '#f4f2ea', '#fff3c4', 'lead')
   inside.tail_lamp = lampMaterial('tail_lamp', '#5a1014', '#ff2a1a', 'rear')
   const tamed = new Map<Material, Material>()

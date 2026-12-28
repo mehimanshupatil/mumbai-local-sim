@@ -445,6 +445,27 @@ const wrapSide = (S, side) => {
 }
 const ads = svg(SIDES.map((S, i) => `${sideAt(i)}${AC ? wrapSide(S, i) : adsSide(S, i)}</g>`).join(''), 'transparent')
 
+// Signs inside the saloon (#179): one 256 px tile each in a 4 x 2 atlas, our own wording
+// and drawing, Marathi or Hindi over English, no emblem. interior.py maps its sign plates
+// onto the tiles by index (INSIDE_TILES there).
+const IN = { W: 1024, H: 512, T: 256 }
+const inTile = (i, body) => `<g transform="translate(${(i % 4) * IN.T},${Math.floor(i / 4) * IN.T})">
+  <rect x="6" y="6" width="244" height="244" rx="10" fill="#f3f1ea" stroke="#30302e" stroke-width="5"/>${body}</g>`
+const inText = (y, size, str, attrs = font) => `<text x="128" y="${y}" font-size="${size}" text-anchor="middle" fill="#1f1f1e" ${attrs}>${str}</text>`
+const band = (fill, label, size = 30) => `<rect x="9" y="9" width="238" height="66" rx="7" fill="${fill}"/><text x="128" y="${42 + size * 0.36}" font-size="${size}" text-anchor="middle" fill="#fff" ${font}>${label}</text>`
+const insideSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${IN.W}" height="${IN.H}" viewBox="0 0 ${IN.W} ${IN.H}">
+${inTile(0, `${inText(118, 96, 'I')}${inText(172, 36, 'प्रथम श्रेणी', deva)}${inText(220, 30, 'FIRST CLASS')}`)}
+${inTile(1, `${inText(118, 96, 'II')}${inText(172, 36, 'द्वितीय श्रेणी', deva)}${inText(220, 28, 'SECOND CLASS')}`)}
+${inTile(2, `${band('#b0246e', 'LADIES')}${inText(150, 44, 'महिला', deva)}${inText(210, 24, 'WOMEN ONLY')}`)}
+${inTile(3, `${band('#2f6f3e', 'SENIOR', 34)}${inText(150, 34, 'वरिष्ठ नागरिक', deva)}${inText(208, 24, 'CITIZENS')}`)}
+${inTile(4, `${band('#b3161a', 'ALARM', 36)}${inText(132, 26, 'आपात स्थिति में ही', deva)}${inText(164, 26, 'खींचें', deva)}${inText(200, 19, 'PULL ONLY IN AN')}${inText(226, 19, 'EMERGENCY')}`)}
+${inTile(5, `<text x="72" y="70" font-size="30" text-anchor="middle" fill="#1f1f1e" ${deva}>पंखा</text><text x="184" y="70" font-size="30" text-anchor="middle" fill="#1f1f1e" ${deva}>बत्ती</text>
+  <text x="72" y="108" font-size="24" text-anchor="middle" fill="#1f1f1e" ${font}>FAN</text><text x="184" y="108" font-size="24" text-anchor="middle" fill="#1f1f1e" ${font}>LIGHT</text>
+  ${[72, 184].map((x) => `<rect x="${x - 26}" y="132" width="52" height="88" rx="8" fill="#5a5d60"/><rect x="${x - 14}" y="146" width="28" height="36" rx="4" fill="#e9e7e0"/>`).join('')}`)}
+${inTile(6, `<circle cx="128" cy="104" r="70" fill="none" stroke="#b3161a" stroke-width="12"/><rect x="74" y="96" width="92" height="16" fill="#3a3a38"/><rect x="166" y="96" width="14" height="16" fill="#d0612a"/><line x1="78" y1="54" x2="178" y2="154" stroke="#b3161a" stroke-width="12"/>${inText(205, 28, 'धूम्रपान निषेध', deva)}${inText(236, 22, 'NO SMOKING')}`)}
+${inTile(7, `${band('#2a5d9f', 'KEEP CLEAR', 28)}${inText(140, 28, 'दरवाज़े पर', deva)}${inText(174, 28, 'न लटकें', deva)}${inText(214, 19, 'DO NOT HANG OUT')}`)}
+</svg>`
+
 const displays = Lo.CAB ? [
   ['display-left', led(ledText(DW / 2, 'CHURCHGATE', 66, 'middle', font))],
   ['display-right', led(ledText(18, '12', 70, 'start', font) + ledText(150, 'S', 70, 'middle', font) + ledText(DW - 14, 'चर्चगेट', 64, 'end', deva))],
@@ -464,6 +485,11 @@ const displays = Lo.CAB ? [
   await page.setContent(`<html><body style="margin:0;background:transparent">${signsSvg}</body></html>`)
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: path.join(dir, 'signs.png'), omitBackground: true, clip: { x: 0, y: 0, width: SIGN.W, height: SIGN.W } })
+  fs.writeFileSync(path.join(dir, 'inside.svg'), insideSvg)
+  await page.setViewportSize({ width: IN.W, height: IN.H })
+  await page.setContent(`<html><body style="margin:0;background:transparent">${insideSvg}</body></html>`)
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: path.join(dir, 'inside.png'), omitBackground: true, clip: { x: 0, y: 0, width: IN.W, height: IN.H } })
   fs.writeFileSync(path.join(dir, 'livery.json'), JSON.stringify(liveryInfo, null, 1) + '\n')
   for (const [name, s] of displays) {
     fs.writeFileSync(path.join(dir, `${name}.svg`), s)
