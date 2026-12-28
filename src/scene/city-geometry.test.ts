@@ -90,6 +90,20 @@ describe('the city round the railway', () => {
     for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThanOrEqual(ys[i - 1] - 1e-9) // climbing all the way
   })
 
+  it('carries a bridge over the rails on one span, its piers past the rails, and off the span on piers clear of them', () => {
+    const roads = collection([{ geometry: line([-80, 0], [80, 0]), properties: tags({ id: 'way/2', highway: 'secondary', bridge: 'yes', layer: '1' }) }])
+    const bridge = all(tilesOf({ roads, rails }), 'roads').filter((r) => r.bridge)
+    const points = bridge.flatMap((r) => r.points.map(([x], i) => ({ x, span: r.span?.[i] ?? false })))
+    const onSpan = points.filter((p) => p.span).map((p) => p.x)
+    expect(Math.min(...onSpan)).toBeLessThan(-6 + 1e-9) // reaching a pier's distance past the rail at x 0
+    expect(Math.max(...onSpan)).toBeGreaterThan(6 - 1e-9)
+    expect(Math.max(...onSpan) - Math.min(...onSpan)).toBeLessThan(40) // and no further than a point or so beyond
+    const g = buildCityTile({ buildings: [], roads: bridge, green: [] }, flat)
+    // Nothing of the bridge reaches down within the wires' reach over the rail.
+    const P = g.roads.positions
+    for (let i = 0; i < P.length; i += 3) if (Math.abs(P[i]) < 4) expect(P[i + 1]).toBeGreaterThan(railY() + 5.5)
+  })
+
   it('draws no tunnel, and a bridge over no rails low, unless it is a main road’s flyover', () => {
     const roads = collection([
       { geometry: line([100, 0], [100, 300]), properties: tags({ id: 'way/1', highway: 'primary', tunnel: 'yes' }) },
