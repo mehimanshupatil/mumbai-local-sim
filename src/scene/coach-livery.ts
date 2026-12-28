@@ -188,6 +188,65 @@ export async function loadCoachTextures(base: string): Promise<CoachTextures> {
 
 const glsl = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n))
 
+/**
+ * GLSL for each door's signs, shared by the livery and the AC coach's wrap, whose ladies'
+ * and divyangjan boards are stuck on over it: `withSigns(c)` lays the tile of the door's
+ * style (signs.png) over c, by the door's centre. Needs tAreas, tSigns, uDoorX, vAtlas and
+ * vDoorStyles declared.
+ */
+function signsGlsl(info: LiveryInfo): string {
+  const H_TEX = 2 * info.SIDE_H + info.ROOF_H
+  const ZS = info.Z1 - info.Z0
+  return `float doorStyle(float k) {
+  return k < 0.5 ? vDoorStyles.x : k < 1.5 ? vDoorStyles.y : k < 2.5 ? vDoorStyles.z : vDoorStyles.w;
+}
+// A door id mask stores door k as (k + 1) / 4; no door is 0.
+float doorId(float g) { return floor(g * 4.0 + 0.5) - 1.0; }
+vec3 withSigns(vec3 c) {
+  vec4 a = texture2D(tAreas, vAtlas);
+  float ka = doorId(a.g);
+  float row = vAtlas.y * ${glsl(H_TEX)};
+  if (a.r > 0.5 && ka >= 0.0 && row < ${glsl(2 * info.SIDE_H)}) {
+    float side = step(${glsl(info.SIDE_H)}, row);
+    vec4 dx = side < 0.5 ? uDoorX[0] : uDoorX[1];
+    float cx = ka < 0.5 ? dx.x : ka < 1.5 ? dx.y : ka < 2.5 ? dx.z : dx.w;
+    float x = vAtlas.x * ${glsl(info.L)};
+    float z = ${glsl(info.Z1)} - (row - side * ${glsl(info.SIDE_H)}) / ${glsl(info.SIDE_H)} * ${glsl(ZS)};
+    vec2 tuv = vec2((x - cx) / ${glsl(info.signs.TW)} + 0.5, (${glsl(info.signs.Z[1])} - z) / ${glsl(info.signs.Z[1] - info.signs.Z[0])});
+    if (all(greaterThanEqual(tuv, vec2(0.0))) && all(lessThanEqual(tuv, vec2(1.0)))) {
+      float s = doorStyle(ka);
+      vec2 cell = vec2(mod(s, 3.0), floor(s / 3.0 + 1e-3));
+      vec4 sign = texture2D(tSigns, (cell + tuv) / 3.0);
+      c = mix(c, sign.rgb, sign.a);
+    }
+  }
+  return c;
+}`
+}
+
+/** The ads: the posters' (or the AC wrap's) image, with each door's signs over it. */
+function buildAdsMaterial(t: CoachTextures): MeshStandardMaterial {
+  const { info } = t
+  const uniforms = {
+    tAreas: { value: t.areas },
+    tSigns: { value: t.signs },
+    uDoorX: { value: info.doorX.map((side) => new Vector4(...[0, 1, 2, 3].map((i) => side[i] ?? -100))) },
+  }
+  const material = new MeshStandardMaterial({ map: t.ads, alphaTest: 0.5, roughness: 0.6 })
+  material.name = 'ads'
+  material.customProgramCacheKey = () => `coach-ads:${JSON.stringify([info.L, info.doorX, info.signs])}`
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 ${DOOR_STYLES_ATTRIBUTE};\nvarying vec4 vDoorStyles;\nvarying vec2 vAtlas;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvDoorStyles = ${DOOR_STYLES_ATTRIBUTE};\nvAtlas = uv;`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D tAreas, tSigns;\nuniform vec4 uDoorX[2];\nvarying vec4 vDoorStyles;\nvarying vec2 vAtlas;\n${signsGlsl(info)}`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = withSigns(diffuseColor.rgb);')
+  }
+  return material
+}
+
 /** The livery: one material for every coach of a type, door styles per instance. */
 export function buildLiveryMaterial(t: CoachTextures, colours: LiveryColours = NON_AC): MeshStandardMaterial {
   const { info } = t
@@ -249,11 +308,7 @@ uniform vec3 uBody, uBand, uLight, uDark, uRed, uWhite, uYellow, uGreen, uBlue, 
 varying vec4 vDoorStyles;
 varying float vAc;
 varying vec2 vAtlas;
-float doorStyle(float k) {
-  return k < 0.5 ? vDoorStyles.x : k < 1.5 ? vDoorStyles.y : k < 2.5 ? vDoorStyles.z : vDoorStyles.w;
-}
-// A door id mask stores door k as (k + 1) / 4; no door is 0.
-float doorId(float g) { return floor(g * 4.0 + 0.5) - 1.0; }
+${signsGlsl(info)}
 vec3 stripes(vec3 a, vec3 b) {
   // Diagonal stripes in metres along the side, leaning '/', 12 cm a pair (coach.py).
   float um = vAtlas.x * ${glsl(info.L)};
@@ -286,24 +341,7 @@ vec3 livery() {
   }
   c = mix(c, uLight, m.g);
   c = mix(c, mix(uDark, uDarkAc, vAc), m.b);
-  // Signs: the tile of this door's style, placed by the door's centre.
-  vec4 a = texture2D(tAreas, vAtlas);
-  float ka = doorId(a.g);
-  float row = vAtlas.y * ${glsl(H_TEX)};
-  if (a.r > 0.5 && ka >= 0.0 && row < ${glsl(2 * info.SIDE_H)}) {
-    float side = step(${glsl(info.SIDE_H)}, row);
-    vec4 dx = side < 0.5 ? uDoorX[0] : uDoorX[1];
-    float cx = ka < 0.5 ? dx.x : ka < 1.5 ? dx.y : ka < 2.5 ? dx.z : dx.w;
-    float x = vAtlas.x * ${glsl(info.L)};
-    float z = ${glsl(info.Z1)} - (row - side * ${glsl(info.SIDE_H)}) / ${glsl(info.SIDE_H)} * ${glsl(ZS)};
-    vec2 tuv = vec2((x - cx) / ${glsl(info.signs.TW)} + 0.5, (${glsl(info.signs.Z[1])} - z) / ${glsl(info.signs.Z[1] - info.signs.Z[0])});
-    if (all(greaterThanEqual(tuv, vec2(0.0))) && all(lessThanEqual(tuv, vec2(1.0)))) {
-      float s = doorStyle(ka);
-      vec2 cell = vec2(mod(s, 3.0), floor(s / 3.0 + 1e-3));
-      vec4 sign = texture2D(tSigns, (cell + tuv) / 3.0);
-      c = mix(c, sign.rgb, sign.a);
-    }
-  }
+  c = withSigns(c);
   return c * texture2D(tShade, vAtlas).rgb;
 }`,
       )
@@ -407,8 +445,7 @@ export function simMaterials(t: CoachTextures, livery: Material): (m: Material) 
   }
   const roof = shaded('roof')
   const grille = shaded('grille')
-  const ads = new MeshStandardMaterial({ map: t.ads, alphaTest: 0.5, roughness: 0.6 })
-  ads.name = 'ads'
+  const ads = buildAdsMaterial(t)
   const inside = interiorMaterials(t.info)
   if (t.inside) {
     const signs = new MeshStandardMaterial({ map: t.inside, alphaTest: 0.5, roughness: 0.6, side: DoubleSide })

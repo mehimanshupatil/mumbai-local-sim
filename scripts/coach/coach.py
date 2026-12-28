@@ -60,7 +60,12 @@ M = {
     'grille': mat('grille', srgb('6b6b66'), 0.5, 0.6),
     'steel': mat('steel', srgb('7a7a78'), 0.4, 0.9),
     'under': mat('under', srgb('2b2a28'), 0.85),
+    'rubber': mat('rubber', srgb('2c2d2f'), 0.9),
+    'bellows': mat('bellows', srgb('a9adb0'), 0.85),   # the AC coach's pale grey bellows
 }
+# The end walls are painted grey (the maintainer's shot from between two coaches), a plain
+# material of their own so the livery's atlas stays the sides'.
+M['end'] = mat('end_paint', srgb('8f969c'), 0.6)
 
 def obj_from_bm(bm, name, materials):
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
@@ -99,11 +104,11 @@ for i in range(n):
     f = bm.faces.new((front[i], front[j], back[j], back[i]))
 bm.faces.new(list(reversed(front))); bm.faces.new(back)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-body = obj_from_bm(bm, 'body', ['body', 'band', 'roof', 'dark'])
+body = obj_from_bm(bm, 'body', ['body', 'band', 'roof', 'dark', 'end'])
 # Material per face, by height and orientation.
 for p in body.data.polygons:
     c = p.center
-    if abs(p.normal.y) > 0.9: p.material_index = 3              # dark ends
+    if abs(p.normal.y) > 0.9: p.material_index = 4              # painted ends
     elif c.z > CANT + 0.01: p.material_index = 2                # roof
     elif BAND[0] - 0.1 <= c.z <= BAND[1] or LINE[0] <= c.z <= LINE[1] or (STRIPE and STRIPE[0] <= c.z <= STRIPE[1]): p.material_index = 1
     else: p.material_index = 0
@@ -164,11 +169,13 @@ if CAB:
     mod = body.modifiers.new('cab', 'BOOLEAN'); mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'; mod.object = hollow
     bpy.ops.object.modifier_apply(modifier=mod.name); bpy.data.objects.remove(hollow)
 # Doorways and windows go right through the wall now. The AC coach's doorways are closed:
-# a shallow recess for its sliding doors (below), its faces put back to body colour.
+# cut through for its sliding doors (below), which close it.
 for y in DOORS:
     for sx in (1, -1):
         if AC:
-            cut(body, (sx * HW, y, (FLOOR - 0.04 + DOOR_TOP) / 2), (2 * AC_DOOR['RECESS'], DOOR_W, DOOR_TOP - FLOOR + 0.04), 0.1)
+            # Right through the wall, so the closed leaves show from inside too (their outer face
+            # stays RECESS in from the side).
+            cut(body, (sx * HW, y, (FLOOR + DOOR_TOP) / 2), (0.4, DOOR_W, DOOR_TOP - FLOOR), 0.1)
             continue
         cut(body, (sx * HW, y, (FLOOR - 0.35 + DOOR_TOP) / 2), (0.4, DOOR_W, DOOR_TOP - FLOOR + 0.35), 0.16)
         box('threshold', (sx * (HW - 0.1), y, FLOOR - 0.03), (0.2, DOOR_W + 0.02, 0.06), 'steel')
@@ -257,14 +264,40 @@ for sx in (1, -1):
 
 # Underframe: see underframe.py.
 
-# Ends: a dark gangway bellows frame (a cab coach has one only at its coupled end).
+# Ends (the maintainer's shots from between two coaches). The non-AC coach has no gangway:
+# high on its grey end wall a black junction box with a drip ledge under it, and below that a
+# socket whose jumper cables hang in a U to the next coach's, each coach drawing its half down
+# to the bottom of the U, midway. The AC coach is closed right across by a pale grey bellows,
+# its deep folds standing proud as ribs, out to midway, where the next coach's half meets it.
+# Both have the headstock across the bottom of the end; a cab coach only at its coupled end.
+GAP = 0.32   # from the end wall to midway to the next coach
 for sy in ((1,) if CAB else (1, -1)):
+    ye = sy * L / 2
     if AC:
-        # Covered: a wide bellows reaching out to the coupler face, to meet the next coach's.
         gw_, gh_ = AC_GANGWAY
-        box('gangway', (0, sy * (L / 2 + 0.14), FLOOR + gh_ / 2), (gw_, 0.28, gh_), 'dark')
-        continue
-    box('gangway', (0, sy * (L / 2 + 0.06), (FLOOR + DOOR_TOP) / 2 + 0.1), (1.3, 0.14, DOOR_TOP - FLOOR + 0.2), 'dark')
+        zc_ = FLOOR + gh_ / 2
+        box('gangway', (0, ye + sy * GAP / 2, zc_), (gw_ - 0.1, GAP, gh_ - 0.1), 'bellows')
+        for k in range(7):
+            y = ye + sy * GAP * (k + 0.5) / 7
+            for c, sz in (((0, y, zc_ + gh_ / 2 - 0.03), (gw_, 0.024, 0.06)), ((0, y, zc_ - gh_ / 2 + 0.03), (gw_, 0.024, 0.06)),
+                          ((gw_ / 2 - 0.03, y, zc_), (0.06, 0.024, gh_)), ((-gw_ / 2 + 0.03, y, zc_), (0.06, 0.024, gh_))):
+                box('gangway_fold', c, sz, 'bellows')
+    else:
+        zb = CANT - 0.45                      # the junction box's middle
+        box('junction_box', (0, ye + sy * 0.13, zb), (1.7, 0.26, 0.7), 'rubber')
+        box('junction_ledge', (0, ye + sy * 0.15, zb - 0.37), (1.8, 0.3, 0.025), 'steel')
+        for sx in (1, -1):
+            box('jumper_socket', (sx * 0.45, ye + sy * 0.05, zb - 0.5), (0.5, 0.1, 0.16), 'rubber')
+        for k in range(14):
+            x = (1 if k < 7 else -1) * (0.27 + (k % 7) * 0.06)
+            drop = 0.5 + 0.035 * (k % 7)
+            z0 = zb - 0.58
+            pts = [(x, ye + sy * 0.07, z0), (x, ye + sy * 0.09, z0 - drop * 0.55), (x, ye + sy * 0.2, z0 - drop * 0.92), (x, ye + sy * GAP, z0 - drop)]
+            for a_, b_ in zip(pts, pts[1:]):
+                bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.02, depth=(Vector(b_) - Vector(a_)).length, location=(Vector(a_) + Vector(b_)) / 2)
+                o = bpy.context.active_object; o.name = 'jumper_cable'
+                o.rotation_euler = (Vector(b_) - Vector(a_)).to_track_quat('Z', 'Y').to_euler(); o.data.materials.append(M['rubber'])
+    box('headstock', (0, ye + sy * 0.03, 0.9), (2 * HW - 0.3, 0.06, 0.24), 'under')
 
 # Each object remembers which part of the coach it is (sim_export.py groups them by it):
 # whatever is built before a script runs is the shell's, whatever it adds is its part's.
@@ -453,7 +486,8 @@ if AD_PANELS:
     wraps = [a_ for a_ in AD_PANELS if a_.get('wrap')]
     AD_PANELS = [a_ for a_ in AD_PANELS if not a_.get('wrap')]
     # The AC coach's wrap: a panel per stretch between doors (the doors stay plain), cut
-    # through at the windows below.
+    # through at the windows below. Its ladies' and divyangjan boards are stuck on over it:
+    # the sim draws them on the wrap from the signs atlas (coach-livery.ts).
     for a_ in wraps:
         right = a_['side'] == 0
         gaps = [(d - DOOR_W / 2 - 0.02, d + DOOR_W / 2 + 0.02) for d in DOORS]
