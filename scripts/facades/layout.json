@@ -1,0 +1,16 @@
+{
+  "_": "Our own façade kit (#116): one bay of a wall per tile, BAY wide and STOREY tall (STOREY is the city's LEVEL_M), modelled after the kinds of building along the line, none copied. PX pixels a metre; GUTTER pixels of each tile's edge repeated round it, so mipmaps never bleed one tile into the next.",
+  "BAY": 3.0,
+  "STOREY": 3.2,
+  "PX": 80,
+  "GUTTER": 8,
+  "COLS": 8,
+  "_families": "Rows of the atlas, in this order. Each: six upper-storey bays, then two ground-storey bays for walls not on a road. SHOP is the shop fronts on a road's ground storey, eight of them; its top SIGN_BAND is left plain for the signboard the sim lays over it.",
+  "FAMILIES": ["chawl", "lowrise", "society", "tower", "industrial", "shop"],
+  "SIGN_BAND": [0.72, 0.96],
+  "_window": "Where an ordinary window sits in its bay, as fractions of the bay across and the storey up; the night windows glow in the glass the mask marks.",
+  "WINDOW": [0.2, 0.8, 0.3, 0.8],
+  "WALL_T": 0.2,
+  "_mask": "The atlas's alpha is MASK_FLOOR + (1 - MASK_FLOOR) * the mask, never clear, since a browser may drop the colour under a clear pixel.",
+  "MASK_FLOOR": 0.3
+}

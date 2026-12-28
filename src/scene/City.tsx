@@ -17,7 +17,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardM
 import { buildCityTile, CITY_TILE_M, prepareCitySteps, RailGrid, type CityStrip, type CityTile } from './city-geometry'
 import { junctionMasts, roadLights, type StreetLight } from './street-lights'
 import { loadStreetLightKit, StreetLightMeshes } from './StreetLightMeshes'
-import { litWindows } from './lit-windows'
+import { litWindows, loadFacades } from './lit-windows'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { SEA_LEVEL_Y } from './config'
@@ -49,6 +49,7 @@ function geometry(s: CityStrip): BufferGeometry | null {
   g.setAttribute('position', new BufferAttribute(new Float32Array(s.positions), 3))
   g.setAttribute('normal', new BufferAttribute(new Float32Array(s.normals), 3))
   g.setAttribute('color', new BufferAttribute(new Float32Array(s.colours), 3))
+  if (s.facade) g.setAttribute('facade', new BufferAttribute(new Float32Array(s.facade), 4))
   g.setIndex(s.indices)
   g.computeBoundingSphere()
   return g
@@ -93,6 +94,16 @@ export function City({
     }),
     [],
   )
+  // The façade kit (#116): the buildings wear it once it is in, plain until then (or if it fails).
+  useEffect(() => {
+    let live = true
+    loadFacades(`${import.meta.env.BASE_URL}models/facades/`)
+      .then((f) => live && materials.buildings.userData.setFacades(f))
+      .catch((e) => console.warn('façades not loaded:', e))
+    return () => {
+      live = false
+    }
+  }, [materials])
   const state = useRef({
     tiles: null as Map<string, CityTile> | null,
     built: new Map<string, Built>(),
@@ -346,6 +357,13 @@ export function City({
       },
       set streetLights(on: boolean) {
         lightsOn.current = on
+      },
+      /** The façades (#116): false draws the walls plain, to measure what they cost. */
+      get facades() {
+        return materials.buildings.userData.facadeOn.value > 0.5
+      },
+      set facades(on: boolean) {
+        materials.buildings.userData.facadeOn.value = on ? 1 : 0
       },
       get blocks() {
         const c = state.current

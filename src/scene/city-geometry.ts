@@ -77,6 +77,8 @@ const PIER: [number, number, number] = [0.66, 0.64, 0.6]
 const STATION_NEAR_RAIL_M = 30
 /** No building stands on the rails: one whose middle is this near a rail is left out. */
 const ON_RAIL_M = 4
+/** A façade's bay along the wall, near enough: each wall takes the whole number of bays nearest. */
+export const FACADE_BAY_M = 3
 /** Footprints are sunk this far into the ground, so none floats on a slope. */
 const FOOTING_M = 1
 /** Lifts over the ground, against the terrain showing through. */
@@ -86,6 +88,37 @@ const ROAD_LIFT_M = 0.3
 const ROAD_RANK_LIFT_M = 0.04
 
 type XZ = [number, number]
+
+/**
+ * The façade kit's families (#116, `pnpm bake:facades`), in the atlas's row order;
+ * its last row, the shop fronts, is laid on a road's ground storey.
+ */
+export const FACADE_FAMILIES = ['chawl', 'lowrise', 'society', 'tower', 'industrial'] as const
+const INDUSTRIAL = new Set(['industrial', 'warehouse', 'shed', 'garage', 'garages', 'factory', 'service', 'hangar', 'manufacture', 'storage_tank', 'depot'])
+/** Kinds whose walls the kit has no bay for: temples, huts, sheds on posts. They keep their plain colour. */
+const PLAIN = new Set(['temple', 'church', 'mosque', 'religious', 'cathedral', 'chapel', 'shrine', 'hut', 'cabin', 'ruins', 'construction', 'stadium', 'grandstand', 'bridge', 'greenhouse', 'tent', 'container', 'kiosk', 'toilets'])
+const OFFICES = new Set(['commercial', 'office', 'hotel', 'retail'])
+/** A wall this near a road (past its half width) has shops on its ground storey. */
+const SHOP_REACH_M = 9
+/** Families with shops under them: the tower's ground storey is its own lobby, the shed's its shutters. */
+const SHOP_FAMILIES = new Set([0, 1, 2])
+
+/** Which family of the façade kit a building wears (an index into FACADE_FAMILIES), or -1 for none. */
+export function facadeFamily(p: ContextProperties, height: number): number {
+  const b = p.building ?? 'yes'
+  if (PLAIN.has(b) || CANOPIES.has(b)) return -1
+  if (INDUSTRIAL.has(b)) return 4
+  if (height >= 45 || (OFFICES.has(b) && height >= 24)) return 3
+  if (height >= 15) return 2
+  return hash01(p.id + 'f') < 0.4 ? 0 : 1
+}
+
+/** A stable number in [0, 1) from a string. */
+function hash01(id: string): number {
+  let h = 2166136261
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+  return (h >>> 0) / 4294967296
+}
 
 /** Heights by `building=`, where OSM gives neither a height nor storeys. */
 const DEFAULT_HEIGHT_M: Record<string, number> = {
@@ -206,6 +239,8 @@ export interface CityBuilding {
   raised: boolean
   wall: [number, number, number]
   roof: [number, number, number]
+  /** Its façade (#116): the family (FACADE_FAMILIES), a seed for its bays, and per edge of the outer ring whether shops line it; absent for none. */
+  facade?: { family: number; seed: number; shop?: boolean[] }
 }
 
 export interface CityRoad {
@@ -268,6 +303,36 @@ function pick<T>(list: T[], id: string): T {
 }
 
 const tileKey = ([x, z]: XZ) => `${Math.floor(x / CITY_TILE_M)},${Math.floor(z / CITY_TILE_M)}`
+
+/** Line segments on a grid, each with its own reach, to ask whether a point is within any one's reach. */
+class SegmentGrid {
+  private cells = new Map<string, [XZ, XZ, number][]>()
+  private static CELL = 50
+  add(a: XZ, b: XZ, reach: number) {
+    const C = SegmentGrid.CELL
+    const x0 = Math.floor((Math.min(a[0], b[0]) - reach) / C)
+    const x1 = Math.floor((Math.max(a[0], b[0]) + reach) / C)
+    const z0 = Math.floor((Math.min(a[1], b[1]) - reach) / C)
+    const z1 = Math.floor((Math.max(a[1], b[1]) + reach) / C)
+    for (let i = x0; i <= x1; i++)
+      for (let k = z0; k <= z1; k++) {
+        const key = `${i},${k}`
+        let c = this.cells.get(key)
+        if (!c) this.cells.set(key, (c = []))
+        c.push([a, b, reach])
+      }
+  }
+  near(p: XZ): boolean {
+    const C = SegmentGrid.CELL
+    for (const [a, b, reach] of this.cells.get(`${Math.floor(p[0] / C)},${Math.floor(p[1] / C)}`) ?? []) {
+      const dx = b[0] - a[0]
+      const dz = b[1] - a[1]
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)))
+      if (Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t) < reach) return true
+    }
+    return false
+  }
+}
 
 /** The rails, on a grid, to ask what is near them and what crosses them. */
 export class RailGrid {
@@ -424,6 +489,9 @@ export function* prepareCitySteps(
     return t
   }
   const rails = new RailGrid(input.rails, railY)
+  /** Buildings that may have shops along a road, sorted out once the roads are in. */
+  const shopping: CityBuilding[] = []
+  const shopRoads = new SegmentGrid()
 
   for (const f of input.buildings.features) {
     if (step()) yield
@@ -442,14 +510,18 @@ export function* prepareCitySteps(
         sum += y
       }
       const mean = sum / rings[0].length
-      tile(mid).buildings.push({
+      const family = minHeight > 0 ? -1 : facadeFamily(p, height)
+      const b: CityBuilding = {
         rings,
         baseY: minHeight > 0 ? mean + minHeight : low - FOOTING_M,
         topY: mean + height,
         raised: minHeight > 0,
         wall: pick(WALLS, p.id),
         roof: pick(ROOFS, p.id + 'r'),
-      })
+        ...(family >= 0 && { facade: { family, seed: hash01(p.id) } }),
+      }
+      tile(mid).buildings.push(b)
+      if (b.facade && SHOP_FAMILIES.has(family)) shopping.push(b)
     }
   }
 
@@ -540,6 +612,7 @@ export function* prepareCitySteps(
     const colour = highway === 'pedestrian' ? ROAD_COLOURS.foot : MAIN_ROADS.has(highway) ? ROAD_COLOURS.main : ROAD_COLOURS.minor
     const width = roadWidth(w.p)
     const rank = highway === 'pedestrian' ? 0 : (ROAD_RANK[highway] ?? 1)
+    if (rank > 0 && deck === undefined) for (let i = 0; i + 1 < pts.length; i++) shopRoads.add(pts[i], pts[i + 1], width / 2 + SHOP_REACH_M)
     // Cut long roads at about a tile, overlapping a point so the pieces meet.
     const piece = Math.round(CITY_TILE_M / ROAD_STEP_M)
     for (let a = 0; a < pts.length - 1; a += piece) {
@@ -557,6 +630,17 @@ export function* prepareCitySteps(
     }
   }
 
+  // Shops along every wall of a building facing a road close by.
+  for (const b of shopping) {
+    if (step()) yield
+    const ring = b.rings[0]
+    const shop = ring.map((a, i) => {
+      const c = ring[(i + 1) % ring.length]
+      return Math.hypot(c[0] - a[0], c[1] - a[1]) >= 2.5 && shopRoads.near([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2])
+    })
+    if (shop.some(Boolean)) b.facade!.shop = shop
+  }
+
   for (const f of input.green.features) {
     const p = f.properties
     const colour = GREEN_COLOURS[p.leisure ?? ''] ?? GREEN_COLOURS[p.landuse ?? ''] ?? GREEN_COLOURS[p.natural ?? ''] ?? GREEN_DEFAULT
@@ -572,6 +656,13 @@ export interface CityStrip {
   normals: number[]
   colours: number[]
   indices: number[]
+  /**
+   * The buildings' only (#116): per vertex, where on its façade it is: bays along the
+   * wall (whole bays to each wall, counted on round the building), storeys up from the
+   * street, the family (FACADE_FAMILIES; -1 none, a roof; +8 where shops line the wall),
+   * and its storeys to the top whole, plus the building's seed (0–1).
+   */
+  facade?: number[]
 }
 const strip = (): CityStrip => ({ positions: [], normals: [], colours: [], indices: [] })
 
@@ -596,13 +687,22 @@ function triangulate(rings: XZ[][]): [number, number, number][] {
 
 function addBuilding(out: CityStrip, b: CityBuilding) {
   const { positions: P, normals: N, colours: C, indices: I } = out
+  const F = (out.facade ??= [])
+  let fu = 0
+  let fv = 0
+  let fam = -1
+  const street = b.baseY + FOOTING_M
+  const storeys = b.facade ? Math.max(1, Math.floor((b.topY - street) / LEVEL_M + 0.15)) : 0
+  const fw = storeys + (b.facade?.seed ?? 0) * 0.999
   const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number, c: [number, number, number], shade = 1) => {
     P.push(x, y, z)
     N.push(nx, ny, nz)
     C.push(c[0] * shade, c[1] * shade, c[2] * shade)
+    F.push(fu, fv, fam, fw)
     return P.length / 3 - 1
   }
   // Walls: every edge of every ring, its own four corners, facing out of the building.
+  let bays = 0
   b.rings.forEach((ring, r) => {
     const out = (signedArea2(ring) > 0) === (r === 0) ? 1 : -1
     for (let i = 0; i < ring.length; i++) {
@@ -612,16 +712,28 @@ function addBuilding(out: CityStrip, b: CityBuilding) {
       if (len < 0.05) continue
       const nx = (out * (bz - az)) / len
       const nz = (out * -(bx - ax)) / len
+      // Whole bays to the wall, near BAY_M each; an inner courtyard's walls, none.
+      const n = Math.max(1, Math.round(len / FACADE_BAY_M))
+      fam = b.facade && r === 0 ? b.facade.family + (b.facade.shop?.[i] ? 8 : 0) : -1
+      const low = (b.baseY - street) / LEVEL_M
+      const high = (b.topY - street) / LEVEL_M
       // A little darker low down, as the dirt is on the real ones.
+      fu = bays
+      fv = low
       const ab = push(ax, b.baseY, az, nx, 0, nz, b.wall, 0.86)
+      fu = bays + n
       const bb = push(bx, b.baseY, bz, nx, 0, nz, b.wall, 0.86)
+      fv = high
       const bt = push(bx, b.topY, bz, nx, 0, nz, b.wall)
+      fu = bays
       const at = push(ax, b.topY, az, nx, 0, nz, b.wall)
+      bays += n
       if (out > 0) I.push(ab, bt, bb, ab, at, bt)
       else I.push(ab, bb, bt, ab, bt, at)
     }
   })
   // The roof, and under a canopy its underside.
+  fam = -1
   const all = b.rings.flat()
   const faces = triangulate(b.rings)
   const roof = all.map(([x, z]) => push(x, b.topY, z, 0, 1, 0, b.roof))
