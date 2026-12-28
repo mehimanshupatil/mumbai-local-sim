@@ -49,6 +49,22 @@ describe('a subway under the line', () => {
     expect(both.halfWidth).toBeCloseTo(subways[0].halfWidth + 2)
   })
 
+  it('is also a road on the ground passing under rails mapped on a bridge, cut where it passes under them only', () => {
+    // A long road under the four tracks (on a bridge), crossing a lone siding far off at x 300.
+    const siding: [number, number][] = [
+      [300, -500],
+      [300, 500],
+    ]
+    const ground = collection([{ geometry: line([-400, 10], [400, 10]), properties: { id: 'way/9', highway: 'secondary', name: 'Made-up Road' } }])
+    const found = findSubways(ground, new RailGrid([...rails, siding], railY), projection, roadWidth, grid)
+    expect(found).toHaveLength(1)
+    expect(found[0].centre[0]).toBeCloseTo(0)
+    expect(found[0].centre[1]).toBeCloseTo(10)
+    expect(found[0].covered).toBeCloseTo(7.5 + SUBWAY.PAST_M)
+    // Without the bridge it is a road crossing at grade: no subway.
+    expect(findSubways(ground, grid, projection, roadWidth, new RailGrid([], railY))).toHaveLength(0)
+  })
+
   it('is covered from past the first rail to past the last, under a deck below the ballast', () => {
     const s = subways[0]
     expect(s.centre[0]).toBeCloseTo(0)
