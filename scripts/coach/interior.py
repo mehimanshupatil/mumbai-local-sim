@@ -110,7 +110,13 @@ def perforated_material():
     Lk(c.outputs[2], b.inputs['Base Color'])
     return m
 M['perforated'] = perforated_material()
-M['fan_black'] = mat('fan_black', srgb('1c1c1d'), 0.5, 0.3)
+M['fan_black'] = mat('fan_guard', srgb('b4b8ba'), 0.4, 0.7)   # pale grey guard and blades, as on the saloons' fans (reference clips)
+M['vent'] = mat('roof_vent', srgb('2b2d2f'), 0.6)
+M['alarm'] = mat('alarm_red', srgb('b3161a'), 0.45)
+M['switch'] = mat('switch_box', srgb('8e9295'), 0.5, 0.4)
+M['vinyl'] = mat('floor_vinyl', srgb('6c7d8e'), 0.7)         # the AC saloon's blue-grey floor between the vestibules
+M['yellow'] = mat('pole_yellow', srgb('e2b51c'), 0.4)        # the AC coach's door poles
+M['extinguisher'] = mat('extinguisher', srgb('a8141b'), 0.35, 0.2)
 M['led_box'] = mat('led_box', srgb('141414'), 0.4)
 M['led'] = mat('led', (0, 0, 0), 0.4)
 lb = M['led'].node_tree.nodes['Principled BSDF']
@@ -162,6 +168,9 @@ AISLE = 0.36                    # half-width of the aisle between benches
 SEAT_H, SEAT_D, BACK_H = FLOOR + 0.45, 0.45, FLOOR + 0.98
 X_IN, X_OUT = AISLE, IW - 0.03  # bench from the aisle to the wall
 BX = (X_IN + X_OUT) / 2; BW = X_OUT - X_IN
+if AC:
+    for y0, y1 in BAYS:
+        box('floor_vinyl', (0, (y0 + y1) / 2, FLOOR + 0.0095), (2 * IW, y1 - y0, 0.003), 'vinyl')
 
 def bent(name, pts, r=0.016, fillet=0.1, material='stainless'):
     """A tube bent through pts, each corner rounded to the fillet radius (as the
@@ -204,7 +213,7 @@ BENCH_SECTION = [(SEAT_D + 0.02, SEAT_H - 0.07), (SEAT_D + 0.04, SEAT_H - 0.01),
                  (0.22, SEAT_H - 0.015), (0.12, SEAT_H + 0.0), (0.085, SEAT_H + 0.08), (0.07, SEAT_H + 0.25),
                  (0.045, BACK_H - 0.08), (0.04, BACK_H), (0.07, BACK_H + 0.035)]
 
-def sheet_bench(y_back, facing, sx):
+def sheet_bench(y_back, facing, sx, plain=False):
     sec = catmull([Vector((0, d, z)) for d, z in BENCH_SECTION], 4)
     bm = bmesh.new()
     rows = []
@@ -212,17 +221,25 @@ def sheet_bench(y_back, facing, sx):
         rows.append([bm.verts.new((sx * x, y_back + facing * p.y, p.z)) for p in sec])
     for i in range(len(sec) - 1):
         f = bm.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
-        f.material_index = 0 if sec[i].y > SEAT_D else 1           # perforated all over but the rolled lip
+        f.material_index = 0 if plain or sec[i].y > SEAT_D else 1   # perforated all over but the rolled lip (the AC coach's plain)
         f.smooth = True
     o = obj_from_bm(bm, 'bench', ['bench', 'perforated'])
     so = o.modifiers.new('sheet', 'SOLIDIFY'); so.thickness = 0.012; so.offset = 0
     return o
 
+def back_handle(y_back, facing, sx):
+    """The grab handle at a bench back's aisle end: a tube up from the back's top and over
+    toward the aisle, held by standing passengers (reference clips, both saloons)."""
+    y = y_back + facing * 0.05
+    bent('bench_handle', [(sx * (X_IN + 0.16), y, BACK_H - 0.02), (sx * (X_IN + 0.16), y, BACK_H + 0.12),
+                          (sx * (X_IN + 0.02), y, BACK_H + 0.12), (sx * (X_IN + 0.02), y, BACK_H - 0.12)], 0.014, 0.05)
+
 def bench(y_back, facing, sx, kind):
     """One bench: seat and back, its back at y_back, the sitter facing +y or -y."""
     yc = y_back + facing * (0.04 + SEAT_D / 2)
+    back_handle(y_back, facing, sx)
     if kind != 'first':
-        sheet_bench(y_back, facing, sx)
+        sheet_bench(y_back, facing, sx, plain=AC)
         box('pedestal', (sx * BX, yc, (FLOOR + SEAT_H - 0.03) / 2), (BW - 0.3, 0.05, SEAT_H - 0.03 - FLOOR), 'bench')
         return
     mat_ = 'cushion' if kind == 'first' else 'bench'
@@ -328,7 +345,7 @@ for i, (y0, y1) in enumerate(BAYS):
 # Overhead: grab rails, two over each side (over the aisle's edge, and further out over
 # the benches, a little higher), on drops from the ceiling, all hung with loops; luggage racks.
 RAIL_Z = FLOOR + 2.02
-RAILS = [(0.42, RAIL_Z, 0.2), (0.8, RAIL_Z + 0.08, 0.3)]     # (x, z, loop pitch)
+RAILS = [(0.42, RAIL_Z, 0.27), (0.8, RAIL_Z + 0.08, 0.42)]   # (x, z, loop pitch), counted off the reference clips
 for sx in (1, -1):
     for xr, zr, _ in RAILS:
         tube('grabrail', (sx * xr, SALOON0 + 0.1, zr), (sx * xr, L / 2 - END_WALL - 0.1, zr), 0.016)
@@ -341,7 +358,7 @@ for sx in (1, -1):
             tube('rack', (sx * (1.28 + k * 0.13), y0 + 0.1, FLOOR + 1.98 - k * 0.04), (sx * (1.28 + k * 0.13), y1 - 0.1, FLOOR + 1.98 - k * 0.04), 0.011)
 # Hand loops: stainless, a rounded triangle (wide at the grip), on a short stem.
 # A ring tapered toward the top into a rounded triangle, its plane across the coach.
-bpy.ops.mesh.primitive_torus_add(major_radius=0.065, minor_radius=0.01, major_segments=12, minor_segments=3, location=(0, 0, 0))
+bpy.ops.mesh.primitive_torus_add(major_radius=0.056, minor_radius=0.009, major_segments=12, minor_segments=3, location=(0, 0, 0))
 ring_src = bpy.context.active_object; ring_src.name = 'handle'; ring_src.data.materials.append(M['stainless'])
 for v in ring_src.data.vertices:
     x, z = v.co.x, v.co.y                  # the torus lies in XY: stand it up in XZ
@@ -411,14 +428,36 @@ for i, d in enumerate(DOORS):
 # the vestibule ceiling.
 for d in DOORS:
     for sx in (1, -1):
-        tube('door_pole', (sx * (IW - 0.42), d, FLOOR), (sx * (IW - 0.42), d, ceiling_z(IW - 0.42)), 0.019)
+        tube('door_pole', (sx * (IW - 0.42), d, FLOOR), (sx * (IW - 0.42), d, ceiling_z(IW - 0.42)), 0.019, 'yellow' if AC else 'stainless')
     tube('vestibule_rail', (-(IW - 0.42), d, RAIL_Z + 0.05), (IW - 0.42, d, RAIL_Z + 0.05), 0.016)
+
+# Beside each vestibule, above the windows: the switch box for the fans and lights on one
+# side, the passenger alarm (a red box, its handle hanging below) on the other; in the AC
+# coach a fire extinguisher stands in the vestibule's corner (reference clips).
+SIDE_Z = WIN_HI + 0.14
+for i, d in enumerate(DOORS):
+    sx = 1 if i % 2 == 0 else -1
+    y = d + VEST + 0.2
+    box('switch_box', (sx * (IW - 0.035), y, SIDE_Z), (0.05, 0.26, 0.17), 'switch')
+    ya = d - VEST - 0.2
+    box('alarm_box', (sx * (IW - 0.03), ya, SIDE_Z), (0.045, 0.11, 0.14), 'alarm')
+    bent('alarm_handle', [(sx * (IW - 0.06), ya - 0.04, SIDE_Z - 0.05), (sx * (IW - 0.06), ya - 0.04, SIDE_Z - 0.16),
+                          (sx * (IW - 0.06), ya + 0.04, SIDE_Z - 0.16), (sx * (IW - 0.06), ya + 0.04, SIDE_Z - 0.05)], 0.008, 0.02, 'alarm')
+    if AC:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.075, depth=0.5, location=(-sx * (IW - 0.12), d + VEST - 0.12, FLOOR + 0.3))
+        ex = bpy.context.active_object; ex.name = 'extinguisher'; ex.data.materials.append(M['extinguisher'])
 # The light fixture runs down the middle of the ceiling: a housing with a diffuser
 # per bay, the tube behind it.
+LIGHT_X, VENT_X = 1.1, 0.45
 for y0, y1 in BAYS:
     ln = y1 - y0 - 0.3
-    box('light_housing', (0, (y0 + y1) / 2, ceiling_z(0) - 0.03), (0.3, ln + 0.1, 0.06), 'diffuser')
-    box('tubelight', (0, (y0 + y1) / 2, ceiling_z(0) - 0.065), (0.16, ln, 0.012), 'tube')
+    for sx in (1, -1):
+        box('light_housing', (sx * LIGHT_X, (y0 + y1) / 2, ceiling_z(LIGHT_X) - 0.03), (0.16, ln + 0.1, 0.05), 'diffuser')
+        box('tubelight', (sx * LIGHT_X, (y0 + y1) / 2, ceiling_z(LIGHT_X) - 0.058), (0.08, ln, 0.012), 'tube')
+        # The roof vent: a dark slot with cross slats, down each side of the ceiling's middle.
+        box('roof_vent', (sx * VENT_X, (y0 + y1) / 2, ceiling_z(VENT_X) - 0.008), (0.16, ln, 0.012), 'vent')
+        for k in range(int(ln / 0.6)):
+            box('vent_slat', (sx * VENT_X, y0 + 0.15 + 0.3 + k * 0.6, ceiling_z(VENT_X) - 0.016), (0.17, 0.02, 0.006), 'stainless')
 
 # Light the saloon for renders (not part of the model).
 for y in range(-8, 9, 4):
