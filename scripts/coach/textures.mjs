@@ -466,6 +466,28 @@ ${inTile(6, `<circle cx="128" cy="104" r="70" fill="none" stroke="#b3161a" strok
 ${inTile(7, `${band('#2a5d9f', 'KEEP CLEAR', 28)}${inText(140, 28, 'दरवाज़े पर', deva)}${inText(174, 28, 'न लटकें', deva)}${inText(214, 19, 'DO NOT HANG OUT')}`)}
 </svg>`
 
+// The saloons' TV screens (#179): ads, as on the real ones, made-up brands only. A 2 x 2
+// atlas of 16:9 slides; interior.py maps every screen onto slide 0 and the sim moves the
+// texture on to the next slide every few seconds (coach-livery.ts, TV_SLIDE_S).
+const TV = { W: 1024, H: 576, SW: 512, SH: 288 }
+const slide = (i, bg, body) => `<g transform="translate(${(i % 2) * TV.SW},${Math.floor(i / 2) * TV.SH})"><rect width="${TV.SW}" height="${TV.SH}" fill="${bg}"/>${body}</g>`
+const tvSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${TV.W}" height="${TV.H}" viewBox="0 0 ${TV.W} ${TV.H}">
+${slide(0, '#16285a', `<g fill="#0e1c40">${[[30, 60, 120], [100, 45, 170], [160, 70, 95], [240, 50, 140]].map(([x, w, h]) => `<rect x="${x}" y="${288 - h}" width="${w}" height="${h}"/>`).join('')}</g>
+  <text x="256" y="92" font-size="52" text-anchor="middle" fill="#f5c542" ${font}>SAPNA HEIGHTS</text>
+  <text x="256" y="138" font-size="26" text-anchor="middle" fill="#fff" ${font}>1 &amp; 2 BHK · VIRAR WEST</text>
+  <text x="256" y="182" font-size="26" text-anchor="middle" fill="#f5c542" ${deva}>बुकिंग सुरू · स्टेशनपासून ५ मिनिटे</text>`)}
+${slide(1, '#b5121b', `${[0, 1, 2].map((i) => `<path d="M${60 + i * 60} 70 q 34 52 -4 120 q -10 -70 4 -120" fill="${['#f9d71c', '#2e7d32', '#ff7043'][i]}"/>`).join('')}
+  <text x="236" y="120" font-size="50" fill="#f9d71c" ${font}>BINDU</text><text x="236" y="172" font-size="50" fill="#f9d71c" ${font}>MASALE</text>
+  <text x="256" y="250" font-size="28" text-anchor="middle" fill="#fff" ${deva}>घरचा स्वाद, रोज</text>`)}
+${slide(2, '#14181f', `<circle cx="120" cy="144" r="62" fill="#ffb300"/><path d="M82 160 a 38 38 0 0 1 76 0" fill="none" stroke="#14181f" stroke-width="12"/>
+  <text x="208" y="134" font-size="54" fill="#fff" ${font}>SURYA</text><text x="208" y="188" font-size="54" fill="#ffb300" ${font}>SOLAR</text>
+  <text x="256" y="258" font-size="24" text-anchor="middle" fill="#ccc" ${font}>ROOFTOP POWER · 1800 000 0000</text>`)}
+${slide(3, '#f4efe2', `<rect x="0" y="0" width="512" height="56" fill="#c62828"/><text x="256" y="40" font-size="30" text-anchor="middle" fill="#fff" ${font}>SHIKHAR CLASSES</text>
+  <text x="256" y="128" font-size="44" text-anchor="middle" fill="#1a1a1a" ${font}>JEE · NEET · CET</text>
+  <text x="256" y="182" font-size="30" text-anchor="middle" fill="#c62828" ${deva}>प्रवेश सुरू · अंधेरी · बोरिवली</text>
+  <text x="256" y="244" font-size="24" text-anchor="middle" fill="#444" ${font}>NEW BATCHES FROM JUNE</text>`)}
+</svg>`
+
 const displays = Lo.CAB ? [
   ['display-left', led(ledText(DW / 2, 'CHURCHGATE', 66, 'middle', font))],
   ['display-right', led(ledText(18, '12', 70, 'start', font) + ledText(150, 'S', 70, 'middle', font) + ledText(DW - 14, 'चर्चगेट', 64, 'end', deva))],
@@ -490,6 +512,11 @@ const displays = Lo.CAB ? [
   await page.setContent(`<html><body style="margin:0;background:transparent">${insideSvg}</body></html>`)
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: path.join(dir, 'inside.png'), omitBackground: true, clip: { x: 0, y: 0, width: IN.W, height: IN.H } })
+  fs.writeFileSync(path.join(dir, 'tv.svg'), tvSvg)
+  await page.setViewportSize({ width: TV.W, height: TV.H })
+  await page.setContent(`<html><body style="margin:0">${tvSvg}</body></html>`)
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: path.join(dir, 'tv.png'), clip: { x: 0, y: 0, width: TV.W, height: TV.H } })
   fs.writeFileSync(path.join(dir, 'livery.json'), JSON.stringify(liveryInfo, null, 1) + '\n')
   for (const [name, s] of displays) {
     fs.writeFileSync(path.join(dir, `${name}.svg`), s)

@@ -7,7 +7,7 @@ import type { ServiceType } from '../sim/types'
 import { trainStates, type Timetable } from '../sim/simulate'
 import { CoachFleet } from './coach-fleet'
 import { DisplayAtlas, type DisplayService } from './coach-displays'
-import { LAMP_UNIFORMS } from './coach-livery'
+import { LAMP_UNIFORMS, showTvSlide } from './coach-livery'
 import { COACH_TYPES, type CoachModelType, loadCoachModel } from './coach-model'
 import { coachSettings } from './coach-settings'
 import { drawnRakes } from './drawn-rakes'
@@ -166,6 +166,7 @@ export function Fleet({
   useFrame(({ camera, gl, size }) => {
     // Headlights burn day and night on the real stock; the night makes them read.
     LAMP_UNIFORMS.uNight.value = night
+    showTvSlide(simClock.t)
     if (fleet) {
       fleet.showAds = coachSettings.showAds
       fleet.begin(camera)

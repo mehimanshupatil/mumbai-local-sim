@@ -488,6 +488,37 @@ for y in range(-8, 9, 4):
     lt = bpy.data.lights.new('saloon', 'AREA'); lt.energy = 28; lt.size = 1.2; lt.color = (1, 0.97, 0.9)
     lo = bpy.data.objects.new('saloon_light', lt); lo.location = (0, y, ceiling_z(0) - 0.05); scene.collection.objects.link(lo)
 
+# TV screens showing ads (the maintainer: in every class, AC too): in each long bay, one each
+# side in line with the fans, between the bay's two, hung from the ceiling with a screen each
+# way along the coach (textures/tv.png, drawn by textures.mjs; the sim moves them on slide by
+# slide). Every screen is UV'd onto the atlas's first slide (top left).
+TV_W, TV_H, TV_D = 0.56, 0.33, 0.05            # a 24-inch screen's case
+tv_img = bpy.data.images.load(os.path.join(OUT, 'textures', 'tv.png'))
+tm = bpy.data.materials.new('tv_screen'); tm.use_nodes = True
+tnt = tm.node_tree; tb = tnt.nodes['Principled BSDF']; tb.inputs['Roughness'].default_value = 0.25
+tt = tnt.nodes.new('ShaderNodeTexImage'); tt.image = tv_img
+tnt.links.new(tt.outputs['Color'], tb.inputs['Base Color'])
+tnt.links.new(tt.outputs['Color'], tb.inputs['Emission Color']); tb.inputs['Emission Strength'].default_value = 0.6
+M['tv_screen'] = tm
+M['tv_case'] = mat('tv_case', srgb('1b1c1e'), 0.5)
+tbm = bmesh.new(); tuv = tbm.loops.layers.uv.new('UVMap')
+TV_X = FAN_X - 0.12                            # its middle, a little in from the fans' line
+TVS = [(sx, (y0 + y1) / 2) for y0, y1 in BAYS if y1 - y0 > 3 for sx in (1, -1)]
+for sx, y in TVS:
+    xc = sx * TV_X
+    zt = ceiling_z(TV_X + TV_W / 2) - 0.04 - TV_H / 2   # its top just clear of the ceiling's curve
+    box('tv_case', (xc, y, zt), (TV_W, TV_D, TV_H), 'tv_case')
+    tube('tv_mount', (xc, y, zt + TV_H / 2), (xc, y, ceiling_z(TV_X) + 0.02), 0.02, 'tv_case', 8)
+    for face in (1, -1):
+        yf = y + face * (TV_D / 2 + 0.002)
+        # Seen from the face's side (looking along -face), right is -face * x.
+        corners = [(-1, -1, 0, 0.5), (1, -1, 0.5, 0.5), (1, 1, 0.5, 1), (-1, 1, 0, 1)]
+        vs = [tbm.verts.new((xc - face * a * (TV_W - 0.03) / 2, yf, zt + b * (TV_H - 0.03) / 2)) for a, b, _, _ in corners]
+        f = tbm.faces.new(vs)   # counter-clockwise seen from the face's side, so it faces +-y
+        for loop, c in zip(f.loops, corners): loop[tuv].uv = (c[2], c[3])
+if TVS: obj_from_bm(tbm, 'tv_screen', ['tv_screen'])
+print('TV bottom above rail', round(ceiling_z(TV_X + TV_W / 2) - 0.04 - TV_H - (RAIL_Z + 0.08), 3))
+
 # Signs (textures/inside.png, drawn by textures.mjs: our own wording, no emblem), one
 # plate per sign, all in one object UV'd onto the atlas's 4 x 2 tiles: the compartment's
 # kind on the wall above the windows a little into each bay from its doorway, the alarm's

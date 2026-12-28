@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+<g transform="translate(0,0)"><rect width="512" height="288" fill="#16285a"/><g fill="#0e1c40"><rect x="30" y="168" width="60" height="120"/><rect x="100" y="118" width="45" height="170"/><rect x="160" y="193" width="70" height="95"/><rect x="240" y="148" width="50" height="140"/></g>
+  <text x="256" y="92" font-size="52" text-anchor="middle" fill="#f5c542" font-family="Arial, Helvetica, sans-serif" font-weight="bold">SAPNA HEIGHTS</text>
+  <text x="256" y="138" font-size="26" text-anchor="middle" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-weight="bold">1 &amp; 2 BHK · VIRAR WEST</text>
+  <text x="256" y="182" font-size="26" text-anchor="middle" fill="#f5c542" font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif" font-weight="600">बुकिंग सुरू · स्टेशनपासून ५ मिनिटे</text></g>
+<g transform="translate(512,0)"><rect width="512" height="288" fill="#b5121b"/><path d="M60 70 q 34 52 -4 120 q -10 -70 4 -120" fill="#f9d71c"/><path d="M120 70 q 34 52 -4 120 q -10 -70 4 -120" fill="#2e7d32"/><path d="M180 70 q 34 52 -4 120 q -10 -70 4 -120" fill="#ff7043"/>
+  <text x="236" y="120" font-size="50" fill="#f9d71c" font-family="Arial, Helvetica, sans-serif" font-weight="bold">BINDU</text><text x="236" y="172" font-size="50" fill="#f9d71c" font-family="Arial, Helvetica, sans-serif" font-weight="bold">MASALE</text>
+  <text x="256" y="250" font-size="28" text-anchor="middle" fill="#fff" font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif" font-weight="600">घरचा स्वाद, रोज</text></g>
+<g transform="translate(0,288)"><rect width="512" height="288" fill="#14181f"/><circle cx="120" cy="144" r="62" fill="#ffb300"/><path d="M82 160 a 38 38 0 0 1 76 0" fill="none" stroke="#14181f" stroke-width="12"/>
+  <text x="208" y="134" font-size="54" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-weight="bold">SURYA</text><text x="208" y="188" font-size="54" fill="#ffb300" font-family="Arial, Helvetica, sans-serif" font-weight="bold">SOLAR</text>
+  <text x="256" y="258" font-size="24" text-anchor="middle" fill="#ccc" font-family="Arial, Helvetica, sans-serif" font-weight="bold">ROOFTOP POWER · 1800 000 0000</text></g>
+<g transform="translate(512,288)"><rect width="512" height="288" fill="#f4efe2"/><rect x="0" y="0" width="512" height="56" fill="#c62828"/><text x="256" y="40" font-size="30" text-anchor="middle" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-weight="bold">SHIKHAR CLASSES</text>
+  <text x="256" y="128" font-size="44" text-anchor="middle" fill="#1a1a1a" font-family="Arial, Helvetica, sans-serif" font-weight="bold">JEE · NEET · CET</text>
+  <text x="256" y="182" font-size="30" text-anchor="middle" fill="#c62828" font-family="Kohinoor Devanagari, Devanagari Sangam MN, sans-serif" font-weight="600">प्रवेश सुरू · अंधेरी · बोरिवली</text>
+  <text x="256" y="244" font-size="24" text-anchor="middle" fill="#444" font-family="Arial, Helvetica, sans-serif" font-weight="bold">NEW BATCHES FROM JUNE</text></g>
+</svg>
