@@ -1,177 +1,286 @@
-import { useCallback, useEffect, useMemo } from 'react'
-import { InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { TrackLayout } from '../data/track-layout'
-import type { NetworkData } from '../data/network-types'
-import { trackRibbonGeometry } from './track-ribbon'
-import { TRACK_SPACING_M } from './config'
-import { trackOffsetAt } from './rake-geometry'
+import { useEffect, useMemo, useState } from 'react'
+import { Group, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { SEA_LEVEL_Y } from './config'
 import type { Heightfield } from './heightfield'
-import type { Projection } from './projection'
-import { buildTrainTrack, poseAt, trackOffsetsAt } from './track-geometry'
 import type { Crossing } from './railway-context'
+import { bridgeKind, planBridge, type SpanKind } from './bridge-layout'
+import { setBridgeZones, type BridgeZone } from './bridge-zones'
 
 /*
- * The crossings are OSM's own rail bridges (railway-context.ts, #51): where
- * each really is along the line and what it crosses. They replace spans
- * found by sampling the terrain for low ground (ticket #19), which put
- * Mahim's 600 m south of its real bridge over the Mithi and Vaitarna's 5 km
- * short of its two real bridges, Tansa's and Vaitarna's. The rail rides its
- * embanked height (`railY`) regardless; a crossing only says where to draw
- * a deck and piers down to the ground or water under it instead of the
- * structureless embankment.
+ * The railway's bridges (#122): OSM's rail bridges (railway-context.ts, #51), from our
+ * own bridge kit (`pnpm bake:bridges`). Each is built as its kind (bridge-layout.ts):
+ * precast slabs, plate girders, a river's old and new girder bridges, or a creek's
+ * concrete deck, cut into equal spans along OSM's bridge ways, each span stretched
+ * between its two joints, a pier under each joint down to the water or the ground, an
+ * abutment at each end. The rail rides its embanked height (`railY`) regardless; over
+ * open-deck girders the near track leaves out its ballast and concrete sleepers
+ * (bridge-zones.ts), the girders' own steel sleepers lying on them; the decks carry
+ * the ballast.
  */
 
-/**
- * Deck girder slab thickness, hung just beneath the (unchanged) rail height.
- * These are shallow tidal crossings, not deep water — real clearance between
- * the embanked rail height and the ground/water below is often only the
- * ~6 m embankment itself (see heightfield.ts's EMBANKMENT_M), so this
- * has to stay well under that or the girder ends up planted in the ground
- * with no visible pier at all.
- */
-const GIRDER_THICKNESS_M = 1.5
-/** Piers always render at least this tall, even where the real clearance
- * above the ground/water is thin, so a shallow crossing still reads as a
- * bridge instead of a sliver fused into the terrain. */
-const MIN_PIER_HEIGHT_M = 1.5
-/** Extra width either side of the running tracks, like a real deck overhang. */
-const DECK_MARGIN_M = TRACK_SPACING_M
-/** Along-track sampling for the deck ribbon — dense enough to follow the curve. */
-const DECK_SAMPLE_STEP_M = 20
-/** Along-track spacing between pier bents. */
-const PIER_SPACING_M = 30
-const PIER_THICKNESS_M = 2.5
-const DECK_COLOR = '#8a8f92'
-const PIER_COLOR = '#6b7075'
-
-/**
- * Tracks further apart than this cross on separate bridges: Vasai Creek's
- * pairs are ~25 m apart, each pair on its own spans.
- */
-const SEPARATE_BRIDGE_GAP_M = 10
-
-/**
- * The decks a crossing needs: one per group of Tracks that cross together,
- * grouped where they are at mid-crossing, each following its Tracks along.
- */
-function deckGroups(
-  layout: TrackLayout,
-  crossing: { fromM: number; toM: number },
-): { centreAt: (m: number) => number; widthM: number }[] {
-  const mid = (crossing.fromM + crossing.toM) / 2
-  const offsets = trackOffsetsAt(layout, mid)
-  const groups: number[][] = [[0]]
-  for (let t = 1; t < offsets.length; t++) {
-    if (offsets[t] - offsets[t - 1] > SEPARATE_BRIDGE_GAP_M) groups.push([t])
-    else groups[groups.length - 1].push(t)
+const base = `${import.meta.env.BASE_URL}models/bridges/`
+const PIECES = ['span', 'pier-cap', 'pier', 'abutment', 'creek-span', 'creek-cap', 'creek-column', 'creek-drum', 'slab-span', 'slab-cap', 'slab-pier', 'stone-pier'] as const
+type Piece = (typeof PIECES)[number]
+interface BridgeKit {
+  pieces: {
+    span: { length: number }
+    'pier-cap': { bottom: number; seat: number }
+    abutment: { width: number }
+    'creek-span': { length: number; width: number }
+    'creek-cap': { bottom: number }
+    'creek-drum': { above: number }
+    'slab-span': { length: number; width: number }
+    'slab-cap': { bottom: number }
   }
-  return groups.map((g) => {
-    const lo = g[0]
-    const hi = g[g.length - 1]
-    return {
-      centreAt: (m: number) => (trackOffsetAt(layout, lo, m) + trackOffsetAt(layout, hi, m)) / 2,
-      widthM: offsets[hi] - offsets[lo] + DECK_MARGIN_M,
-    }
+}
+interface Part {
+  mesh: Mesh
+  own: Matrix4
+}
+interface Kitset {
+  kit: BridgeKit
+  pieces: Map<Piece, Part[]>
+}
+
+/** Rail top above the rail foot (the kit's z 0): the track kit's rail, public/models/track/kit.json. */
+const RAIL_H_M = 0.3877 - 0.2157
+/** How far a pier or abutment reaches below the water or ground it stands in. */
+const SUNK_M = 1.0
+/** Shortest a pier or abutment is drawn, where the deck nearly touches the ground. */
+const MIN_BODY_M = 0.5
+/** Half the width of the deck a Track's bridge covers, for the near track's ballast. */
+const DECK_HALF_M = 2.4
+
+function parts(root: Object3D): Part[] {
+  root.updateMatrixWorld(true)
+  const inv = new Matrix4().copy(root.matrixWorld).invert()
+  const out: Part[] = []
+  root.traverse((o) => {
+    if (o instanceof Mesh) out.push({ mesh: o, own: new Matrix4().copy(inv).multiply(o.matrixWorld) })
   })
+  return out
+}
+
+let kitsetLoad: Promise<Kitset> | null = null
+function loadKitset(): Promise<Kitset> {
+  kitsetLoad ??= (async () => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    const [kit, ...scenes] = await Promise.all([
+      fetch(`${base}kit.json`).then((r) => r.json() as Promise<BridgeKit>),
+      ...PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)),
+    ])
+    return { kit, pieces: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])) }
+  })()
+  return kitsetLoad
+}
+
+/** One piece where it stands: at (x, y, z), its +y along heading, stretched along, down and across. */
+interface Placed {
+  x: number
+  y: number
+  z: number
+  heading: number
+  along: number
+  down: number
+  across?: number
+}
+
+/** Ways closer than this at mid-crossing share one creek deck: Vasai's pairs, each pair ~25 m from the next. */
+const SAME_DECK_M = 7
+/** A creek deck's width beyond its outer tracks' centres: the cess, the kerbs and railings. */
+const CREEK_DECK_MARGIN_M = 6.4
+/** A slab deck's width beyond its outer tracks' centres: the ballast shoulders (3 m each side) and walls. */
+const SLAB_DECK_MARGIN_M = 6.6
+
+type P = [number, number]
+/** A polyline measured along: the point and heading at s metres from its start. */
+function measured(pts: P[]) {
+  const cum = [0]
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  const length = cum[cum.length - 1]
+  const at = (s: number): P => {
+    const c = Math.max(0, Math.min(length, s))
+    let i = 1
+    while (i < cum.length - 1 && cum[i] < c) i++
+    const t = (c - cum[i - 1]) / (cum[i] - cum[i - 1] || 1)
+    return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]
+  }
+  return { length, at }
+}
+
+type Line = ReturnType<typeof measured>
+/**
+ * The crossing's ways in groups side by side (closer than SAME_DECK_M at mid-crossing),
+ * each with a line down its middle (the group's longest way, shifted there), how far apart
+ * its outer tracks are, and its middle.
+ */
+function decks(ways: P[][]): { ways: number[]; line: Line; spread: number; mid: P }[] {
+  const lines = ways.map((w) => measured(w))
+  const mids = lines.map((m) => m.at(m.length / 2))
+  const seen = new Set<number>()
+  const out: { ways: number[]; line: Line; spread: number; mid: P }[] = []
+  for (let i = 0; i < ways.length; i++) {
+    if (seen.has(i)) continue
+    const group = ways.map((_, j) => j).filter((j) => !seen.has(j) && Math.hypot(mids[j][0] - mids[i][0], mids[j][1] - mids[i][1]) < SAME_DECK_M)
+    group.forEach((j) => seen.add(j))
+    const base = group.reduce((a, j) => (lines[j].length > lines[a].length ? j : a), group[0])
+    const mid: P = [group.reduce((t, j) => t + mids[j][0], 0) / group.length, group.reduce((t, j) => t + mids[j][1], 0) / group.length]
+    const cx = mid[0] - mids[base][0]
+    const cz = mid[1] - mids[base][1]
+    const spread = Math.max(0, ...group.map((j) => Math.hypot(mids[j][0] - mid[0], mids[j][1] - mid[1]) * 2))
+    out.push({ ways: group, line: measured(ways[base].map(([x, z]) => [x + cx, z + cz] as P)), spread, mid })
+  }
+  return out
 }
 
 export function Bridges({
-  network,
-  layout,
-  projection,
   heightfield,
   crossings,
 }: {
-  network: NetworkData
-  /** Where each Track really is (`pnpm bake:tracks`). */
-  layout: TrackLayout
-  projection: Projection
   heightfield: Heightfield
-  /** OSM's rail bridges along the line; none until they have loaded. */
+  /** OSM's rail bridges along the line, each with its tracks' own ways; none until they have loaded. */
   crossings: Crossing[]
 }) {
-  const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [network, projection])
+  const [kitset, setKitset] = useState<Kitset | null>(null)
+  useEffect(() => {
+    loadKitset()
+      .then(setKitset)
+      .catch((err) => console.error('bridge kit failed to load:', err))
+  }, [])
 
-  const decks = useMemo(
-    () =>
-      crossings.flatMap((c) =>
-        deckGroups(layout, c).map((g, k) => {
-          const points: [number, number, number][] = []
-          const at = (m: number) => {
-            const pose = poseAt(centerTrack, m)
-            const off = g.centreAt(m)
-            const x = pose.x - Math.cos(pose.angleRad) * off
-            const z = pose.z + Math.sin(pose.angleRad) * off
-            points.push([x, heightfield.railY(x, z) - GIRDER_THICKNESS_M, z])
+  const placed = useMemo(() => {
+    if (!kitset) return null
+    const K = kitset.kit.pieces
+    const out = Object.fromEntries(PIECES.map((p) => [p, [] as Placed[]])) as Record<Piece, Placed[]>
+    const zones: BridgeZone[] = []
+    const heading = (a: P, b: P) => Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]))
+    const foot = (x: number, z: number) => heightfield.railY(x, z) - RAIL_H_M
+    const floor = (x: number, z: number) => Math.min(heightfield.sceneY(x, z), SEA_LEVEL_Y) - SUNK_M
+    // An abutment at each end of a run, its face toward the span; `across` stretches it to the deck.
+    const abutments = (line: Line, across: number) => {
+      for (const [s, toward] of [
+        [0, 1],
+        [line.length, line.length - 1],
+      ] as const) {
+        const [x, z] = line.at(s)
+        const top = foot(x, z) - 0.02
+        out.abutment.push({ x, y: top, z, heading: heading([x, z], line.at(toward)), along: 1, down: Math.max(MIN_BODY_M, top - floor(x, z)), across })
+      }
+    }
+    // Each span of a run, from joint to joint, at the rail foot over its middle.
+    const spans = (line: Line, kind: SpanKind, piece: Piece, length: number, extra: Partial<Placed> = {}) => {
+      const plan = planBridge(0, line.length, kind)
+      for (const s of plan.spans) {
+        const a = line.at(s.fromM)
+        const b = line.at(s.toM)
+        const y = foot((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        out[piece].push({ x: a[0], y, z: a[1], heading: heading(a, b), along: Math.hypot(b[0] - a[0], b[1] - a[1]) / length, down: 1, ...extra })
+      }
+      return plan
+    }
+    const joint = (line: Line, m: number) => {
+      const [x, z] = line.at(m)
+      return { x, z, y: foot(x, z), heading: heading(line.at(m - 1), line.at(m + 1)) }
+    }
+    for (const c of crossings) {
+      const kind = bridgeKind(c.name, c.toM - c.fromM)
+      if (kind === 'creek' || kind === 'slab') {
+        // One deck across each group of tracks side by side: a creek's on drum piers
+        // (Vasai creek), a short bridge's of precast slabs on wall piers.
+        for (const d of decks(c.ways)) {
+          if (kind === 'creek') {
+            const across = (d.spread + CREEK_DECK_MARGIN_M) / K['creek-span'].width
+            const plan = spans(d.line, kind, 'creek-span', K['creek-span'].length, { across })
+            for (const m of plan.piers) {
+              const j = joint(d.line, m)
+              out['creek-cap'].push({ ...j, along: 1, down: 1, across })
+              const base = Math.max(heightfield.sceneY(j.x, j.z), SEA_LEVEL_Y)
+              out['creek-drum'].push({ ...j, y: base, along: 1, down: 1 })
+              const top = j.y + K['creek-cap'].bottom
+              out['creek-column'].push({ ...j, y: top, along: 1, down: Math.max(MIN_BODY_M, top - (base + K['creek-drum'].above)) })
+            }
+            abutments(d.line, (d.spread + CREEK_DECK_MARGIN_M) / K.abutment.width)
+          } else {
+            const across = (d.spread + SLAB_DECK_MARGIN_M) / K['slab-span'].width
+            const plan = spans(d.line, kind, 'slab-span', K['slab-span'].length, { across })
+            for (const m of plan.piers) {
+              const j = joint(d.line, m)
+              out['slab-cap'].push({ ...j, along: 1, down: 1, across })
+              const top = j.y + K['slab-cap'].bottom
+              out['slab-pier'].push({ ...j, y: top, along: 1, down: Math.max(MIN_BODY_M, top - floor(j.x, j.z)), across })
+            }
+            abutments(d.line, (d.spread + SLAB_DECK_MARGIN_M) / K.abutment.width)
           }
-          for (let m = c.fromM; m < c.toM; m += DECK_SAMPLE_STEP_M) at(m)
-          at(c.toM)
-          return { id: `${c.id}-${k}`, geo: trackRibbonGeometry(points, g.widthM) }
-        }),
-      ),
-    [crossings, layout, centerTrack, heightfield],
-  )
+        }
+        continue
+      }
+      // Open-deck plate girders under each track's own way: Mahim's, or on a river the
+      // longer, deeper girders of an old bridge on masonry piers beside a new one on
+      // concrete (Vaitarna). Which of the two is the old one OSM does not say: the
+      // western, a guess.
+      const groups = decks(c.ways)
+      const oldWays = kind === 'river' && groups.length > 1 ? groups.reduce((a, g) => (g.mid[0] < a.mid[0] ? g : a)).ways : []
+      c.ways.forEach((way, w) => {
+        const line = measured(way)
+        const plan = planBridge(0, line.length, kind)
+        const deep = Math.max(1, line.length / plan.spans.length / K.span.length)
+        spans(line, kind, 'span', K.span.length, { down: deep })
+        for (const s of plan.spans) zones.push({ a: line.at(s.fromM), b: line.at(s.toM), half: DECK_HALF_M })
+        const seatDrop = K['pier-cap'].seat * (deep - 1)
+        for (const m of plan.piers) {
+          const j = joint(line, m)
+          out['pier-cap'].push({ ...j, y: j.y + seatDrop, along: 1, down: 1 })
+          const top = j.y + seatDrop + K['pier-cap'].bottom
+          out[oldWays.includes(w) ? 'stone-pier' : 'pier'].push({ ...j, y: top, along: 1, down: Math.max(MIN_BODY_M, top - floor(j.x, j.z)) })
+        }
+        abutments(line, 1)
+      })
+    }
+    return { out, zones }
+  }, [kitset, crossings, heightfield])
 
-  const piers = useMemo(
-    () =>
-      crossings.flatMap((c) =>
-        deckGroups(layout, c).flatMap((g, k) => {
-          const bents: { x: number; z: number; angleRad: number; top: number; height: number }[] = []
-          for (let m = c.fromM; m <= c.toM; m += PIER_SPACING_M) {
-            const pose = poseAt(centerTrack, m)
-            const off = g.centreAt(m)
-            const x = pose.x - Math.cos(pose.angleRad) * off
-            const z = pose.z + Math.sin(pose.angleRad) * off
-            const top = heightfield.railY(x, z) - GIRDER_THICKNESS_M
-            const ground = heightfield.sceneY(x, z)
-            const height = Math.max(MIN_PIER_HEIGHT_M, top - ground)
-            bents.push({ x, z, angleRad: pose.angleRad, top, height })
-          }
-          return bents.map((b, i) => ({ id: `${c.id}-${k}-${i}`, bent: b, deckWidth: g.widthM }))
-        }),
-      ),
-    [crossings, layout, centerTrack, heightfield],
-  )
+  useEffect(() => {
+    setBridgeZones(placed?.zones ?? [])
+  }, [placed])
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    // Dev affordance, like window.simClock: each bridge, its kind and where it is, to aim a camera at.
+    ;(window as unknown as { bridges: unknown }).bridges = crossings.map((c) => {
+      const w = measured(c.ways[0])
+      const [x, z] = w.at(w.length / 2)
+      return { id: c.id, name: c.name, lengthM: Math.round(c.toM - c.fromM), kind: bridgeKind(c.name, c.toM - c.fromM), ways: c.ways.length, x, z }
+    })
+  }, [crossings])
 
-  // One draw for every deck and one for every pier: there are hundreds.
-  const deck = useMemo(() => (decks.length ? mergeGeometries(decks.map((d) => d.geo)) : null), [decks])
-  useEffect(() => () => deck?.dispose(), [deck])
-  const pierMatrices = useMemo(() => {
+  const group = useMemo(() => {
+    const g = new Group()
+    g.name = 'bridges'
+    if (!kitset || !placed) return g
+    const m4 = new Matrix4()
+    const pos = new Vector3()
     const q = new Quaternion()
+    const scale = new Vector3()
     const up = new Vector3(0, 1, 0)
-    return piers.map(({ bent, deckWidth }) =>
-      new Matrix4().compose(
-        new Vector3(bent.x, bent.top - bent.height / 2, bent.z),
-        q.setFromAxisAngle(up, bent.angleRad),
-        new Vector3(deckWidth * 0.7, bent.height, PIER_THICKNESS_M),
-      ),
-    )
-  }, [piers])
-  const setPiers = useCallback(
-    (mesh: InstancedMesh | null) => {
-      if (!mesh) return
-      pierMatrices.forEach((m, i) => mesh.setMatrixAt(i, m))
-      mesh.count = pierMatrices.length
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.computeBoundingSphere()
-    },
-    [pierMatrices],
-  )
+    for (const piece of PIECES) {
+      const list = placed.out[piece]
+      if (!list.length) continue
+      for (const part of kitset.pieces.get(piece) ?? []) {
+        const inst = new InstancedMesh(part.mesh.geometry, part.mesh.material, list.length)
+        list.forEach((p, i) => {
+          // Blender's y (along) is three's -z, its z (up) three's y.
+          m4.compose(pos.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.heading), scale.set(p.across ?? 1, p.down, p.along))
+          inst.setMatrixAt(i, m4.multiply(part.own))
+        })
+        inst.computeBoundingSphere()
+        inst.name = `bridges:${piece}`
+        g.add(inst)
+      }
+    }
+    return g
+  }, [kitset, placed])
+  useEffect(() => () => group.children.forEach((c) => (c as InstancedMesh).dispose()), [group])
 
-  return (
-    <group>
-      {deck && (
-        <mesh geometry={deck}>
-          <meshStandardMaterial color={DECK_COLOR} roughness={0.85} />
-        </mesh>
-      )}
-      {pierMatrices.length > 0 && (
-        <instancedMesh key={pierMatrices.length} args={[undefined, undefined, pierMatrices.length]} ref={setPiers}>
-          <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial color={PIER_COLOR} roughness={0.9} />
-        </instancedMesh>
-      )}
-    </group>
-  )
+  return <primitive object={group} />
 }

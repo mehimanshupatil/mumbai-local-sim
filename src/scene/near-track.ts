@@ -85,6 +85,8 @@ export function buildCell(
   index: RailsIndex,
   kit: Kit,
   railY: (x: number, z: number) => number,
+  /** Where a bridge's open deck carries the track: no ballast or concrete sleepers there (#122). */
+  bridged: (x: number, z: number) => boolean = () => false,
 ): CellTrack {
   const out: CellTrack = {
     rails: { positions: [], indices: [] },
@@ -115,7 +117,20 @@ export function buildCell(
   for (const c of routes) {
     const run = resample(c.points, SAMPLE_M)
     const ys = run.map(([x, z]) => railY(x, z))
-    sweep(run, ys, BALLAST_PROFILE, [out.ballast], () => 0)
+    // The ballast in runs off the bridges, each one sample onto a bridge's end so it meets the abutment.
+    const off = run.map(([x, z]) => !bridged(x, z))
+    for (let i = 0; i < run.length; ) {
+      if (!off[i]) {
+        i++
+        continue
+      }
+      let j = i
+      while (j + 1 < run.length && off[j + 1]) j++
+      const a = Math.max(0, i - 1)
+      const b = Math.min(run.length - 1, j + 1)
+      if (b > a) sweep(run.slice(a, b + 1), ys.slice(a, b + 1), BALLAST_PROFILE, [out.ballast], () => 0)
+      i = j + 1
+    }
     const meta = index.routes[c.id]
     // Sleepers at every pitch of the whole route's length, so chunks meet without a seam.
     let s = c.s0
@@ -139,6 +154,7 @@ export function buildCell(
           shift = (Math.sign(lat) * (reach - baseLen / 2)) / 2
         }
         const t = (q - s) / d
+        if (bridged(ax + (bx - ax) * t, az + (bz - az) * t)) continue
         out.sleepers.push(
           ax + (bx - ax) * t,
           ys[i - 1] + (ys[i] - ys[i - 1]) * t - top,

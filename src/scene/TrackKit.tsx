@@ -35,6 +35,7 @@ import { decodeBlock, type Block, type RailsIndex } from '../data/rails-blocks'
 import { BALLAST_COLOR } from './StationDressing'
 import type { Heightfield } from './heightfield'
 import { buildCell, cellKey, CELL_M, type Kit, type Strip } from './near-track'
+import { bridgeZones, onBridge } from './bridge-zones'
 import { holedForNearTrack, nearTrackDisc } from './near-track-disc'
 
 /** How far from the camera real track is drawn. */
@@ -141,6 +142,8 @@ export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
     blocks: new Map<string, Map<string, CellTrackRaw> | 'loading'>(),
     cells: new Map<string, Cell>(),
     furniture: null as { centre: P; dispose: () => void } | null,
+    /** bridgeZones.version the cells were built with. */
+    bridges: bridgeZones.version,
   })
 
   useEffect(
@@ -184,7 +187,7 @@ export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
     const [cx, cz] = key.split(',').map(Number)
     const block = s.blocks.get(blockOf(cx, cz, ks.index.blockM))
     const raw = block && block !== 'loading' ? block.get(key) : undefined
-    const track = buildCell(raw?.rails ?? [], raw?.routes ?? [], ks.index, ks.kit, heightfield.railY)
+    const track = buildCell(raw?.rails ?? [], raw?.routes ?? [], ks.index, ks.kit, heightfield.railY, onBridge)
     const group = new Group()
     const owned: { dispose(): void }[] = []
     for (const [strip, m] of [
@@ -311,6 +314,12 @@ export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
       return
     }
     const ks = s.kitset
+    // The bridges placed since these cells were built: build them again without ballast there.
+    if (s.bridges !== bridgeZones.version) {
+      s.bridges = bridgeZones.version
+      for (const c of s.cells.values()) c.dispose()
+      s.cells.clear()
+    }
     const bm = ks.index.blockM
     // The blocks under the disc and a margin (a chunk may start up to 200 m back), fetched once.
     const reach = NEAR_M + CELL_M + 200

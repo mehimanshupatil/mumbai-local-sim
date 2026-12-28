@@ -299,7 +299,12 @@ export interface Crossing {
   name: string | null
   fromM: number
   toM: number
+  /** Each track's own bridge way over it, as OSM maps them, in scene metres (#122). */
+  ways: Point[][]
 }
+
+/** An OSM rail way carried on a bridge. */
+export const isBridge = (t: ContextCollection['features'][number]['properties']): boolean => !!t.bridge && t.bridge !== 'no'
 
 function distanceToSegment(p: Point, a: Point, b: Point): number {
   const sx = b[0] - a[0]
@@ -331,10 +336,10 @@ export function crossings(
   projection: Projection,
   locate: ReturnType<typeof corridorLocator>,
 ): Crossing[] {
-  const spans: { fromM: number; toM: number; mid: Point; name: string | null }[] = []
+  const spans: { fromM: number; toM: number; mid: Point; name: string | null; pts: Point[] }[] = []
   for (const f of railway.features) {
     const t = f.properties
-    if (t.railway !== 'rail' || !t.bridge || t.bridge === 'no' || t.service) continue
+    if (t.railway !== 'rail' || !isBridge(t) || t.service) continue
     for (const line of lines(f.geometry)) {
       const pts = line.map((p) => projection.toScene(p as [number, number]))
       const ends = [pts[0], pts[pts.length - 1]].map((p) => locate(p[0], p[1]))
@@ -343,7 +348,7 @@ export function crossings(
       const toM = Math.max(ends[0].chainageM, ends[1].chainageM)
       if (toM - fromM < MIN_BRIDGE_M) continue
       const name = typeof t['bridge:name'] === 'string' ? (t['bridge:name'] as string) : null
-      spans.push({ fromM, toM, mid: pts[Math.floor(pts.length / 2)], name })
+      spans.push({ fromM, toM, mid: pts[Math.floor(pts.length / 2)], name, pts })
     }
   }
   spans.sort((a, b) => a.fromM - b.fromM)
@@ -381,6 +386,6 @@ export function crossings(
       own ??
       group.map((s) => waters.find((w) => inside(s.mid, w.ring))?.name ?? riverNear(s.mid)).find(Boolean) ??
       null
-    return { id: `bridge-${Math.round(fromM)}`, name: over, fromM, toM }
+    return { id: `bridge-${Math.round(fromM)}`, name: over, fromM, toM, ways: group.map((s) => s.pts) }
   })
 }

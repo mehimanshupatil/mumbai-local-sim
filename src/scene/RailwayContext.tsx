@@ -19,6 +19,7 @@ import {
   footbridgeWays,
   platformOutlines,
   osmRails,
+  isBridge,
   type Crossing,
   type PlatformOutline,
 } from './railway-context'
@@ -45,6 +46,8 @@ const TILE_SAMPLES = 150
 
 export interface RailwayContextData {
   rails: [number, number][][]
+  /** The rails not on a bridge, for the ballast strips. */
+  groundRails: [number, number][][]
   platforms: PlatformOutline[]
   crossings: Crossing[]
   /** Stations OSM maps platforms at; the rest keep the derived ones. */
@@ -99,6 +102,8 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
     const rails = osmRails(layers.railway, projection)
     return {
       rails,
+      // The rails on solid ground: a bridge's own deck carries the rest (#122), no ballast under it.
+      groundRails: osmRails(layers.railway, projection, (t) => !isBridge(t)),
       bridges: layers.footbridges && layers.fobKit ? stationBridges(platforms, rails, footbridgeWays(layers.footbridges, projection), layers.fobKit, layers.stationKit ?? undefined) : [],
       fobKit: layers.fobKit,
       platforms,
@@ -211,15 +216,18 @@ export function RailwayContext({
     }
     const lifted = (run: [number, number][], lift: number) =>
       run.map(([x, z]) => [x, heightfield.railY(x, z) + lift, z] as [number, number, number])
-    for (const run of context.rails) {
-      // Long rails are cut at tile edges, overlapping a sample so the pieces meet.
+    // Long rails are cut at tile edges, overlapping a sample so the pieces meet.
+    for (const run of context.rails)
       for (let a = 0; a < run.length - 1; a += TILE_SAMPLES) {
         const piece = run.slice(a, Math.min(run.length, a + TILE_SAMPLES + 1))
-        const t = tile(piece[0])
-        t.rails.push(trackRibbonGeometry(lifted(piece, TRACK_LIFT)))
-        t.ballast.push(trackRibbonGeometry(lifted(piece, -BALLAST_DEPTH_M), BALLAST_STRIP_W))
+        tile(piece[0]).rails.push(trackRibbonGeometry(lifted(piece, TRACK_LIFT)))
       }
-    }
+    // The ballast only where the rails are on the ground: a bridge's deck is open over the water.
+    for (const run of context.groundRails)
+      for (let a = 0; a < run.length - 1; a += TILE_SAMPLES) {
+        const piece = run.slice(a, Math.min(run.length, a + TILE_SAMPLES + 1))
+        tile(piece[0]).ballast.push(trackRibbonGeometry(lifted(piece, -BALLAST_DEPTH_M), BALLAST_STRIP_W))
+      }
     for (const p of context.platforms) tile(p.ring[0]).platforms.push(platformSlab(p.ring, heightfield, faceIsPainted(p.stationId) ? FACE : TOP))
     const merge = (parts: BufferGeometry[]) => {
       if (!parts.length) return null
