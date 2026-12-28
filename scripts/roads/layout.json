@@ -1,0 +1,32 @@
+{
+  "_": "Our own road surfaces (#116, scripts/roads/kit.py). Colours as sRGB hex, read off the look of Mumbai's streets, not from any one photo. Sizes in metres.",
+  "SKY": 1.25,
+  "SAMPLES": 24,
+  "CONCRETE": {
+    "_": "A cement concrete road: pale grey, fine aggregate showing, grooves brushed across it (tine: their spacing), hairline cracks, oil stains.",
+    "size": 4.0,
+    "px": 1024,
+    "dark": "8f8b83",
+    "light": "a7a39a",
+    "tine": 0.025,
+    "crack": "5f5c56",
+    "stain": "6d6a64"
+  },
+  "PAVING": {
+    "_": "A footpath's concrete pavers, 200 x 100 mm in stretcher bond, mostly grey, some darker, a few red, grime in the joints.",
+    "block": [0.2, 0.1],
+    "joint": 0.008,
+    "height": 0.06,
+    "bevel": 0.006,
+    "settle": 0.004,
+    "cols": 12,
+    "rows": 24,
+    "px": 1024,
+    "joint_colour": "3c3a35",
+    "colours": [
+      ["grey", "a29d93", 0.7],
+      ["dark", "7f7b73", 0.18],
+      ["red", "93594a", 0.12]
+    ]
+  }
+}

@@ -16,6 +16,7 @@ import type { Geometry, Position } from 'geojson'
 import type { ContextCollection, ContextProperties } from '../data/context'
 import type { Projection } from './projection'
 import { subwayFloor, underDeck, type Subway } from './subway-layout'
+import { ROAD_CODE, ROAD_KIT, roadCode } from './road-kit'
 
 /** Side of the square the city is built and drawn a piece at a time. */
 export const CITY_TILE_M = 500
@@ -207,7 +208,8 @@ const rgb = (hex: string): [number, number, number] => {
 const WALLS = ['#d9d4c7', '#cfc8b8', '#bdb6a6', '#e4ded1', '#c9c2b4', '#d8ccb3', '#b8b3a9', '#e0d5bd', '#c6cdcc', '#d9c6b5', '#cfd2c4', '#a9a49a'].map(rgb)
 /** Flat roofs: grey concrete, and here and there a blue tarpaulin. */
 const ROOFS = ['#8f8b84', '#9a958b', '#7f7c76', '#a39d92', '#88857f', '#8d8a80', '#4f6f8f', '#999287'].map(rgb)
-const ROAD_COLOURS = { main: rgb('#363638'), minor: rgb('#4a4945'), foot: rgb('#857d70') }
+/** Mumbai's roads are mostly cement concrete now (#116): pale grey, the smaller ones older and dirtier. */
+const ROAD_COLOURS = { main: rgb('#96928a'), minor: rgb('#8a8780'), foot: rgb('#857d70') }
 const GREEN_COLOURS: Record<string, [number, number, number]> = {
   park: rgb('#6c8a47'),
   garden: rgb('#6c8a47'),
@@ -259,6 +261,12 @@ export interface CityRoad {
   shade?: number[]
   /** Its class, bigger the more important (ROAD_RANK): 0 a footway, 1 a lane, up to 7 a motorway. */
   rank: number
+  /** One way (`oneway=yes`): its lanes all run with it, and on a main road its right side is a dual carriageway's median. */
+  oneway?: boolean
+  /** How far along its whole way its first point is, metres, so its dashes carry on across tiles. */
+  along0?: number
+  /** Where other roads meet it, along its whole way: how far, the half width of the widest that meets it there, and its rank. */
+  junctions?: { at: number; reach: number; rank: number }[]
 }
 
 export interface CityGreen {
@@ -559,8 +567,54 @@ export function* prepareCitySteps(
       for (const k of keys) ends.set(k, Math.max(ends.get(k) ?? -Infinity, top))
     }
 
+  // Where ways meet: each node, with the ways through it, their half widths and ranks.
+  const meets = new Map<string, { w: Way; half: number; rank: number; i: number }[]>()
+  const rankOf = (p: ContextProperties) => (p.highway === 'pedestrian' ? 0 : (ROAD_RANK[p.highway] ?? 1))
   for (const w of ways) {
     if (step()) yield
+    const seen = new Set<string>()
+    w.points.forEach((q, i) => {
+      const k = endKey(q)
+      if (seen.has(k)) return
+      seen.add(k)
+      let list = meets.get(k)
+      if (!list) meets.set(k, (list = []))
+      list.push({ w, half: roadWidth(w.p) / 2, rank: rankOf(w.p), i })
+    })
+  }
+
+  for (const w of ways) {
+    if (step()) yield
+    const junctions: { at: number; reach: number; rank: number }[] = []
+    {
+      let at = 0
+      for (let i = 0; i < w.points.length; i++) {
+        if (i) at += Math.hypot(w.points[i][0] - w.points[i - 1][0], w.points[i][1] - w.points[i - 1][1])
+        let reach = 0
+        let rank = -1
+        // How far along this way the other's edge (and footpath) reaches, at this way's own edge: further the shallower they meet.
+        const dir = (pts: XZ[], k: number): XZ => {
+          const a = pts[Math.max(0, k - 1)]
+          const b = pts[Math.min(pts.length - 1, k + 1)]
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+          return [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+        }
+        const d = dir(w.points, i)
+        const own = roadWidth(w.p) / 2 + walkOf(rankOf(w.p))
+        for (const o of meets.get(endKey(w.points[i])) ?? [])
+          if (o.w !== w) {
+            const e = dir(o.w.points, o.i)
+            // The same road carrying on as another way, nearly straight: no junction.
+            const cross = Math.abs(d[0] * e[1] - d[1] * e[0])
+            if (cross < ROAD_KIT.straightSin) continue
+            const sin = Math.max(ROAD_KIT.minSin, cross)
+            const cos = Math.abs(d[0] * e[0] + d[1] * e[1])
+            reach = Math.max(reach, (o.half + walkOf(o.rank)) / sin + (own * cos) / sin)
+            rank = Math.max(rank, o.rank)
+          }
+        if (rank >= 0) junctions.push({ at, reach, rank })
+      }
+    }
     const pts = resample(w.points, ROAD_STEP_M)
     const lift = ROAD_LIFT_M + (ROAD_RANK[w.p.highway] ?? 1) * ROAD_RANK_LIFT_M
     const deck = deckOf.get(w)
@@ -611,7 +665,9 @@ export function* prepareCitySteps(
     const highway = w.p.highway
     const colour = highway === 'pedestrian' ? ROAD_COLOURS.foot : MAIN_ROADS.has(highway) ? ROAD_COLOURS.main : ROAD_COLOURS.minor
     const width = roadWidth(w.p)
-    const rank = highway === 'pedestrian' ? 0 : (ROAD_RANK[highway] ?? 1)
+    const rank = rankOf(w.p)
+    const cum = [0]
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
     if (rank > 0 && deck === undefined) for (let i = 0; i + 1 < pts.length; i++) shopRoads.add(pts[i], pts[i + 1], width / 2 + SHOP_REACH_M)
     // Cut long roads at about a tile, overlapping a point so the pieces meet.
     const piece = Math.round(CITY_TILE_M / ROAD_STEP_M)
@@ -624,6 +680,9 @@ export function* prepareCitySteps(
         colour,
         bridge: deck !== undefined,
         rank,
+        along0: cum[a],
+        ...(w.p.oneway === 'yes' && { oneway: true }),
+        ...(junctions.length && { junctions: junctions.filter((j) => j.at + j.reach + ROAD_KIT.zebraReach >= cum[a] && j.at - j.reach - ROAD_KIT.zebraReach <= cum[b - 1]) }),
         ...(deck !== undefined && { start: a, ...(span && { span: span.slice(a, b) }) }),
         ...(shade && { shade: shade.slice(a, b) }),
       })
@@ -665,12 +724,20 @@ export interface CityStrip {
   facade?: number[]
   /** The buildings' only: per vertex, the bays where its wall starts and ends (0, 0 on a roof), so the façade's relief is read on its own wall. */
   facadeWall?: number[]
+  /**
+   * The roads' only (#116): per vertex, across the carriageway from its middle
+   * (metres, + to the right), along its way (metres), its half width, and what the
+   * surface is (ROAD_CODE, or roadCode for a carriageway's markings).
+   */
+  road?: number[]
 }
 const strip = (): CityStrip => ({ positions: [], normals: [], colours: [], indices: [] })
 
 export interface CityTileGeometry {
   buildings: CityStrip
   roads: CityStrip
+  /** The roads' footpaths, kerbs and medians: drawn only near the camera (City.tsx). */
+  kerbs: CityStrip
   green: CityStrip
 }
 
@@ -864,32 +931,223 @@ function addBridgeParts(out: CityStrip, r: CityRoad, ground: (x: number, z: numb
   }
 }
 
-function addRoad(out: CityStrip, r: CityRoad, ground: (x: number, z: number) => number) {
-  const { positions: P, normals: N, colours: C, indices: I } = out
+/** A road's footpath width by its rank (0 for none). */
+function walkOf(rank: number): number {
+  return rank >= ROAD_KIT.paintRank ? ROAD_KIT.walkMain : rank >= ROAD_KIT.walkRank ? ROAD_KIT.walk : 0
+}
+
+/** A row across a road: where, which way, how far along, and what its surface is there. */
+interface RoadRow {
+  x: number
+  z: number
+  y: number
+  /** Right of travel, seen from above. */
+  rx: number
+  rz: number
+  along: number
+  /** Footpaths and medians run here (off in a junction). */
+  open: boolean
+  code: number
+  shade: number
+}
+
+const PAVING = rgb('#8f887c')
+const KERB_STONE = rgb('#aaa497')
+const KERB_PAINT = rgb('#8d7f48')
+const MEDIAN_TOP = rgb('#86827a')
+
+/**
+ * A road's rows: one at each of its points, and a pair (before, after) wherever a
+ * junction or a zebra starts or ends, so its surface changes there sharply.
+ */
+function roadRows(r: CityRoad, median: boolean): RoadRow[] {
   const n = r.points.length
-  if (n < 2) return
-  const half = r.width / 2
-  const first = P.length / 3
-  for (let i = 0; i < n; i++) {
+  const al = [r.along0 ?? 0]
+  for (let i = 1; i < n; i++) al.push(al[i - 1] + Math.hypot(r.points[i][0] - r.points[i - 1][0], r.points[i][1] - r.points[i - 1][1]))
+  const right = r.points.map((_, i) => {
     const a = r.points[Math.max(0, i - 1)]
     const b = r.points[Math.min(n - 1, i + 1)]
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-    // Right of travel, seen from above.
-    const rx = -(b[1] - a[1]) / len
-    const rz = (b[0] - a[0]) / len
-    const [x, z] = r.points[i]
-    P.push(x - rx * half, r.ys[i], z - rz * half, x + rx * half, r.ys[i], z + rz * half)
-    N.push(0, 1, 0, 0, 1, 0)
-    const k = r.shade?.[i] ?? 1
-    C.push(r.colour[0] * k, r.colour[1] * k, r.colour[2] * k, r.colour[0] * k, r.colour[1] * k, r.colour[2] * k)
+    return [-(b[1] - a[1]) / len, (b[0] - a[0]) / len] as XZ
+  })
+  const oneway = r.oneway ?? false
+  const base = r.rank === 0 ? ROAD_CODE.paving : r.rank < ROAD_KIT.markRank ? ROAD_CODE.plain : roadCode(r.rank, oneway, median, false)
+  // Junctions (merged where they overlap) and the zebras just outside them; none on a deck.
+  const cuts: [number, number][] = []
+  const zebras: [number, number][] = []
+  if (!r.bridge) {
+    const own = (r.junctions ?? []).map((j) => ({ ...j, from: j.at - j.reach - ROAD_KIT.corner, to: j.at + j.reach + ROAD_KIT.corner }))
+    for (const j of [...own].sort((a, b) => a.from - b.from)) {
+      const last = cuts[cuts.length - 1]
+      if (last && j.from <= last[1]) last[1] = Math.max(last[1], j.to)
+      else cuts.push([j.from, j.to])
+    }
+    for (const j of own) {
+      if (Math.min(j.rank, r.rank) < ROAD_KIT.zebraRank || Math.max(j.rank, r.rank) < ROAD_KIT.zebraMain || base < 0) continue
+      const cut = cuts.find((c) => c[0] <= j.from && c[1] >= j.to)!
+      for (const band of [
+        [cut[0] - ROAD_KIT.zebraGap - ROAD_KIT.zebra, cut[0] - ROAD_KIT.zebraGap],
+        [cut[1] + ROAD_KIT.zebraGap, cut[1] + ROAD_KIT.zebraGap + ROAD_KIT.zebra],
+      ] as [number, number][])
+        if (!cuts.some((c) => c[0] < band[1] && c[1] > band[0]) && !zebras.some((z) => z[0] === band[0])) zebras.push(band)
+    }
   }
-  for (let i = 0; i < n - 1; i++) {
+  const state = (t: number) => {
+    if (cuts.some((c) => t > c[0] && t < c[1])) return { open: false, code: r.rank === 0 ? ROAD_CODE.paving : ROAD_CODE.plain }
+    if (zebras.some((z) => t > z[0] && t < z[1])) return { open: true, code: base + 32 }
+    return { open: true, code: base }
+  }
+  const at = (t: number, side: number): RoadRow => {
+    let i = 0
+    while (i < n - 2 && al[i + 1] < t) i++
+    const f = Math.min(1, Math.max(0, (t - al[i]) / (al[i + 1] - al[i] || 1)))
+    const lerp = (a: number, b: number) => a + (b - a) * f
+    let rx = lerp(right[i][0], right[i + 1][0])
+    let rz = lerp(right[i][1], right[i + 1][1])
+    const len = Math.hypot(rx, rz) || 1
+    rx /= len
+    rz /= len
+    const sh = r.shade ? lerp(r.shade[i], r.shade[i + 1]) : 1
+    return { x: lerp(r.points[i][0], r.points[i + 1][0]), z: lerp(r.points[i][1], r.points[i + 1][1]), y: lerp(r.ys[i], r.ys[i + 1]), rx, rz, along: t, ...state(t + side * 1e-3), shade: sh }
+  }
+  const marks = [...cuts.flat(), ...zebras.flat()].filter((t) => t > al[0] + 1e-3 && t < al[n - 1] - 1e-3)
+  const stops = [...al.map((t) => ({ t, mark: false })), ...marks.map((t) => ({ t, mark: true }))].sort((a, b) => a.t - b.t)
+  const rows: RoadRow[] = []
+  for (const { t, mark } of stops) {
+    if (mark) rows.push(at(t, -1), at(t, 1))
+    else if (!marks.some((m) => Math.abs(m - t) < 1e-3)) {
+      const i = al.indexOf(t)
+      rows.push({ x: r.points[i][0], z: r.points[i][1], y: r.ys[i], rx: right[i][0], rz: right[i][1], along: t, ...state(t), shade: r.shade?.[i] ?? 1 })
+    }
+  }
+  return rows
+}
+
+/** Raised strips along a road, over its open rows: a footpath or a median, from `a` to `b` across (metres, + right), `h` high. */
+function addKerbed(
+  out: CityStrip,
+  rows: RoadRow[],
+  half: number,
+  a: number,
+  b: number,
+  h: number,
+  top: [number, number, number],
+  topCode: number,
+  face: [number, number, number],
+  faceCode: number,
+  /** Which side is away from the road (-1 at a, 1 at b, 0 neither): its face slopes down to the ground as a verge. */
+  outer = 0,
+) {
+  const { positions: P, normals: N, colours: C, indices: I } = out
+  const R = out.road!
+  const vert = (row: RoadRow, across: number, y: number, nx: number, ny: number, nz: number, c: readonly number[], code: number) => {
+    P.push(row.x + row.rx * across, y, row.z + row.rz * across)
+    N.push(nx, ny, nz)
+    C.push(c[0] * row.shade, c[1] * row.shade, c[2] * row.shade)
+    R.push(across, row.along, half, code)
+  }
+  const drop = h + ROAD_KIT.drop
+  // A face's foot, out by `verge` where it slopes; its normal tilted up to match.
+  const verge = ROAD_KIT.verge
+  const tilt = Math.hypot(verge, drop)
+  const aOut = outer < 0 ? verge : 0
+  const bOut = outer > 0 ? verge : 0
+  const an = outer < 0 ? [drop / tilt, verge / tilt] : [1, 0]
+  const bn = outer > 0 ? [drop / tilt, verge / tilt] : [1, 0]
+  const aFace = outer < 0 ? KERB_STONE : face
+  const bFace = outer > 0 ? KERB_STONE : face
+  const aCode = outer < 0 ? ROAD_CODE.kerb : faceCode
+  const bCode = outer > 0 ? ROAD_CODE.kerb : faceCode
+  for (let i = 0; i < rows.length; ) {
+    if (!rows[i].open) {
+      i++
+      continue
+    }
+    let j = i
+    while (j + 1 < rows.length && rows[j + 1].open) j++
+    if (j > i) {
+      const first = P.length / 3
+      for (let k = i; k <= j; k++) {
+        const w = rows[k]
+        // Faces at a, the top, faces at b: each edge twice, for its own normal.
+        vert(w, a - aOut, w.y - drop, -w.rx * an[0], an[1], -w.rz * an[0], aFace, aCode)
+        vert(w, a, w.y + h, -w.rx * an[0], an[1], -w.rz * an[0], aFace, aCode)
+        vert(w, a, w.y + h, 0, 1, 0, top, topCode)
+        vert(w, b, w.y + h, 0, 1, 0, top, topCode)
+        vert(w, b, w.y + h, w.rx * bn[0], bn[1], w.rz * bn[0], bFace, bCode)
+        vert(w, b + bOut, w.y - drop, w.rx * bn[0], bn[1], w.rz * bn[0], bFace, bCode)
+      }
+      for (let k = 0; k < j - i; k++) {
+        const u = first + k * 6
+        for (const e of [0, 2, 4]) I.push(u + e, u + e + 1, u + e + 6, u + e + 1, u + e + 7, u + e + 6)
+      }
+      // Its ends, closed.
+      for (const [w, sign] of [
+        [rows[i], -1],
+        [rows[j], 1],
+      ] as const) {
+        const dx = w.rz * sign
+        const dz = -w.rx * sign
+        const e = P.length / 3
+        for (const [across, y] of [
+          [a - aOut, w.y - drop],
+          [a, w.y + h],
+          [b, w.y + h],
+          [b + bOut, w.y - drop],
+        ])
+          vert(w, across, y, dx, 0, dz, KERB_STONE, ROAD_CODE.kerb)
+        I.push(e, e + 1, e + 2, e, e + 2, e + 3)
+      }
+    }
+    i = j + 1
+  }
+}
+
+function addRoad(out: CityStrip, kerbs: CityStrip, r: CityRoad, ground: (x: number, z: number) => number) {
+  kerbs.road ??= []
+  const { positions: P, normals: N, colours: C, indices: I } = out
+  const R = (out.road ??= [])
+  const n = r.points.length
+  if (n < 2) return
+  const half = r.width / 2
+  const oneway = r.oneway ?? false
+  const median = !oneway && r.rank >= ROAD_KIT.paintRank && r.width >= ROAD_KIT.medianWidth
+  // A deck keeps a row to each point: its sides and parts are built on them.
+  const rows = r.bridge ? roadRows({ ...r, junctions: undefined }, median) : roadRows(r, median)
+  const first = P.length / 3
+  for (const w of rows) {
+    P.push(w.x - w.rx * half, w.y, w.z - w.rz * half, w.x + w.rx * half, w.y, w.z + w.rz * half)
+    N.push(0, 1, 0, 0, 1, 0)
+    const k = w.shade
+    C.push(r.colour[0] * k, r.colour[1] * k, r.colour[2] * k, r.colour[0] * k, r.colour[1] * k, r.colour[2] * k)
+    R.push(-half, w.along, half, w.code, half, w.along, half, w.code)
+  }
+  for (let i = 0; i < rows.length - 1; i++) {
     const l = first + i * 2
     I.push(l, l + 1, l + 2, l + 1, l + 3, l + 2)
   }
-  if (!r.bridge) return
+  // Footpaths behind kerbs, and medians.
+  const painted = r.rank >= ROAD_KIT.paintKerbRank ? ROAD_CODE.painted : ROAD_CODE.kerb
+  const paintColour = painted === ROAD_CODE.painted ? KERB_PAINT : KERB_STONE
+  if (median) {
+    const m = ROAD_KIT.median / 2
+    addKerbed(kerbs, rows, half, -m, m, ROAD_KIT.medianTop, MEDIAN_TOP, ROAD_CODE.kerb, KERB_PAINT, ROAD_CODE.painted)
+  }
+  if (!r.bridge && !r.shade && r.rank >= ROAD_KIT.walkRank) {
+    const walk = walkOf(r.rank)
+    const sideMedian = oneway && r.rank >= ROAD_KIT.paintRank
+    addKerbed(kerbs, rows, half, -half - walk, -half, ROAD_KIT.kerb, PAVING, ROAD_CODE.paving, paintColour, painted, -1)
+    if (sideMedian) addKerbed(kerbs, rows, half, half, half + ROAD_KIT.medianSide, ROAD_KIT.medianTop, MEDIAN_TOP, ROAD_CODE.kerb, KERB_PAINT, ROAD_CODE.painted)
+    else addKerbed(kerbs, rows, half, half, half + walk, ROAD_KIT.kerb, PAVING, ROAD_CODE.paving, paintColour, painted, 1)
+  }
+  // The deck's sides and parts take no surface of the kit.
+  const pad = () => {
+    while (R.length / 4 < P.length / 3) R.push(0, 0, 0, ROAD_CODE.none)
+  }
+  if (!r.bridge) return pad()
   // A bridge's deck: its two sides, down DECK_DEPTH_M, and its underside.
-  const deck = first + n * 2
+  pad()
+  const deck = P.length / 3
   for (let i = 0; i < n; i++)
     for (const s of [0, 1]) {
       const o = (first + i * 2 + s) * 3
@@ -925,6 +1183,7 @@ function addRoad(out: CityStrip, r: CityRoad, ground: (x: number, z: number) => 
     I.push(s + 2, s + 6, s + 3, s + 3, s + 6, s + 7)
   }
   addBridgeParts(out, r, ground)
+  pad()
 }
 
 /** Split a triangle until no edge is longer than GREEN_EDGE_M. */
@@ -970,9 +1229,9 @@ function addGreen(out: CityStrip, g: CityGreen, ground: (x: number, z: number) =
 
 /** One tile's meshes, as arrays. */
 export function buildCityTile(tile: CityTile, ground: (x: number, z: number) => number): CityTileGeometry {
-  const out = { buildings: strip(), roads: strip(), green: strip() }
+  const out = { buildings: strip(), roads: strip(), kerbs: strip(), green: strip() }
   for (const b of tile.buildings) addBuilding(out.buildings, b)
-  for (const r of tile.roads) addRoad(out.roads, r, ground)
+  for (const r of tile.roads) addRoad(out.roads, out.kerbs, r, ground)
   for (const g of tile.green) addGreen(out.green, g, ground)
   return out
 }

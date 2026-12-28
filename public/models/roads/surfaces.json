@@ -1,0 +1,9 @@
+{
+  "_": "Our own road surfaces (pnpm bake:roads): each tile straight down, lit by the sky alone; size is the metres a tile covers. The concrete is mirrored as it repeats (its slab joints the sim draws itself), the paving repeats as it is.",
+  "concrete": {
+    "size": 4.0
+  },
+  "paving": {
+    "size": 2.4000000000000004
+  }
+}

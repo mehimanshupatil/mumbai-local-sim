@@ -30,7 +30,8 @@
     "bake:signals": "tsx scripts/bake-signals.ts",
     "bake:streetlights": "tsx scripts/bake-streetlights.ts",
     "bake:bridges": "tsx scripts/bake-bridges.ts",
-    "bake:facades": "tsx scripts/bake-facades.ts"
+    "bake:facades": "tsx scripts/bake-facades.ts",
+    "bake:roads": "tsx scripts/bake-roads.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
