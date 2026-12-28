@@ -6,6 +6,7 @@
  *
  *   assets/facades/atlas.png, kit.blend          the atlas, and every tile laid out
  *   public/models/facades/facades.webp, .json    the sim's atlas (alpha: paint, glass)
+ *   public/models/facades/relief.webp            its relief: facing and height, for parallax
  *   public/models/facades/signs.webp, signs.json the signboards, a made-up name each
  *
  * The sim's atlases are WebP (a tenth of the PNG), their alpha kept exact.
@@ -27,6 +28,7 @@ if (!only.length || only.includes('atlas')) run(blender, ['-b', '--factory-start
 if (!only.length || only.includes('signs')) run('pnpm', ['exec', 'tsx', path.join(root, 'scripts/facades/signs.ts'), sim])
 for (const [name, args] of [
   ['facades', ['-q', '88', '-alpha_q', '100', '-exact']],
+  ['relief', ['-lossless']],
   ['signs', ['-q', '90']],
 ] as const) {
   const png = path.join(sim, `${name}.png`)

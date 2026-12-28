@@ -663,6 +663,8 @@ export interface CityStrip {
    * and its storeys to the top whole, plus the building's seed (0–1).
    */
   facade?: number[]
+  /** The buildings' only: per vertex, the bays where its wall starts and ends (0, 0 on a roof), so the façade's relief is read on its own wall. */
+  facadeWall?: number[]
 }
 const strip = (): CityStrip => ({ positions: [], normals: [], colours: [], indices: [] })
 
@@ -688,6 +690,9 @@ function triangulate(rings: XZ[][]): [number, number, number][] {
 function addBuilding(out: CityStrip, b: CityBuilding) {
   const { positions: P, normals: N, colours: C, indices: I } = out
   const F = (out.facade ??= [])
+  const FW = (out.facadeWall ??= [])
+  let w0 = 0
+  let w1 = 0
   let fu = 0
   let fv = 0
   let fam = -1
@@ -699,6 +704,7 @@ function addBuilding(out: CityStrip, b: CityBuilding) {
     N.push(nx, ny, nz)
     C.push(c[0] * shade, c[1] * shade, c[2] * shade)
     F.push(fu, fv, fam, fw)
+    FW.push(w0, w1)
     return P.length / 3 - 1
   }
   // Walls: every edge of every ring, its own four corners, facing out of the building.
@@ -718,6 +724,8 @@ function addBuilding(out: CityStrip, b: CityBuilding) {
       const low = (b.baseY - street) / LEVEL_M
       const high = (b.topY - street) / LEVEL_M
       // A little darker low down, as the dirt is on the real ones.
+      w0 = bays
+      w1 = bays + n
       fu = bays
       fv = low
       const ab = push(ax, b.baseY, az, nx, 0, nz, b.wall, 0.86)
@@ -734,6 +742,7 @@ function addBuilding(out: CityStrip, b: CityBuilding) {
   })
   // The roof, and under a canopy its underside.
   fam = -1
+  w0 = w1 = 0
   const all = b.rings.flat()
   const faces = triangulate(b.rings)
   const roof = all.map(([x, z]) => push(x, b.topY, z, 0, 1, 0, b.roof))

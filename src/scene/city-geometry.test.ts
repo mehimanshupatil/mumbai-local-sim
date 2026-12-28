@@ -82,11 +82,19 @@ describe('a building’s façade (#116)', () => {
     const g = buildCityTile(tile, flat).buildings
     const F = g.facade!
     expect(F.length / 4).toBe(g.positions.length / 3)
+    // Each wall vertex knows where its own wall starts and ends, a whole number of bays apart.
+    const FW = g.facadeWall!
+    expect(FW.length / 2).toBe(g.positions.length / 3)
     const walls: number[] = []
     const roofs: number[] = []
     for (let i = 0; i < F.length / 4; i++) (g.normals[i * 3 + 1] > 0.5 ? roofs : walls).push(i)
     expect(roofs.every((i) => F[i * 4 + 2] === -1)).toBe(true)
     // Walls: bays a whole number at each corner, ending at the perimeter's bays; the street at storey 0, the top at five and a bit.
+    for (const i of walls) {
+      expect(FW[i * 2]).toBeLessThanOrEqual(F[i * 4])
+      expect(FW[i * 2 + 1]).toBeGreaterThanOrEqual(F[i * 4])
+      expect(FW[i * 2 + 1] - FW[i * 2]).toBe(FW[i * 2 + 1] - FW[i * 2] === Math.round(20 / FACADE_BAY_M) ? Math.round(20 / FACADE_BAY_M) : Math.round(10 / FACADE_BAY_M))
+    }
     const us = walls.map((i) => F[i * 4])
     expect(us.every((u) => Number.isInteger(u))).toBe(true)
     expect(Math.max(...us)).toBe(2 * Math.round(20 / FACADE_BAY_M) + 2 * Math.round(10 / FACADE_BAY_M))

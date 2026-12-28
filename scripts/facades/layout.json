@@ -12,5 +12,7 @@
   "WINDOW": [0.2, 0.8, 0.3, 0.8],
   "WALL_T": 0.2,
   "_mask": "The atlas's alpha is MASK_FLOOR + (1 - MASK_FLOOR) * the mask, never clear, since a browser may drop the colour under a clear pixel.",
-  "MASK_FLOOR": 0.3
+  "MASK_FLOOR": 0.3,
+  "_relief": "The relief atlas's height out of the wall, from RELIEF[0] (a room behind a window) to RELIEF[1] (a chawl's corridor railing) metres.",
+  "RELIEF": [-0.4, 1.4]
 }
