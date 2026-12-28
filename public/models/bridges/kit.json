@@ -1,0 +1,48 @@
+{
+ "pieces": {
+  "span": {
+   "length": 12.2,
+   "depth": 1.4,
+   "gap": 1.9
+  },
+  "pier-cap": {
+   "bottom": -1.95,
+   "seat": -1.4
+  },
+  "pier": {
+   "height": 1
+  },
+  "abutment": {
+   "width": 4.6,
+   "height": 1
+  },
+  "creek-span": {
+   "length": 30.5,
+   "width": 11.0,
+   "bottom": -2.63
+  },
+  "creek-cap": {
+   "width": 11.0,
+   "bottom": -3.83
+  },
+  "creek-column": {
+   "height": 1
+  },
+  "creek-drum": {
+   "above": 2.6
+  },
+  "slab-span": {
+   "length": 9.15,
+   "width": 11.0
+  },
+  "slab-cap": {
+   "bottom": -1.8299999999999998
+  },
+  "slab-pier": {
+   "height": 1
+  },
+  "stone-pier": {
+   "height": 1
+  }
+ }
+}

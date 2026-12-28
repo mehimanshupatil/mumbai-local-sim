@@ -1,0 +1,110 @@
+{
+  "_": "Railway bridge kit (#122), metres: an open-deck plate-girder bridge, a track to each, read off the maintainer's photos of the Mahim creek bridge (blue-grey girders, steel sleepers straight on them, guard rails, a plate walkway between the rails, a concrete pier block under each track at every joint, blue-painted abutments); standard girder sizes from general knowledge. No drawing is copied. Each piece in its own frame: Blender x across the track (its centre at 0), y along it from 0, z up from the rail foot (the sleepers' top).",
+  "SPAN": {
+    "_": "One track's span, L long (the sim stretches it along y to the span it fills): two plate girders GAP apart, centre to centre, web stiffeners every STIFF, cross frames every FRAME; steel sleepers every SLEEPER on the girders; guard rails GUARD inside each running rail; the walkway plate WALK wide down the middle.",
+    "L": 12.2,
+    "GAP": 1.9,
+    "DEPTH": 1.25,
+    "WEB": 0.02,
+    "FLANGE": [
+      0.42,
+      0.04
+    ],
+    "STIFF": 1.2,
+    "STIFF_W": 0.14,
+    "FRAME": 3.05,
+    "FRAME_BAR": 0.08,
+    "SLEEPER": 0.42,
+    "SLEEPER_SIZE": [
+      2.6,
+      0.26,
+      0.15
+    ],
+    "GAUGE": 1.676,
+    "GUARD": 0.25,
+    "GUARD_SIZE": [
+      0.07,
+      0.12
+    ],
+    "WALK": 0.7,
+    "WALK_T": 0.01
+  },
+  "PIER": {
+    "_": "A pier block under one track at a joint: a concrete block W across and D along, H tall (the sim stretches it down to the water or ground), a bed-block cap on top under each girder.",
+    "W": 3.2,
+    "D": 1.6,
+    "H": 1.0,
+    "CAP": [
+      0.6,
+      1.2,
+      0.3
+    ],
+    "CAP_OVER": 0.1
+  },
+  "ABUTMENT": {
+    "_": "An abutment across one track's end: a wall W across, T thick, H tall (stretched down like a pier), its top under the girders' seat, wing walls back into the embankment.",
+    "W": 4.6,
+    "T": 1.2,
+    "H": 1.0,
+    "WING": [
+      2.5,
+      0.5
+    ]
+  },
+  "CREEK": {
+    "_": "A creek's bridge, after the maintainer's photo of the Bhayander bridge over Vasai creek: a concrete deck carrying two tracks on ballast, painted pale grey-blue, white pipe railings along both edges, long spans; round drum piers in the water, a rectangular column on each and a cap under the deck. L long and W wide (the sim stretches it along y to its span and across x to its tracks); its top DECK_TOP below the rail foot, where the ballast lies on it.",
+    "L": 30.5,
+    "W": 11.0,
+    "DEPTH": 2.0,
+    "DECK_TOP": -0.63,
+    "SOFFIT_IN": 0.8,
+    "KERB": [
+      0.35,
+      0.3
+    ],
+    "RAIL_H": 1.1,
+    "POST": 2.0,
+    "POST_D": 0.06,
+    "BAR_D": 0.05,
+    "CAP": [
+      8.0,
+      2.2,
+      1.2
+    ],
+    "COLUMN": [
+      4.2,
+      2.0
+    ],
+    "DRUM": [
+      3.4,
+      2.6,
+      1.6
+    ]
+  },
+  "SLAB": {
+    "_": "A short bridge's deck of precast prestressed concrete slabs, ballasted, as Western Railway now builds its short bridges (Bridge 90, Virar-Vaitarna: 7 spans of 9.15 m in PSC slabs, 2024; Bridge 61, Kandivali-Borivali, 2026): one deck across the tracks side by side, L long and W wide (the sim stretches it along to its span and across to its tracks), DEPTH deep, its top DECK_TOP below the rail foot where the ballast lies; ballast walls WALL [thick, top below rail foot] along both edges; a wall pier under each joint, its cap CAP [inset from the deck's edge, along, tall] and body BODY [inset, along].",
+    "L": 9.15,
+    "W": 11.0,
+    "DEPTH": 0.75,
+    "DECK_TOP": -0.63,
+    "WALL": [
+      0.25,
+      -0.1
+    ],
+    "CAP": [
+      0.3,
+      1.5,
+      0.45
+    ],
+    "BODY": [
+      0.6,
+      1.1
+    ]
+  },
+  "STONE": {
+    "_": "An old bridge's masonry pier (the maintainer's photo of the old Vaitarna bridge: dark stone, rounded ends to the current), under one track: W across, D along, its ends half-round; one metre from z 0 down, stretched to the riverbed, darker where the water reaches.",
+    "W": 3.4,
+    "D": 2.0,
+    "WET": 0.45
+  }
+}

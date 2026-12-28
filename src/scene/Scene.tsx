@@ -158,13 +158,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             osmPlatformStations={railwayContext?.platformStations ?? null}
             onSelectStation={(stationId) => onFocus({ mode: 'station', stationId })}
           />
-          <Bridges
-            network={network}
-            layout={trackLayout}
-            projection={projection}
-            heightfield={heightfield}
-            crossings={railwayContext?.crossings ?? []}
-          />
+          <Bridges heightfield={heightfield} crossings={railwayContext?.crossings ?? []} />
           {railwayContext && <RailwayContext context={railwayContext} heightfield={heightfield} />}
           <TrackKit heightfield={heightfield} />
           {railwayContext && <City rails={railwayContext.rails} heightfield={heightfield} projection={projection} night={daylight.night} />}
