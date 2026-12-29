@@ -11,8 +11,10 @@ import { buildCueStream, type Cue } from './sim/cues'
 import { syntheticScheduler } from './sim/scheduler'
 import { faceTracksByStation } from './sim/platforms'
 import { buildTimetable, type Timetable } from './sim/simulate'
-import { buildRealDay, type RealService } from './sim/turnback'
-import { planLineSwitches } from './sim/line-switch'
+import { buildRealDay, relinkTermini, type RealService } from './sim/turnback'
+import { lineAt, planLineSwitches } from './sim/line-switch'
+import { bookStretches } from './sim/stretch-lines'
+import { holdAtSignals } from './sim/block-working'
 import { terminiOf } from './sim/terminal-roads'
 import { TERMINAL_ROADS } from './data/terminal-roads'
 import { isHoliday } from './data/holidays'
@@ -43,7 +45,8 @@ const syntheticExpresses: Timetable[] = syntheticScheduler(network)
 // Where a later train would catch an earlier one on its Line out on the open
 // line, one of them crosses over to the other Line of its direction for that
 // stretch (src/sim/line-switch.ts, #205).
-function crossedOver(day: Timetable[]): Timetable[] {
+function crossedOver(booked: Timetable[]): Timetable[] {
+  const day = onStretches(booked)
   const switches = planLineSwitches(network, day, trackLayout.transfers ?? [])
   return day.map((tt) => {
     const own = switches.get(tt.def.id)
@@ -51,17 +54,30 @@ function crossedOver(day: Timetable[]): Timetable[] {
   })
 }
 
+// Each train on the Line it really runs on, stretch by stretch: a train booked
+// fast that calls where the fast Lines have no platform runs that stretch slow
+// (src/sim/stretch-lines.ts, #222).
+const onStretches = (day: Timetable[]): Timetable[] => bookStretches(network, day, trackLayout.transfers ?? []).timetables
+
+// The day as it runs: each train held at the signals wherever the one ahead is
+// still in the next block (src/sim/block-working.ts, #223), then each Rake turned
+// round, and onto its terminal road, as the times as run allow.
+const asRun = (day: Timetable[]): Timetable[] =>
+  relinkTermini(holdAtSignals(network, day), (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini)
+
 /**
  * Every Service of every day at once: for what is the same whichever day it
  * is (the platform faces, the stop marks), never for running trains, since a
  * Sunday's stand-ins would run beside the trains they stand in for.
  */
-export const allTimetables: Timetable[] = [...buildDay(realServices), ...syntheticExpresses]
+export const allTimetables: Timetable[] = onStretches([...buildDay(realServices), ...syntheticExpresses])
 
 /**
  * The Timetables of the day `epochDay` (days since 1970, IST): the Services
  * WR runs that day (src/sim/running-days.ts, the PTT's marks and
- * src/data/holidays.ts), each Rake turned round as it can. Built once per kind
+ * src/data/holidays.ts), each Rake turned round as it can, each train held at
+ * the signals wherever the one ahead is still in the next block
+ * (src/sim/block-working.ts), and late from there. Built once per kind
  * of day (weekday, Saturday, Sunday, holiday) and kept.
  */
 const byKind = new Map<string, Timetable[]>()
@@ -69,7 +85,7 @@ export function timetablesFor(epochDay: number): Timetable[] {
   const kind = dayKind(epochDay, isHoliday)
   const key = dayKey(kind)
   let out = byKind.get(key)
-  if (!out) byKind.set(key, (out = crossedOver([...buildDay(servicesOn(realServices, kind)), ...syntheticExpresses])))
+  if (!out) byKind.set(key, (out = asRun(crossedOver([...buildDay(servicesOn(realServices, kind)), ...syntheticExpresses]))))
   return out
 }
 
@@ -80,10 +96,8 @@ export function timetablesFor(epochDay: number): Timetable[] {
  */
 export const faceTracks = faceTracksByStation(
   network,
-  allTimetables.map((tt) => ({
-    lineId: tt.def.lineId,
-    stopIds: tt.stops.map((s) => s.id),
-  })),
+  // Each halt on the Line the train is on there.
+  allTimetables.flatMap((tt) => tt.stops.map((s) => ({ lineId: lineAt(tt.def.lineId, tt.switches, s.chainageM), stopIds: [s.id] }))),
 )
 
 /**
