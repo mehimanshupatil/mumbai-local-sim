@@ -22,6 +22,8 @@ import { loadTreeKit, TreeMeshes } from './TreeMeshes'
 import { tileTrees } from './tree-layout'
 import { tileAnimals } from './animal-layout'
 import { AnimalMeshes, loadAnimalKit } from './AnimalMeshes'
+import { tileRoofProps } from './rooftop-layout'
+import { loadRoofKit, RoofMeshes } from './RoofMeshes'
 import { trafficPaths } from './traffic'
 import { loadTrafficKit, TrafficMeshes } from './TrafficMeshes'
 import { simClock } from './sim-clock'
@@ -102,6 +104,8 @@ export function City({
   const treesRef = useRef<TreeMeshes | null>(null)
   /** The street animals (#197), worked out with each tile's trees. */
   const animalsRef = useRef<AnimalMeshes | null>(null)
+  /** The roof tops (#116): water tanks and stair heads, worked out with each tile's trees. */
+  const roofsRef = useRef<RoofMeshes | null>(null)
   /** The traffic (#118): on the band's roads, once its tiles are in. */
   const trafficRef = useRef<TrafficMeshes | null>(null)
   const waterRef = useRef<((x: number, z: number) => boolean) | null>(null)
@@ -228,14 +232,16 @@ export function City({
     const ground = (x: number, z: number) => (water?.(x, z) ? -Infinity : heightfield.groundY(x, z))
     trees.set(key, tileTrees(tiles.get(key)!, near, ground, SHORE_Y - 1, (p) => railGrid.distance(p)))
     animalsRef.current?.set(key, tileAnimals(tiles.get(key)!, near, ground, SHORE_Y - 1, (p) => railGrid.distance(p)))
+    roofsRef.current?.set(key, tileRoofProps(tiles.get(key)!))
   }
 
   useEffect(() => {
     let cancelled = false
     let made: TreeMeshes | null = null
     let animals: AnimalMeshes | null = null
-    Promise.all([loadTreeKit(), loadWaterLookup(projection), loadAnimalKit()])
-      .then(([kit, water, animalKit]) => {
+    let roofs: RoofMeshes | null = null
+    Promise.all([loadTreeKit(), loadWaterLookup(projection), loadAnimalKit(), loadRoofKit()])
+      .then(([kit, water, animalKit, roofKit]) => {
         if (cancelled) return
         waterRef.current = water
         made = new TreeMeshes(kit)
@@ -244,6 +250,9 @@ export function City({
         animals = new AnimalMeshes(animalKit)
         animalsRef.current = animals
         root.add(animals.group)
+        roofs = new RoofMeshes(roofKit)
+        roofsRef.current = roofs
+        root.add(roofs.group)
       })
       .catch((err) => console.warn('trees failed to load:', err))
     return () => {
@@ -256,6 +265,11 @@ export function City({
         root.remove(animals.group)
         animals.dispose()
       }
+      if (roofs) {
+        root.remove(roofs.group)
+        roofs.dispose()
+      }
+      roofsRef.current = null
       treesRef.current = null
       animalsRef.current = null
       state.current.treed.clear()
@@ -349,6 +363,7 @@ export function City({
       treesRef.current.update(camera.position, three.clock.elapsedTime)
     }
     animalsRef.current?.update(camera.position, three.clock.elapsedTime)
+    roofsRef.current?.update(camera.position)
     trafficRef.current?.update(camera.position, simClock.t, nightRef.current)
     const lit = lightsOn.current ? nightRef.current : 0
     materials.buildings.userData.night.value = lit
@@ -436,6 +451,7 @@ export function City({
         if (away(key) > TREES_DROP_M) {
           trees.remove(key)
           animalsRef.current?.remove(key)
+          roofsRef.current?.remove(key)
           s.treed.delete(key)
         }
       const tr = Math.ceil(TREES_M / CITY_TILE_M)
@@ -507,6 +523,16 @@ export function City({
       get animals() {
         const a = animalsRef.current
         return a ? { ...a.count, all: a.all() } : null
+      },
+      /** The roof tops (#116): how many props are worked out and how many of each piece are drawn. */
+      get roofs() {
+        return roofsRef.current?.count ?? null
+      },
+      get roofsOn() {
+        return roofsRef.current?.group.visible ?? false
+      },
+      set roofsOn(on: boolean) {
+        if (roofsRef.current) roofsRef.current.group.visible = on
       },
       get animalsOn() {
         return animalsRef.current?.group.visible ?? false

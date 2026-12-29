@@ -1,0 +1,11 @@
+{
+  "_": "Our own roof-top kit (#116, pnpm bake:rooftops), sizes read off reference photos of Mumbai's roofs (Wikimedia Commons, kept out of the repo): rows of black ribbed plastic water tanks on low roofs, a small stair-head room on most flat roofs, and on a tower the lift machine room with the overhead concrete tank on it. Metres.",
+  "COLOURS": {
+    "tank": "1e1f21", "rib": "2a2b2e", "lid": "26272a", "stand": "6f6a62",
+    "wall": "ffffff", "slab": "a9a49a", "door": "4a3b2e", "window": "2c3136", "tankcrete": "9d978c"
+  },
+  "TANK": { "_": "a 1000 litre tank: its diameter, body height, the lid's rise, ribs (heights up the body) and how far they stand out", "D": 1.1, "H": 1.05, "LID": 0.18, "RIBS": [0.25, 0.55, 0.85], "RIB": 0.025, "SEG": 10, "STAND": 0.12 },
+  "STAIR": { "_": "the stair head: across (x, its door's face +x), along, high; the slab's overhang and depth; the door", "X": 2.6, "Y": 3.2, "H": 2.5, "OVER": 0.2, "SLAB": 0.14, "DOOR": [0.9, 2.05] },
+  "TOWER": { "_": "the lift machine room, and the overhead tank on it (on short legs)", "X": 4.2, "Y": 5.0, "H": 3.0, "TANK": [4.6, 5.6, 1.8], "LEGS": 0.6 },
+  "SAMPLES": 32
+}

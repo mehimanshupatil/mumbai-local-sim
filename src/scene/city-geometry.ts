@@ -263,6 +263,8 @@ export interface CityRoad {
   rank: number
   /** One way (`oneway=yes`): its lanes all run with it, and on a main road its right side is a dual carriageway's median. */
   oneway?: boolean
+  /** A dual carriageway's half: how far its side median reaches out from its right edge, halfway to the other half's (pairCarriageways). */
+  medianGap?: number
   /** How far along its whole way its first point is, metres, so its dashes carry on across tiles. */
   along0?: number
   /** Where other roads meet it, along its whole way: how far, the half width of the widest that meets it there, and its rank. */
@@ -691,6 +693,8 @@ export function* prepareCitySteps(
     }
   }
 
+  pairCarriageways([...tiles.values()].flatMap((t) => t.roads))
+
   // Shops along every wall of a building facing a road close by.
   for (const b of shopping) {
     if (step()) yield
@@ -1105,6 +1109,74 @@ function addKerbed(
   }
 }
 
+/** A dual carriageway's halves this far apart, edge to edge, or less, share one median between them. */
+const PAIR_GAP_M = 16
+/**
+ * The two halves of a dual carriageway are two one-way ways in OSM, each with
+ * its median side on its right: find each main one-way road's other half
+ * running the other way off its right, and give it `medianGap`, half the gap
+ * between their edges, so the two side medians meet in the middle instead of
+ * leaving open ground between them (#116). Taken low across the road's
+ * points, so it never reaches over where the halves come closer.
+ */
+export function pairCarriageways(roads: CityRoad[]) {
+  const halves = roads.filter((r) => r.oneway && r.rank >= ROAD_KIT.paintRank && !r.bridge && r.points.length >= 2)
+  const box = halves.map((r) => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
+    for (const [x, z] of r.points) {
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x)
+      z0 = Math.min(z0, z)
+      z1 = Math.max(z1, z)
+    }
+    return [x0, z0, x1, z1]
+  })
+  const dirAt = (pts: XZ[], i: number): XZ => {
+    const a = pts[Math.max(0, i - 1)]
+    const b = pts[Math.min(pts.length - 1, i + 1)]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+  }
+  halves.forEach((r, ri) => {
+    const reach = r.width / 2 + PAIR_GAP_M + 20
+    const near = halves.filter(
+      (_, qi) => qi !== ri && box[qi][0] <= box[ri][2] + reach && box[qi][2] >= box[ri][0] - reach && box[qi][1] <= box[ri][3] + reach && box[qi][3] >= box[ri][1] - reach,
+    )
+    if (!near.length) return
+    const gaps: number[] = []
+    for (let i = 0; i < r.points.length; i++) {
+      const p = r.points[i]
+      const d = dirAt(r.points, i)
+      const right: XZ = [-d[1], d[0]]
+      let best = Infinity
+      for (const q of near) {
+        for (let k = 0; k < q.points.length - 1; k++) {
+          const a = q.points[k]
+          const b = q.points[k + 1]
+          const ex = b[0] - a[0]
+          const ez = b[1] - a[1]
+          const l2 = ex * ex + ez * ez || 1
+          const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / l2))
+          const vx = a[0] + ex * t - p[0]
+          const vz = a[1] + ez * t - p[1]
+          const l = Math.sqrt(l2)
+          // The other half runs the other way, abeam on this one's right.
+          if ((ex * d[0] + ez * d[1]) / l > -0.8 || Math.abs(vx * d[0] + vz * d[1]) > 4) continue
+          const across = vx * right[0] + vz * right[1]
+          const gap = across - r.width / 2 - q.width / 2
+          if (across > 0 && gap > 0 && gap < PAIR_GAP_M) best = Math.min(best, gap)
+        }
+      }
+      if (best < Infinity) gaps.push(best)
+    }
+    // Paired along most of its length: half the gap, from low among its points.
+    if (gaps.length < r.points.length * 0.5) return
+    gaps.sort((a, b) => a - b)
+    const half = gaps[Math.floor(gaps.length * 0.2)] / 2
+    if (half > ROAD_KIT.medianSide) r.medianGap = half
+  })
+}
+
 function addRoad(out: CityStrip, kerbs: CityStrip, r: CityRoad, ground: (x: number, z: number) => number) {
   kerbs.road ??= []
   const { positions: P, normals: N, colours: C, indices: I } = out
@@ -1139,7 +1211,7 @@ function addRoad(out: CityStrip, kerbs: CityStrip, r: CityRoad, ground: (x: numb
     const walk = walkOf(r.rank)
     const sideMedian = oneway && r.rank >= ROAD_KIT.paintRank
     addKerbed(kerbs, rows, half, -half - walk, -half, ROAD_KIT.kerb, PAVING, ROAD_CODE.paving, paintColour, painted, -1)
-    if (sideMedian) addKerbed(kerbs, rows, half, half, half + ROAD_KIT.medianSide, ROAD_KIT.medianTop, MEDIAN_TOP, ROAD_CODE.kerb, KERB_PAINT, ROAD_CODE.painted)
+    if (sideMedian) addKerbed(kerbs, rows, half, half, half + Math.max(ROAD_KIT.medianSide, r.medianGap ?? 0), ROAD_KIT.medianTop, MEDIAN_TOP, ROAD_CODE.kerb, KERB_PAINT, ROAD_CODE.painted)
     else addKerbed(kerbs, rows, half, half, half + walk, ROAD_KIT.kerb, PAVING, ROAD_CODE.paving, paintColour, painted, 1)
   }
   // The deck's sides and parts take no surface of the kit.

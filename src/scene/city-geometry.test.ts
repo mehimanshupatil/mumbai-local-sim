@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Geometry } from 'geojson'
 import type { ContextCollection, ContextProperties } from '../data/context'
 import { ROAD_CODE, ROAD_KIT } from './road-kit'
-import { buildCityTile, buildingHeight, FACADE_BAY_M, FACADE_FAMILIES, facadeFamily, LEVEL_M, prepareCity, roadWidth, type CityTile } from './city-geometry'
+import { buildCityTile, buildingHeight, FACADE_BAY_M, FACADE_FAMILIES, facadeFamily, LEVEL_M, pairCarriageways, prepareCity, roadWidth, type CityRoad, type CityTile } from './city-geometry'
 import type { Projection } from './projection'
 
 /** Scene metres straight through: made-up layouts are drawn in metres. */
@@ -269,5 +269,33 @@ describe('the city round the railway', () => {
         for (let i = 0; i < P.length / 3; i++)
           if (N[i * 3 + 1] === 0) expect((P[i * 3] - mid[0]) * N[i * 3] + (P[i * 3 + 2] - mid[1]) * N[i * 3 + 2]).toBeGreaterThan(0)
     }
+  })
+
+  it("joins a dual carriageway's two halves with one median, halfway each, and leaves a lone one-way road its own", () => {
+    // Two halves 6 m apart edge to edge (Mumbai drives on the left: each half's median side on its right).
+    const half = (z: number, dir: 1 | -1, width = 7): CityRoad => ({
+      points: Array.from({ length: 21 }, (_, i) => [dir * (i * 10 - 100), z] as [number, number]),
+      ys: Array(21).fill(0),
+      width,
+      colour: [0.5, 0.5, 0.5],
+      bridge: false,
+      rank: 4,
+      oneway: true,
+    })
+    // Going +x, right is +z; going -x, right is -z.
+    const east = half(0, 1)
+    const west = half(13, -1)
+    const lone = half(400, 1)
+    const lane = { ...half(-13, -1), rank: 2 }
+    pairCarriageways([east, west, lone, lane])
+    expect(east.medianGap).toBeCloseTo(3, 1)
+    expect(west.medianGap).toBeCloseTo(3, 1)
+    expect(lone.medianGap).toBeUndefined()
+    expect(lane.medianGap).toBeUndefined()
+    // Two halves running the same way are not a pair.
+    const a = half(0, 1)
+    const b = half(13, 1)
+    pairCarriageways([a, b])
+    expect(a.medianGap).toBeUndefined()
   })
 })
