@@ -17,7 +17,10 @@
  * back stands with its cab before the red signal, in sight of it: out on the line at an automatic, outside a Station at its
  * home while the platform is taken. A train holds a block from entering it
  * until its tail clears the far end: `CLEAR_S` after it leaves that boundary,
- * so a train standing at a platform still holds the block behind it. The
+ * so a train standing at a platform still holds the block behind it. A train
+ * running up to a red signal brakes to a stand short of it, and pulls away
+ * again once it clears, at `SIGNAL_ACCEL_MPS2` (`phases`): each costs it time,
+ * as it would a motorman; between, it runs its booked motion. The
  * Harbour, which has no Western signals, is cut at every Station and every
  * `BLOCK_M` or less. Pure and deterministic: the same day always runs the
  * same way.
@@ -37,6 +40,8 @@ export const BLOCK_M = 750
 export const CLEAR_S = 20
 /** How far short of a red signal a held train stands its cab, in metres: in the motorman's sight. */
 export const STAND_SHORT_M = 25
+/** How hard a held train brakes to a stand at a signal, and pulls away again, in m/s² (a suburban EMU's service rate). */
+export const SIGNAL_ACCEL_MPS2 = 0.7
 /** The shortest dwell a late train cuts its stops to, in seconds. */
 export const MIN_DWELL_S = 20
 
@@ -61,6 +66,8 @@ interface Run {
   first: string[]
   /** From leaving each boundary to its cab passing the signal there (the boundary is short of it), booked, in seconds; at the first, the starter ahead. */
   pass: number[]
+  /** Its booked speed at each boundary, m/s (0 at a stop). */
+  speed: number[]
   /** Booked time it reaches each boundary, and leaves it (the same where it passes). */
   arrive: number[]
   depart: number[]
@@ -117,11 +124,11 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   const down = sign > 0
   const harbour = isHarbourLine(tt.def.lineId)
   const lineOf = (c: number) => lineAt(tt.def.lineId, tt.switches, c)
-  const at: number[] = [], stop: number[] = [], arrive: number[] = [], depart: number[] = [], pass: number[] = []
+  const at: number[] = [], stop: number[] = [], arrive: number[] = [], depart: number[] = [], pass: number[] = [], speed: number[] = []
   /** Where the cab is drawn at each boundary (src/sim/nose-offset.ts). */
   const drawnAt: number[] = []
-  const push = (c: number, d: number, s: number, a: number, dp: number, p = 0) => {
-    at.push(c); drawnAt.push(d); stop.push(s); arrive.push(a); depart.push(dp); pass.push(p)
+  const push = (c: number, d: number, s: number, a: number, dp: number, p = 0, v = 0) => {
+    at.push(c); drawnAt.push(d); stop.push(s); arrive.push(a); depart.push(dp); pass.push(p); speed.push(v)
   }
   // Ahead of the Station in travel, where the cab stops there.
   const ahead = (j: number) => {
@@ -173,7 +180,7 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
     let last = c0
     for (const { c, d, p } of between) {
       if (Math.abs(c - last) < 1 || Math.abs(c1 - c) < 1) continue
-      push(c, d, -1, timeAt(c), timeAt(c), p)
+      push(c, d, -1, timeAt(c), timeAt(c), p, legs[i].at(timeAt(c) - stops[i].departT).speedMps)
       last = c
     }
   }
@@ -207,7 +214,7 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   const tr0 = trackForLineAt(network.sections, lineOf(stops[0].chainageM), stops[0].chainageM)
   const list0 = ctx.signals.get(`${tr0}:${sign}`)
   const first = harbour || !held ? [] : list0 ? [`${tr0}:${sign}:${lowerBound(list0, drawnAt[0])}`] : []
-  return { tt, at, stop, arrive, depart, pass, first, block }
+  return { tt, at, stop, arrive, depart, pass, speed, first, block }
 }
 
 /** A min-heap of events by time, then by order pushed (deterministic). */
@@ -269,6 +276,10 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[], sig
   const runs = timetables.map((tt) => runOf(ctx, tt, tt.def.serviceType !== 'express'))
   const dep: number[][] = runs.map((r) => r.depart.slice())
   const arr: number[][] = runs.map((r) => r.arrive.slice())
+  // Each stretch between boundaries as run: its speeds at each end and how long it takes.
+  const seg: Segment[][] = runs.map(() => [])
+  // Where it braked to a stand, finding the block beyond taken.
+  const stood: Set<number>[] = runs.map(() => new Set())
 
   type Ev = { kind: 'want'; run: number; k: number } | { kind: 'claim'; run: number } | { kind: 'release'; blocks: string[]; run: number }
   const heap = new Heap<Ev>()
@@ -286,9 +297,17 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[], sig
     if (behind.length) {
       const left = behind.filter((b) => !r.block[k].includes(b))
       // Clear once its cab has passed the signal it stood short of, and its tail cleared it.
-      if (left.length) heap.push(t + r.pass[k] + CLEAR_S, { kind: 'release', blocks: left, run: i })
+      const pass = stood[i].has(k) ? Math.max(r.pass[k], Math.sqrt((2 * STAND_SHORT_M) / SIGNAL_ACCEL_MPS2)) : r.pass[k]
+      if (left.length) heap.push(t + pass + CLEAR_S, { kind: 'release', blocks: left, run: i })
     }
-    const a = t + (r.arrive[k + 1] - r.depart[k])
+    // Pulling away from a stand where it would have run through, it takes longer.
+    const booked = r.arrive[k + 1] - r.depart[k]
+    const vs = stood[i].has(k) ? 0 : r.speed[k]
+    const ve = r.speed[k + 1]
+    const distanceM = Math.abs(r.at[k + 1] - r.at[k])
+    seg[i][k] = { vs, ve, durationS: booked, distanceM, booked: vs === r.speed[k], cruise: distanceM / booked }
+    if (!seg[i][k].booked) shapeSegment(seg[i][k], distanceM / booked)
+    const a = t + seg[i][k].durationS
     arr[i][k + 1] = a
     if (k + 1 === r.at.length - 1) {
       const end = a + (r.depart[k + 1] - r.arrive[k + 1])
@@ -325,9 +344,23 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[], sig
           waiters++
         }
       } else if (v.kind === 'want') {
+        // Braked to a stand short of it: it gets there no sooner.
+        if (t < arr[v.run][v.k] - 1e-6) {
+          heap.push(arr[v.run][v.k], v)
+          continue
+        }
         const busy = runs[v.run].block[v.k].find((b) => owner.has(b) && owner.get(b) !== v.run)
         if (busy === undefined) enter(v.run, v.k, t)
         else {
+          // Running up to a red signal: it brakes to a stand there, which takes longer than running through.
+          const k = v.k, r = runs[v.run], before = seg[v.run][k - 1]
+          if (r.stop[k] < 0 && k > 0 && before && !stood[v.run].has(k)) {
+            stood[v.run].add(k)
+            before.ve = 0
+            before.booked = false
+            shapeSegment(before, before.cruise)
+            arr[v.run][k] = dep[v.run][k - 1] + before.durationS
+          }
           ;(waiting.get(busy) ?? waiting.set(busy, []).get(busy)!).push({ run: v.run, k: v.k })
           waiters++
         }
@@ -379,35 +412,87 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[], sig
     })
     // Each leg runs its booked shape between the boundaries, standing at any it waited at.
     const at = r.stop.map((si, k) => (si >= 0 ? k : -1)).filter((k) => k >= 0)
-    const legs = stops.slice(0, -1).map((_, j) => heldLeg(r.tt.legs[j], r, at[j], at[j + 1], arr[i], dep[i]))
+    const legs = stops.slice(0, -1).map((_, j) => heldLeg(r.tt.legs[j], r, at[j], at[j + 1], arr[i], dep[i], seg[i]))
     return { ...r.tt, stops, legs, endT: stops[stops.length - 1].departT }
   })
 }
 
+/** A stretch between two boundaries as run. */
+interface Segment {
+  /** Speed leaving its start and reaching its end, m/s. */
+  vs: number
+  ve: number
+  durationS: number
+  distanceM: number
+  /** Run as booked: the booked leg's own motion, shifted. */
+  booked: boolean
+  /** The steady speed it runs at between speeding up and braking, m/s. */
+  cruise: number
+}
+
 /**
- * A leg from boundary k0 to k1 as it runs held: between boundaries the booked
- * leg's own motion, shifted; at a boundary it waited at, standing still.
+ * A stretch run from one speed to another, as a motorman runs it: speeding up
+ * or slowing at `SIGNAL_ACCEL_MPS2` to a steady speed (`cruise`, near what it
+ * was booked to average there), holding it, then braking or speeding up to its
+ * end speed. Where the stretch is too short to brake at that rate, it brakes
+ * the whole way, as hard as it must.
  */
-function heldLeg(base: LegProfile, r: Run, k0: number, k1: number, arr: number[], dep: number[]): LegProfile {
+function phases(vs: number, ve: number, distanceM: number, cruise: number): { vc: number; t1: number; t2: number; t3: number; a1: number; a3: number } {
+  const A = SIGNAL_ACCEL_MPS2
+  const lo = Math.min(vs, ve), hi = Math.max(vs, ve)
+  if ((hi * hi - lo * lo) / (2 * A) >= distanceM) {
+    // One steady change of speed the whole way.
+    const a = (ve * ve - vs * vs) / (2 * distanceM)
+    return { vc: ve, t1: (2 * distanceM) / Math.max(vs + ve, 1e-6), t2: 0, t3: 0, a1: a, a3: 0 }
+  }
+  const top = Math.sqrt((2 * A * distanceM + vs * vs + ve * ve) / 2)
+  const vc = Math.max(lo, Math.min(cruise, top), 0.5)
+  const d1 = Math.abs(vc * vc - vs * vs) / (2 * A), d3 = Math.abs(vc * vc - ve * ve) / (2 * A)
+  return { vc, t1: Math.abs(vc - vs) / A, t2: Math.max(0, distanceM - d1 - d3) / vc, t3: Math.abs(vc - ve) / A, a1: Math.sign(vc - vs) * A, a3: Math.sign(ve - vc) * A }
+}
+
+function shapeSegment(sg: Segment, cruise: number): void {
+  const p = phases(sg.vs, sg.ve, sg.distanceM, cruise)
+  sg.durationS = p.t1 + p.t2 + p.t3
+  sg.cruise = cruise
+}
+
+function stretch(sg: Segment, tS: number): { distanceM: number; speedMps: number } {
+  const { vc, t1, t2, t3, a1, a3 } = phases(sg.vs, sg.ve, sg.distanceM, sg.cruise)
+  let t = Math.max(0, tS)
+  if (t <= t1) return { distanceM: sg.vs * t + (a1 * t * t) / 2, speedMps: Math.max(0, sg.vs + a1 * t) }
+  const d1 = sg.vs * t1 + (a1 * t1 * t1) / 2
+  t -= t1
+  if (t <= t2) return { distanceM: d1 + vc * t, speedMps: vc }
+  t = Math.min(t - t2, t3)
+  return { distanceM: Math.min(sg.distanceM, d1 + vc * t2 + vc * t + (a3 * t * t) / 2), speedMps: Math.max(0, vc + a3 * t) }
+}
+
+/**
+ * A leg from boundary k0 to k1 as it runs held: each stretch between
+ * boundaries as booked where it ran through, its own curve where it braked to
+ * a stand or pulled away from one, and standing still while it waited.
+ */
+function heldLeg(base: LegProfile, r: Run, k0: number, k1: number, arr: number[], dep: number[], segs: Segment[]): LegProfile {
   const t0 = dep[k0]
   const booked0 = r.depart[k0]
   const durationS = arr[k1] - t0
-  if (k1 - k0 === 1 && durationS === base.durationS) return base
-  // Per boundary between: when it reached it and left it (from the leg's start), and the booked leg time there.
-  const reach: number[] = [], leave: number[] = [], tau: number[] = []
-  for (let k = k0; k <= k1; k++) {
-    reach.push(k === k0 ? 0 : arr[k] - t0)
-    leave.push(k === k1 ? durationS : dep[k] - t0)
-    tau.push(k === k0 ? 0 : k === k1 ? base.durationS : r.arrive[k] - booked0)
-  }
+  if (k1 - k0 === 1 && durationS === base.durationS && segs[k0]?.booked) return base
+  const from = (k: number) => Math.abs(r.at[k] - r.at[k0])
   const at = (tS: number) => {
-    const t = Math.max(0, Math.min(durationS, tS))
-    for (let m = 0; m < reach.length; m++) {
-      if (t < reach[m]) {
-        const p = base.at(tau[m - 1] + (t - leave[m - 1]))
-        return p
+    const t = Math.max(0, Math.min(durationS, tS)) + t0
+    for (let k = k0; k < k1; k++) {
+      // Standing at boundary k, waiting for the block beyond.
+      if (k > k0 && t < dep[k]) return { distanceM: from(k), speedMps: 0 }
+      if (t <= arr[k + 1] || k + 1 === k1) {
+        const sg = segs[k]
+        if (!sg || sg.booked && sg.ve === r.speed[k + 1]) {
+          const p = base.at(r.depart[k] - booked0 + (t - dep[k]))
+          return p
+        }
+        const p = stretch(sg, t - dep[k])
+        return { distanceM: from(k) + p.distanceM, speedMps: p.speedMps }
       }
-      if (t <= leave[m] && m > 0 && m < reach.length - 1) return { distanceM: base.at(tau[m]).distanceM, speedMps: 0 }
     }
     return base.at(base.durationS)
   }

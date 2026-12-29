@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import realJson from '../data/western-real-timetable.json'
-import { network, signalling, timetablesFor } from '../app-data'
+import { allTimetables, network, signalling, timetablesFor } from '../app-data'
+import type { LegProfile } from './kinematics'
+import type { Timetable } from './simulate'
 import { platformNoseOffsetM } from './nose-offset'
 import { lineAt } from './line-switch'
 import { blockBoundaries, STAND_SHORT_M } from './block-working'
@@ -102,6 +104,32 @@ describe('block working', () => {
       expect(offSignal.get(day)!.slice(0, 8), `${day}`).toEqual([])
     }
   })
+
+  it('brakes a train to a stand at a red signal and pulls it away again, never stopping dead', () => {
+    // The hardest any train speeds up or slows down, sampled every half second:
+    // as run, no harder than the timetable's own eased legs (its shortest hops,
+    // Churchgate to Marine Lines in a minute, reach about 2 m/s²). Stopping dead
+    // at a signal, as before, was over 70.
+    const worst = (legs: { id: string; leg: LegProfile }[]) => {
+      let w = { a: 0, at: '', backwards: '' }
+      for (const { id, leg } of legs) {
+        let prev = leg.at(0)
+        for (let t = 0.5; t <= leg.durationS; t += 0.5) {
+          const p = leg.at(t)
+          const a = Math.abs(p.speedMps - prev.speedMps) / 0.5
+          if (a > w.a) w = { ...w, a, at: `${id} at ${t}s` }
+          if (p.distanceM < prev.distanceM - 0.01 && !w.backwards) w.backwards = `${id} at ${t}s`
+          prev = p
+        }
+      }
+      return w
+    }
+    const legsOf = (tts: Timetable[]) => tts.filter((tt) => tt.def.serviceType !== 'express').flatMap((tt) => tt.legs.map((leg, j) => ({ id: `${tt.def.id} leg ${j}`, leg })))
+    const asRun = worst(legsOf(timetablesFor(20815)))
+    const booked = worst(legsOf(allTimetables))
+    expect(asRun.backwards).toBe('')
+    expect(asRun.a, asRun.at).toBeLessThanOrEqual(booked.a + 0.01)
+  }, 120_000)
 
   it('has its trains late in the peaks and back near time in the quiet hours', () => {
     const w = lateness(20815)
