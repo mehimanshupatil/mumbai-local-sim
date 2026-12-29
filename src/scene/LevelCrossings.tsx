@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { timetables } from '../app-data'
+import { network, timetables } from '../app-data'
 import { trainStates } from '../sim/simulate'
 import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
@@ -22,6 +22,9 @@ import { rakeLengthM } from './rake-coaches'
 import { corridorLocator } from './railway-context'
 import { simClock } from './sim-clock'
 import type { TrainTrack } from './track-geometry'
+
+/** Churchgate to Virar has no level crossings (`crossingSites`' `fromM`). */
+const VIRAR_M = network.stations.find((s) => s.id === 'virar')?.chainageM ?? -Infinity
 
 const base = `${import.meta.env.BASE_URL}models/crossing/`
 const STATIC: CrossingPiece['piece'][] = ['lc-road', 'lc-ramp', 'lc-panel', 'lc-post', 'lc-lights', 'lc-sign', 'lc-lodge']
@@ -174,7 +177,7 @@ export function LevelCrossings({
   const sites = useMemo(() => {
     if (!kitset || !layers) return []
     const { points, roads } = crossingInputs(layers.crossings, layers.roads, projection)
-    return crossingSites(points, rails as Pt[][], roads, kitset.kit, corridorLocator(track))
+    return crossingSites(points, rails as Pt[][], roads, kitset.kit, corridorLocator(track), VIRAR_M)
   }, [kitset, layers, rails, projection, track])
 
   const built = useMemo(() => (kitset && sites.length ? build(kitset, sites, heightfield) : null), [kitset, sites, heightfield])
