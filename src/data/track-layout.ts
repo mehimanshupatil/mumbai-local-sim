@@ -73,6 +73,26 @@ export interface TrackLayout {
    * `turnbacks` has them (way `in` from Line `line`, `out` onto it).
    */
   roads?: TerminalRoad[]
+  /**
+   * Where a train can cross over between the two Lines of one direction at a
+   * Station, along the real rails (#205): leaving (`side` 'leave', beyond its
+   * platform) or arriving (`'arrive'`, before it), from Line `from` onto Line
+   * `to`. `startM`–`endM` is the chainage over which it is on neither Line's
+   * own rails; the path (as turnbacks', from cut `fromK`) runs a little past
+   * both ends of that.
+   */
+  transfers?: TransferPath[]
+}
+
+export interface TransferPath {
+  station: string
+  side: 'leave' | 'arrive'
+  from: number
+  to: number
+  startM: number
+  endM: number
+  fromK: number
+  cm: number[]
 }
 
 export interface TerminalRoad {

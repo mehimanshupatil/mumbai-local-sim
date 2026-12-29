@@ -7,7 +7,6 @@
 import type { NetworkData } from '../data/network-types'
 import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout } from '../data/track-layout'
 import { trackForLine } from '../sim/lines'
-import { CROSSOVER_M } from '../sim/line-switch'
 import { PLATFORM_LENGTH_M } from './config'
 import type { Projection } from './projection'
 import { rakeLengthM } from './rake-coaches'
@@ -220,42 +219,54 @@ export function roadPiece(layout: TrackLayout, stationId: string, road: string, 
   return pieces(layout).get(`road:${stationId}:${road}:${way}:${line}:${cars}`) ?? null
 }
 
-const switchIndex = new WeakMap<TrackLayout, Map<string, PathPiece[]>>()
+// Keyed by the switches themselves: a Service may cross over elsewhere on another kind of day.
+const switchIndex = new WeakMap<TrackLayout, WeakMap<object, PathPiece[]>>()
+/** A transfer's path (TrackLayout.transfers), its lateral at each cut from `fromK`. */
+function transferPath(layout: TrackLayout, i: number): { fromK: number; at: Float32Array } {
+  const t = layout.transfers![i]
+  let o = 0
+  return { fromK: t.fromK, at: Float32Array.from(t.cm, (c) => (o += c) / 100) }
+}
 /**
  * A train crossing over to the other Line of its direction for a stretch
- * (src/sim/line-switch.ts, #205): a piece per stretch, out of its own Line's
- * lateral into the other's over CROSSOVER_M at each end, eased; its own Line
- * either side. Cached per Service.
+ * (src/sim/line-switch.ts, #205): a piece per stretch, along the rails the
+ * bake found out of its own Line (the switch's `out` transfer), the other
+ * Line's own path, and back (`back`); its own Line either side. Cached per
+ * Service's switches.
  */
 export function switchPieces(
   layout: TrackLayout,
-  id: string,
+  _id: string,
   booked: number,
-  switches: readonly { fromM: number; toM: number; lineId: number }[] | null,
+  switches: readonly { fromM: number; toM: number; lineId: number; out: number; back: number }[] | null,
 ): PathPiece[] {
-  if (!switches || !switches.length) return []
+  if (!switches || !switches.length || !layout.transfers) return []
   let index = switchIndex.get(layout)
-  if (!index) switchIndex.set(layout, (index = new Map()))
-  let out = index.get(id)
+  if (!index) switchIndex.set(layout, (index = new WeakMap()))
+  let out = index.get(switches)
   if (out) return out
   const stepM = layout.lineDetail?.stepM ?? 5
-  const ease = (x: number) => {
-    const t = Math.max(0, Math.min(1, x))
-    return t * t * (3 - 2 * t)
-  }
+  // Travel runs up the chainage on a down Line (even), down it on an up one.
+  const sign = booked % 2 === 0 ? 1 : -1
   out = switches.map((sw) => {
-    const fromK = Math.floor((sw.fromM - CROSSOVER_M) / stepM)
-    const toK = Math.ceil((sw.toM + CROSSOVER_M) / stepM)
+    const a = transferPath(layout, sw.out)
+    const b = transferPath(layout, sw.back)
+    const aEnd = a.fromK + a.at.length - 1, bEnd = b.fromK + b.at.length - 1
+    const fromK = Math.min(a.fromK, b.fromK), toK = Math.max(aEnd, bEnd)
+    // Where, in travel, the way out reaches the other Line and the way back leaves it.
+    const outLast = sign > 0 ? aEnd : a.fromK
+    const backFirst = sign > 0 ? b.fromK : bEnd
     const path = new Float32Array(toK - fromK + 1)
     for (let k = fromK; k <= toK; k++) {
-      const c = k * stepM
-      const w = Math.min(ease((c - sw.fromM) / CROSSOVER_M + 0.5), ease((sw.toM - c) / CROSSOVER_M + 0.5))
-      const own = trackLateralAtChainage(layout, booked, c)
-      path[k - fromK] = own + (trackLateralAtChainage(layout, sw.lineId, c) - own) * w
+      let v: number
+      if (sign * (k - outLast) <= 0) v = k >= a.fromK && k <= aEnd ? a.at[k - a.fromK] : trackLateralAtChainage(layout, booked, k * stepM)
+      else if (sign * (k - backFirst) >= 0) v = k >= b.fromK && k <= bEnd ? b.at[k - b.fromK] : trackLateralAtChainage(layout, booked, k * stepM)
+      else v = trackLateralAtChainage(layout, sw.lineId, k * stepM)
+      path[k - fromK] = v
     }
     return { fromK, path, below: booked, above: booked }
   })
-  index.set(id, out)
+  index.set(switches, out)
   return out
 }
 

@@ -44,7 +44,7 @@ const syntheticExpresses: Timetable[] = syntheticScheduler(network)
 // line, one of them crosses over to the other Line of its direction for that
 // stretch (src/sim/line-switch.ts, #205).
 function crossedOver(day: Timetable[]): Timetable[] {
-  const switches = planLineSwitches(network, day)
+  const switches = planLineSwitches(network, day, trackLayout.transfers ?? [])
   return day.map((tt) => {
     const own = switches.get(tt.def.id)
     return own ? { ...tt, switches: own } : tt
