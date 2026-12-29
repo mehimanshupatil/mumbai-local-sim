@@ -258,7 +258,7 @@ export function Fleet({
     const lines = new Map<string, typeof rakes>()
     for (const r of rakes) {
       if (r.state.parkedYardId !== null) continue
-      const key = r.road ?? `${trackForLineAt(sections, r.state.lineId, r.state.chainageM)}:${r.state.direction}`
+      const key = r.road ?? `${trackForLineAt(sections, r.state.lineId, r.state.chainageM, network.railShares)}:${r.state.direction}`
       const line = lines.get(key)
       if (line) line.push(r)
       else lines.set(key, [r])

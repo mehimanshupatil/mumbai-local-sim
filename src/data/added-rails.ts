@@ -29,7 +29,24 @@ export interface AddedRail {
 // one-off search: the nearest spot past 250 m from the Station where both
 // ends lie on OSM's rails and the diagonal meets no platform. None at Virar:
 // there they cost its roads turns (platform-occupancy.test.ts).
+//
+// Between Mumbai Central and Mahalaxmi the Lines change order, from paired by
+// direction to the south (Down slow, Down fast, Up slow, Up fast) to paired by
+// speed to the north (Down slow, Up slow, Down fast, Up fast): the Up slow and
+// the Down fast change rails here, crossing each other. OSM maps only the
+// Down fast's crossover (two of them, about 4.9 and 5.0 km), so the Up slow
+// had no way onto its own rail and ran on the Up fast's as far as Mahim, its
+// trains drawn through the Up fast's (90566 at 15:37). Ours crosses the first
+// of OSM's as a scissors, from the Up slow's southern rail onto its northern.
 export const ADDED_RAILS: AddedRail[] = [
+  {
+    why: 'Mumbai Central: the Up slow from its own rail north of the station onto its own rail south of it, crossing the Down fast as it crosses over the other way (a scissors with OSM\'s crossover)',
+    service: 'crossover',
+    points: [
+      [72.8200166, 18.9748358],
+      [72.8201939, 18.9754444],
+    ],
+  },
   {
     why: "Borivali: from Slow Down onto Slow Up just south of where platform 2's road joins, for trains leaving platforms 2 and 3 for Churchgate",
     service: 'crossover',

@@ -47,6 +47,15 @@ export interface YardRecord {
   siding: LonLat[]
 }
 
+/** Two Lines running the same way drawn on one rail from `fromM` to `toM` (src/sim/rail-shares.ts). */
+export interface RailShare {
+  /** The two Lines, lower first. */
+  a: number
+  b: number
+  fromM: number
+  toM: number
+}
+
 export interface NetworkData {
   line: string
   name: string
@@ -60,6 +69,11 @@ export interface NetworkData {
   sections: TrackSection[]
   /** Real car sheds/yards along the corridor, for parking terminated rakes. */
   yards: YardRecord[]
+  /**
+   * Where the baked track layout draws two Lines on one rail (src/sim/rail-shares.ts):
+   * not in the JSON, attached from the layout by app-data.
+   */
+  railShares?: RailShare[]
   /** ISO date of the bake, for provenance only. */
   bakedAt: string
   source: string

@@ -8,6 +8,7 @@
  * count, so only this layer can say so.
  */
 import type { TrackSection } from '../data/network-types'
+import { railLeader, type RailShare } from './rail-shares'
 import { LINE_FAST_DOWN, LINE_FAST_UP, LINE_THROUGH_DOWN, LINE_THROUGH_UP, isHarbourLine } from './types'
 
 /** The track section containing a baked chainage. */
@@ -37,11 +38,17 @@ export function trackForLine(lineId: number, sectionTracks: number): number {
   return Math.min(lineId, sectionTracks - 1)
 }
 
-/** The Track a Line is on at a given Chainage, given the whole Route. */
+/**
+ * The Track a Line is on at a given Chainage, given the whole Route; and, given
+ * where the baked paths draw two Lines on one rail (`railShares`), the same
+ * Track for both there, so the signals keep their trains apart as drawn.
+ */
 export function trackForLineAt(
   sections: TrackSection[],
   lineId: number,
   chainageM: number,
+  shares?: readonly RailShare[],
 ): number {
-  return trackForLine(lineId, sectionAtChainage(sections, chainageM).tracks)
+  const tracks = sectionAtChainage(sections, chainageM).tracks
+  return trackForLine(shares ? railLeader(shares, lineId, chainageM) : lineId, tracks)
 }

@@ -7,7 +7,7 @@
  * same Track there as one of the signal's Lines.
  */
 import { clamp } from 'es-toolkit'
-import type { TrackSection } from '../data/network-types'
+import type { RailShare, TrackSection } from '../data/network-types'
 import { trackForLineAt } from '../sim/lines'
 import type { SignalPlace } from './signal-layout'
 
@@ -49,16 +49,17 @@ export function signalAspects(
   chains: number[][],
   rakes: DrawnRake[],
   sections: TrackSection[],
+  shares: readonly RailShare[] | undefined,
   out: Uint8Array,
 ): Uint8Array {
   for (let i = 0; i < signals.length; i++) {
     const s = signals[i]
-    const tracks = s.lines.map((l) => trackForLineAt(sections, l, s.chainageM))
+    const tracks = s.lines.map((l) => trackForLineAt(sections, l, s.chainageM, shares))
     // The nearest tail ahead of the signal on its Track, or 0 when a train is passing it.
     let nearest = Infinity
     for (const r of rakes) {
       if (r.dir !== s.dir) continue
-      if (!tracks.includes(trackForLineAt(sections, r.lineId, s.chainageM))) continue
+      if (!tracks.includes(trackForLineAt(sections, r.lineId, s.chainageM, shares))) continue
       const tail = s.dir * (r.tail - s.chainageM)
       const nose = s.dir * (r.nose - s.chainageM)
       if (nose <= 0) continue // behind the signal
