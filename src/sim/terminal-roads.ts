@@ -8,7 +8,8 @@
  * for the trains that only call; otherwise it goes to the car shed and its
  * next run's Rake comes out from there. Off the roads, and at every other
  * Station, a Rake turns round on its own Line's platform, one at a time: the
- * scene draws each Line's train there in one place. Then each train that only calls, in
+ * scene draws each Line's train there in one place, and only while no other
+ * train runs in or stands there (#205). Then each train that only calls, in
  * time order, takes the first road free for its few minutes there. Pure and
  * deterministic.
  */
@@ -53,7 +54,16 @@ export interface TerminusPlan {
 
 const carsOf = (...runs: TurnbackRun[]) => (runs.some((r) => r.cars === 15) ? 15 : 12)
 
-export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: TerminusRoads[]): TerminusPlan {
+/** A train standing at a Station's platform on its Line, from running in to leaving (#205). */
+export interface PlatformStand {
+  id: string
+  stationId: string
+  lineId: number
+  s: number
+  e: number
+}
+
+export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: TerminusRoads[], stands: PlatformStand[] = []): TerminusPlan {
   const at = new Map(termini.map((t) => [t.stationId, t]))
   const kindOk = (t: TerminusRoads, r: TurnbackRun) => !t.serviceTypes || (t.serviceTypes as string[]).includes(r.serviceType)
   const runsIn = (t: TerminusRoads | undefined, r: TurnbackRun): t is TerminusRoads =>
@@ -69,6 +79,17 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
   const take = (key: string, s: number, e: number) => (taken.get(key) ?? taken.set(key, []).get(key)!).push([s, e])
   const roadKey = (t: TerminusRoads, road: string) => `${t.stationId}#${road}`
   const ownKey = (r: TurnbackRun) => `${r.last.stationId}:line${r.lineId}`
+  // Every other train standing at a Line's platform there holds it too: a
+  // Rake turns round on its own Line's platform only while none runs in or
+  // stands there (#205), since the trains that only call keep their times.
+  const standing = new Map<string, PlatformStand[]>()
+  for (const st of stands) {
+    const key = `${st.stationId}:line${st.lineId}`
+    ;(standing.get(key) ?? standing.set(key, []).get(key)!).push(st)
+  }
+  const ownFree = (a: TurnbackRun, d: TurnbackRun, s: number, e: number) =>
+    isFree(ownKey(a), s, e) &&
+    (standing.get(ownKey(a)) ?? []).every((st) => st.id === a.id || st.id === d.id || e + ROAD_HEADWAY_S <= st.s || st.e + ROAD_HEADWAY_S <= s)
 
   const local = runs.filter((r) => r.serviceType !== 'express')
   const departures = new Map<string, TurnbackRun[]>()
@@ -107,12 +128,12 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
           fromRoad.set(d.id, road.road)
         } else {
           // No road: on its own Line's platform, where the terminus allows it.
-          if (!t.ownLine || !isFree(ownKey(a), s, e) || !canTurn(a.last.stationId, a.lineId, d.lineId, cars)) continue
+          if (!t.ownLine || !ownFree(a, d, s, e) || !canTurn(a.last.stationId, a.lineId, d.lineId, cars)) continue
           take(ownKey(a), s, e)
         }
       } else {
         // Anywhere else, on its own Line's platform, one Rake at a time.
-        if (!isFree(ownKey(a), s, e) || !canTurn(a.last.stationId, a.lineId, d.lineId, cars)) continue
+        if (!ownFree(a, d, s, e) || !canTurn(a.last.stationId, a.lineId, d.lineId, cars)) continue
         take(ownKey(a), s, e)
       }
       claimed.add(d.id)

@@ -7,9 +7,9 @@
  * once the motorman has had time to change ends. Pure and deterministic.
  */
 import type { NetworkData } from '../data/network-types'
-import { buildRealTimetable, linkTimetables, type Timetable } from './simulate'
+import { DWELL_S, buildRealTimetable, linkTimetables, type Timetable } from './simulate'
 import type { Direction, ServiceType } from './types'
-import { planTermini, type TerminusRoads } from './terminal-roads'
+import { ROAD_ENTER_S, planTermini, type PlatformStand, type TerminusRoads } from './terminal-roads'
 
 /** The least time between a Rake's arrival and its departure the other way. */
 export const MIN_TURN_S = 4 * 60
@@ -63,10 +63,21 @@ export interface RealService {
 
 /** The real day's Timetables, each terminating Rake turned round onto the run it works next, where the rails allow. */
 export function buildRealDay(network: NetworkData, services: RealService[], canTurn: CanTurn = () => true, termini: TerminusRoads[] = []): Timetable[] {
+  // Every train's stand at each Station where runs end, which a Rake turning
+  // round there on its own Line's platform must keep clear of (#205).
+  const ends = new Set(services.map((s) => s.stops[s.stops.length - 1].stationId))
+  const stands: PlatformStand[] = services.flatMap((svc) =>
+    svc.stops.flatMap((stop, i) =>
+      ends.has(stop.stationId)
+        ? [{ id: svc.id, stationId: stop.stationId, lineId: svc.lineId, s: (i === 0 ? stop.t - DWELL_S : stop.t) - ROAD_ENTER_S, e: i === 0 ? stop.t : stop.t + DWELL_S }]
+        : [],
+    ),
+  )
   const plan = planTermini(
     services.map((s) => ({ ...s, first: s.stops[0], last: s.stops[s.stops.length - 1] })),
     canTurn,
     termini,
+    stands,
   )
   return linkTimetables(
     services.map((svc) => buildRealTimetable(network, svc, svc.stops)),
