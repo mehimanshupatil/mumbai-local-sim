@@ -26,6 +26,7 @@ import {
   type Object3D,
   SRGBColorSpace,
   type Texture,
+  FrontSide,
   TextureLoader,
   Vector4,
 } from 'three'
@@ -98,9 +99,21 @@ export function saloonLight(m: Material): Material {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uNight;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${add} * uNight;`)
+    if (glass) {
+      // The sealed pane hides the saloon from outside only: its inward face (its normal
+      // toward the coach's middle, in the coach's own frame, x across) is left out, so a
+      // passenger looks out through it, the outward face culled from behind.
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vInward;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInward = objectNormal.x * transformed.x;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vInward;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vInward < 0.0) discard;')
+    }
   }
   // The door leaves' glass lies flush on the leaf behind it: draw it in front.
-  if (glass) Object.assign(c, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+  // Front faces only, so the pane's outward face is not seen from inside (Blender exports it two-sided).
+  if (glass) Object.assign(c, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: FrontSide })
   saloonLit.set(m, (out = c))
   return out
 }
