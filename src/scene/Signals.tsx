@@ -298,7 +298,7 @@ export function Signals({
     state.since += delta
     if (state.since < ASPECT_EVERY_S) return
     state.since = 0
-    signalAspects(built.signals, built.chains, drawnRakes, network.sections, built.aspects)
+    signalAspects(built.signals, built.chains, drawnRakes, network.sections, network.railShares, built.aspects)
     if (import.meta.env.DEV) (window as unknown as { signals: { aspects: Uint8Array } }).signals.aspects = built.aspects
     for (const d of built.drawn) {
       if (!d.lamp || !d.mesh.instanceColor) continue

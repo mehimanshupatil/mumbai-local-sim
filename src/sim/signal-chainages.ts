@@ -109,10 +109,10 @@ export function signalChainages(network: NetworkData, noses: StopNose[], lineCou
   const merged: SignalAt[] = []
   const byKey = new Map<string, SignalAt[]>()
   for (const cand of candidates) {
-    const trackNo = trackForLineAt(sections, cand.line, cand.c)
+    const trackNo = trackForLineAt(sections, cand.line, cand.c, network.railShares)
     const key = `${trackNo}:${cand.dir}`
     const list = byKey.get(key) ?? []
-    const near = list.find((m) => Math.abs(m.chainageM - cand.c) < o.gap && trackForLineAt(sections, m.lines[0], cand.c) === trackNo)
+    const near = list.find((m) => Math.abs(m.chainageM - cand.c) < o.gap && trackForLineAt(sections, m.lines[0], cand.c, network.railShares) === trackNo)
     if (near) {
       if (!near.lines.includes(cand.line)) near.lines.push(cand.line)
       continue

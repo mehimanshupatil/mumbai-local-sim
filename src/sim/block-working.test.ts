@@ -47,7 +47,8 @@ function sharedBlocks(epochDay: number): string[] {
     for (const s of trainStates(tts, t)) {
       if (s.parkedYardId || s.dwelling || s.turning) continue
       const sign = s.direction === 'down' ? 1 : -1
-      const track = trackForLineAt(network.sections, s.lineId, s.chainageM)
+      // The Track as the scene draws it: two Lines on one rail are one (src/sim/rail-shares.ts).
+      const track = trackForLineAt(network.sections, s.lineId, s.chainageM, network.railShares)
       // Where Fleet draws its cab (src/sim/nose-offset.ts).
       const ahead = (id: string) => {
         const n = nose.get(`${id}:${lineAt(s.bookedLineId, s.switches ?? undefined, stationAt.get(id) ?? 0)}:${s.direction}`)
@@ -96,6 +97,10 @@ describe('block working', () => {
 
   it('never has two running trains between the same two signals on one Track, all Sunday', () => {
     expect(sharedBlocks(20814).slice(0, 8)).toEqual([])
+  }, 120_000)
+
+  it('keeps an Up slow and an Up fast apart where the bake draws them on one rail (90566 at Mahim, 29 Dec 2026)', () => {
+    expect(sharedBlocks(20816).filter((x) => x.includes('90566'))).toEqual([])
   }, 120_000)
 
   it('stands a train held out on the line with its cab just short of the red signal, never between signals', () => {

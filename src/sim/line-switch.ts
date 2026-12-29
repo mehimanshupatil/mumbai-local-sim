@@ -195,7 +195,7 @@ export function planLineSwitches(network: NetworkData, timetables: Timetable[], 
         const { lo, hi } = move
         // The two Lines on different Tracks all the way, or crossing over gains nothing.
         for (let c = lo; c <= hi; c += 100)
-          if (trackForLineAt(sections, target, c) === trackForLineAt(sections, lineOf(tr, c), c)) return false
+          if (trackForLineAt(sections, target, c, network.railShares) === trackForLineAt(sections, lineOf(tr, c), c, network.railShares)) return false
         const id = tr.tt.def.id
         const had = switches.get(id)
         // Taken only if it then meets fewer trains over its run, on either Line, than it did.

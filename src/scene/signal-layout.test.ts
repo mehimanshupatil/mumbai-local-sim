@@ -93,7 +93,7 @@ describe('signal aspects', () => {
   const mine = signals.filter((s) => s.lines[0] === line && s.dir === 1)
   const s0 = mine[10]
   const at = (k: number) => mine[10 + k].chainageM
-  const show = (rakes: DrawnRake[]) => signalAspects(signals, chains, rakes, sections, new Uint8Array(signals.length))[s0.id]
+  const show = (rakes: DrawnRake[]) => signalAspects(signals, chains, rakes, sections, network.railShares, new Uint8Array(signals.length))[s0.id]
 
   it('shows green with the line clear', () => {
     expect(show([])).toBe(GREEN)

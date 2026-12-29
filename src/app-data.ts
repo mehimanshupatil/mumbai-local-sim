@@ -2,6 +2,7 @@
  * Data shared by the scene and the HTML overlay: the baked network, the
  * expanded service day, and the camera-focus state shape.
  */
+import { railShares } from './sim/rail-shares'
 import westernJson from './data/western.json'
 import westernTracksJson from './data/western-tracks.json'
 import realTimetableJson from './data/western-real-timetable.json'
@@ -23,10 +24,15 @@ import { TERMINAL_ROADS } from './data/terminal-roads'
 import { isHoliday } from './data/holidays'
 import { dayKey, dayKind, servicesOn } from './sim/running-days'
 
-export const network = westernJson as NetworkData
+export const trackLayoutJson = westernTracksJson as unknown as TrackLayout
+// Where the bake draws two Lines on one rail, so the sim keeps their trains apart as one Track.
+export const network: NetworkData = {
+  ...(westernJson as NetworkData),
+  railShares: railShares(trackLayoutJson.lines, trackLayoutJson.stepM),
+}
 /** Where each Track really is along the Route (`pnpm bake:tracks`, #51). */
 // JSON imports widen the yard roads' [lon, lat] pairs to number[]; the bake writes pairs.
-export const trackLayout = westernTracksJson as unknown as TrackLayout
+export const trackLayout = trackLayoutJson
 
 // Real Western Railway Public Time Tables cover every slow/fast/AC local
 // (src/data/western-real-timetable.json — see CLAUDE.md for the bake

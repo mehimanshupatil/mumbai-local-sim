@@ -163,7 +163,7 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
           const c = simAt(s - sign * STAND_SHORT_M)
           const p = timeAt(simAt(s)) - timeAt(c)
           // Its Track where the sim has it, as its blocks are found below.
-          if (trackForLineAt(network.sections, lineOf(c), c) === track) between.push({ c, d: s, p })
+          if (trackForLineAt(network.sections, lineOf(c), c, network.railShares) === track) between.push({ c, d: s, p })
         }
       }
     }
@@ -184,13 +184,13 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
     // Its ends too: where a Section changes at a Station (Virar, four Tracks to two), it stands on both.
     for (const f of [0, 0.02, 0.5, 0.98, 1]) {
       const c = at[k] + (at[k + 1] - at[k]) * f
-      tracks.add(trackForLineAt(network.sections, lineOf(c), c))
+      tracks.add(trackForLineAt(network.sections, lineOf(c), c, network.railShares))
     }
     for (const sw of tt.switches ?? [])
       for (const edge of [sw.fromM, sw.toM])
         if ((edge - at[k]) * (edge - at[k + 1]) < 0) {
-          tracks.add(trackForLineAt(network.sections, sw.lineId, edge))
-          tracks.add(trackForLineAt(network.sections, tt.def.lineId, edge))
+          tracks.add(trackForLineAt(network.sections, sw.lineId, edge, network.railShares))
+          tracks.add(trackForLineAt(network.sections, tt.def.lineId, edge, network.railShares))
         }
     const mid = (drawnAt[k] + drawnAt[k + 1]) / 2
     block.push(
@@ -202,7 +202,7 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
         }),
     )
   }
-  const tr0 = trackForLineAt(network.sections, lineOf(stops[0].chainageM), stops[0].chainageM)
+  const tr0 = trackForLineAt(network.sections, lineOf(stops[0].chainageM), stops[0].chainageM, network.railShares)
   const list0 = ctx.signals.get(`${tr0}:${sign}`)
   const first = harbour || !held ? [] : list0 ? [`${tr0}:${sign}:${sortedIndex(list0, drawnAt[0])}`] : []
   return { tt, at, stop, arrive, depart, pass, speed, first, block }

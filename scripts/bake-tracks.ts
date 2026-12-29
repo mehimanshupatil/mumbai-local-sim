@@ -162,6 +162,17 @@ const LINE_END_M = 300
  * costs as much as crossing it outright.
  */
 const CROSSING_COST = 1000
+/**
+ * Except in a terminus's throat: there trains cross each other's paths over
+ * the crossovers by design, one after another, to reach their platforms. The
+ * Lines arrive at Churchgate in another order than they run (the down fast
+ * leaves from west of the up slow's platform), and with a crossing as dear
+ * there as out on the line, the down fast shared the down slow's rail to
+ * Mumbai Central and the up slow the up fast's on to Mahim, the two pairs
+ * drawn through each other, rather than sort themselves out once here.
+ */
+const THROAT_M = 1200
+const THROAT_CROSSING_COST = 20
 /** Within this, two Lines are on the same rail. */
 const SAME_RAIL_M = 2
 /**
@@ -1206,7 +1217,7 @@ function linePaths(
   // other way (down Lines are even, up Lines odd: src/sim/types.ts); then
   // again, every Line against where all the others ended up, as the first
   // chose before any rail was taken.
-  for (const line of [...LINE_IDS, ...LINE_IDS]) {
+  for (const line of [...LINE_IDS, ...LINE_IDS, ...LINE_IDS]) {
     const opp = done.filter((d) => d.line % 2 !== line % 2).map((d) => d.path)
     const same = done.filter((d) => d.line % 2 === line % 2 && d.line !== line)
     const taken = (k: number, o: number) => {
@@ -1225,10 +1236,19 @@ function linePaths(
     let cost = states[0].map((st) => st.cost)
     const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
     for (let k = 1; k < n; k++) {
+      const m = k * LINE_DETAIL_STEP_M
+      const crossingCost = m < THROAT_M || m > network.lengthM - THROAT_M ? THROAT_CROSSING_COST : CROSSING_COST
       const prev = states[k - 1]
       const back = new Int32Array(states[k].length)
-      const oppWas = opp.map((p) => p[k - 1])
-      const oppNow = opp.map((p) => p[k])
+      // One crossing per rail crossed, however many Lines run the other way on
+      // it: the Down fast and Down through share one north of Mumbai Central,
+      // and counting them as two made the Up slow's real crossing there cost
+      // more than riding the Up fast's rail on to Mahim.
+      const oppRails = opp.filter(
+        (p, q) => !opp.slice(0, q).some((r) => Math.abs(r[k] - p[k]) < SAME_RAIL_M && Math.abs(r[k - 1] - p[k - 1]) < SAME_RAIL_M),
+      )
+      const oppWas = oppRails.map((p) => p[k - 1])
+      const oppNow = oppRails.map((p) => p[k])
       cost = states[k].map((st, b) => {
         let best = Infinity
         let at = -1
@@ -1238,7 +1258,7 @@ function linePaths(
           for (let q = 0; q < oppNow.length; q++) {
             const was = sideOf(prev[a].o - oppWas[q])
             const now = sideOf(st.o - oppNow[q])
-            if (was !== now) c += was * now < 0 ? CROSSING_COST : CROSSING_COST / 2
+            if (was !== now) c += (was * now < 0 ? 1 : 0.5) * crossingCost
           }
           if (c < best) [best, at] = [c, a]
         }
