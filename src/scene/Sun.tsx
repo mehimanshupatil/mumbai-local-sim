@@ -21,6 +21,7 @@ import { SunLight } from 'three/examples/jsm/lights/SunLight.js'
 import type { Daylight } from './daylight'
 import { useShadowSettings } from './shadow-settings'
 import { simClock } from './sim-clock'
+import { frameInfo } from './perf-stats'
 
 /** How far from the camera shadows reach: sharp near, fading out by here. Each cascade redraws its casters, so further costs more. */
 const SHADOW_FAR_M = 500
@@ -135,6 +136,7 @@ export function Sun({ daylight }: { daylight: Daylight }) {
     seen.sun.copy(sun.position)
     pickCasters()
     gl.shadowMap.needsUpdate = true
+    frameInfo.shadowPasses++
   })
 
   if (import.meta.env.DEV) {

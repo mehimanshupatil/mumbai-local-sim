@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useHotkeys } from '@mantine/hooks'
 import { FOLLOW_VIEWS, network, type Focus } from './app-data'
 import { LoadingOverlay } from './loading/LoadingOverlay'
+import { PerfPanel } from './ui/PerfPanel'
 import { loading } from './loading/progress'
 
 declare global {
@@ -71,6 +72,7 @@ export function App() {
           onRelease={() => setFocus({ mode: 'free' })}
         />
       )}
+      <PerfPanel />
       <LoadingOverlay />
     </div>
   )

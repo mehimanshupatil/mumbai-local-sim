@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import {
   CalendarBlankIcon,
+  ChartLineIcon,
   CloudRainIcon,
   CubeIcon,
   DesktopIcon,
@@ -15,6 +16,7 @@ import {
 import type { WeatherChoice } from '../sim/weather'
 import { sound } from '../scene/audio'
 import { coachSettings } from '../scene/coach-settings'
+import { usePerfStats } from '../scene/perf-stats'
 import { useShadowSettings } from '../scene/shadow-settings'
 import { weatherState } from '../scene/weather-state'
 import { useTheme, type ThemeChoice } from '../ui/theme'
@@ -45,13 +47,14 @@ function Switch() {
   )
 }
 
-/** Weather, sound, the coaches' ads, shadows and the theme, behind the gear. */
+/** Weather, sound, the coaches' ads, shadows, the performance stats and the theme, behind the gear. */
 export function SettingsMenu() {
   const [weather, setWeather] = useState(weatherState.choice)
   const [muted, setMuted] = useState(sound.muted)
   const [ads, setAds] = useState(coachSettings.showAds)
   const { choice, setChoice } = useTheme()
   const { shadows, setShadows } = useShadowSettings()
+  const { on: stats, setOn: setStats } = usePerfStats()
   useEffect(() => sound.watch(() => setMuted(sound.muted)), [])
   useEffect(() => coachSettings.watch(() => setAds(coachSettings.showAds)), [])
 
@@ -98,6 +101,11 @@ export function SettingsMenu() {
             <Menu.CheckboxItem checked={shadows} onCheckedChange={(on) => setShadows(on)} closeOnClick={false} className={row}>
               <SunHorizonIcon aria-hidden className="text-lg text-muted" />
               <span className="flex-1">Shadows</span>
+              <Switch />
+            </Menu.CheckboxItem>
+            <Menu.CheckboxItem checked={stats} onCheckedChange={(on) => setStats(on)} closeOnClick={false} className={row}>
+              <ChartLineIcon aria-hidden className="text-lg text-muted" />
+              <span className="flex-1">Performance stats</span>
               <Switch />
             </Menu.CheckboxItem>
             <Menu.Group>
