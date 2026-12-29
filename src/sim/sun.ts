@@ -6,6 +6,7 @@
  */
 
 import { clamp } from 'es-toolkit'
+import { dateOf } from './days'
 
 /** Churchgate–Dahanu's middle, near enough for the whole Route. */
 export const MUMBAI = { latDeg: 19.25, lonDeg: 72.85, utcOffsetH: 5.5 }
@@ -21,8 +22,7 @@ export interface SkyBody {
 
 /** Day of the year, 1 on 1 January, for a day counted from 1970-01-01. */
 export function dayOfYear(epochDay: number): number {
-  const d = new Date(epochDay * 86_400_000)
-  return Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86_400_000) + 1
+  return dateOf(epochDay).dayOfYear()
 }
 
 /** Elevation and azimuth of a body at a declination and hour angle, seen from Mumbai. */

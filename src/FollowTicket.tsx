@@ -7,6 +7,7 @@ import { FOLLOW_VIEWS, network, type FollowView } from './app-data'
 import { dayTimetables } from './scene/day-timetables'
 import { SERVICE_TYPE_LABEL } from './service-labels'
 import { etaMinutes, formatSimTime } from './sim/clock'
+import { dateOf } from './sim/days'
 import { simClock } from './scene/sim-clock'
 import { IS_COARSE_POINTER } from './scene/config'
 import { padLine, printTicket, type Printer, type TicketLine } from './ticket-printer'
@@ -21,9 +22,7 @@ const station = (id: string) => network.stations.find((s) => s.id === id)
 
 /** dd/mm/yy of the sim's IST day. */
 function ticketDate(epochDay: number): string {
-  const d = new Date(epochDay * 86_400_000)
-  const two = (n: number) => String(n).padStart(2, '0')
-  return `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}/${two(d.getUTCFullYear() % 100)}`
+  return dateOf(epochDay).format('DD/MM/YY')
 }
 
 /** A made-up number, the same for a train all day: the ticket's serials and codes come from it. */
