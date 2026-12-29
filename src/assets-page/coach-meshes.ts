@@ -6,6 +6,7 @@
 import { InstancedBufferAttribute, InstancedMesh, Matrix4 } from 'three'
 import { AC_ATTRIBUTE, DOOR_STYLES_ATTRIBUTE, LEAD_ATTRIBUTE } from '../scene/coach-livery'
 import type { CoachModel, CoachPartName } from '../scene/coach-model'
+import { COLLAPSED, partShown } from '../scene/coach-fleet'
 
 export interface Placement {
   matrix: Matrix4
@@ -13,6 +14,8 @@ export interface Placement {
   lead: number
   /** 1 draws it in the AC colours. */
   ac?: number
+  /** Its shut ends (rake-coaches.ts `shutEnds`); none, both ends open, when left out. */
+  shutEnds?: number
 }
 
 export function coachMeshes(model: CoachModel, parts: CoachPartName[], at: Placement[]): InstancedMesh[] {
@@ -33,7 +36,7 @@ export function coachMeshes(model: CoachModel, parts: CoachPartName[], at: Place
       geometry.setAttribute(LEAD_ATTRIBUTE, lead)
       geometry.setAttribute(AC_ATTRIBUTE, ac)
       const mesh = new InstancedMesh(geometry, piece.material, n)
-      at.forEach((p, i) => mesh.setMatrixAt(i, p.matrix))
+      at.forEach((p, i) => mesh.setMatrixAt(i, partShown(part, p.shutEnds ?? 0) ? p.matrix : COLLAPSED))
       mesh.computeBoundingSphere()
       mesh.computeBoundingBox()
       meshes.push(mesh)

@@ -106,6 +106,7 @@ function Rake({ cars, level, ac, ads }: { cars: 12 | 15; level: Level; ac: boole
           // Churchgate end at 0, the rake running north along −Z; a turned coach faces the other way.
           matrix: new Matrix4().makeTranslation(0, 0, -c.originM).multiply(new Matrix4().makeRotationY(c.turned ? Math.PI : 0)),
           doorStyles: c.doorStyles,
+          shutEnds: c.shutEnds,
           lead: i === 0 ? 1 : 0,
           ac: ac ? 1 : 0,
         }))

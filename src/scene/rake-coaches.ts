@@ -78,6 +78,13 @@ export interface RakeCoach {
   doorStyles: [number, number, number, number]
   /** Metres from the Rake's Churchgate end to the model's origin. */
   originM: number
+  /**
+   * Which of its ends are shut, in its own frame (1 its +Z end, 2 its −Z end): an AC coach
+   * is open through its bellows to the next, but not into a motor coach's equipment-room
+   * end, which is closed (the B model's +Z end), nor that end itself, whose coach is built
+   * so. coach-fleet.ts draws each end open or shut by it.
+   */
+  shutEnds: number
 }
 
 const UNIT = 3
@@ -87,8 +94,11 @@ function build(cars: RakeLength, ac: boolean): RakeCoach[] {
   const plan = (rakePlan.plans as Record<string, PlanCoach[]>)[String(cars)]
   if (!plan) throw new Error(`no Rake Plan for ${cars} coaches`)
   let cursor = 0
-  return plan.map((c, i) => {
-    const turned = i >= plan.length - UNIT
+  const coaches: RakeCoach[] = plan.map((c, i) => {
+    // An AC Rake's motor coach stands the other way round: its closed equipment-room end
+    // (its +Z end) toward the trailer, so that is the end shut, while the cab coach's
+    // coupled end stays open through to the motor coach (the maintainer, #179).
+    const turned = i >= plan.length - UNIT !== (ac && c.type === 'B')
     const end = i === 0 || i === plan.length - 1
     const type: BaseCoachType = c.type === 'C' && !end ? 'C-plain' : c.type
     // Doors from the coach's south end, split into its halves; a half with fewer kinds
@@ -107,8 +117,19 @@ function build(cars: RakeLength, ac: boolean): RakeCoach[] {
     const southReach = turned ? -minZ : maxZ
     const originM = cursor + southReach
     cursor += maxZ - minZ
-    return { type, turned, doorStyles, originM }
+    return { type, turned, doorStyles, originM, shutEnds: 0 }
   })
+  // The end of each coach that faces a motor coach's closed end: a coach's +Z end faces
+  // south (toward i - 1) unless it is turned; the motor coach's closed end is its +Z end.
+  const south = (c: RakeCoach) => (c.turned ? 2 : 1)
+  const north = (c: RakeCoach) => (c.turned ? 1 : 2)
+  coaches.forEach((c, i) => {
+    const s = coaches[i - 1]
+    const n = coaches[i + 1]
+    if (s?.type === 'B' && south(s) !== 1) c.shutEnds |= south(c)
+    if (n?.type === 'B' && south(n) === 1) c.shutEnds |= north(c)
+  })
+  return coaches
 }
 
 const RAKES: Record<RakeLength, readonly RakeCoach[]> = { 12: build(12, false), 15: build(15, false) }

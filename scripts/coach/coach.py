@@ -19,9 +19,9 @@ globals().update(LAYOUT['TYPES'][KIND[0]])
 # An AC coach (A-ac, B-ac, C-ac, C-plain-ac): its type with the AC differences over it.
 AC = 'ac' in KIND
 if AC:
-    globals().update({k: v for k, v in LAYOUT['AC'].items() if k not in ('_', 'TYPES', 'DOOR', 'RMPU', 'GANGWAY')})
+    globals().update({k: v for k, v in LAYOUT['AC'].items() if k not in ('_', 'TYPES', 'DOOR', 'RMPU', 'GANGWAY', 'END')})
     globals().update(LAYOUT['AC']['TYPES'].get(KIND[0], {}))
-    AC_DOOR, RMPU, AC_GANGWAY = LAYOUT['AC']['DOOR'], LAYOUT['AC']['RMPU'], LAYOUT['AC']['GANGWAY']
+    AC_DOOR, RMPU, AC_GANGWAY, AC_END = LAYOUT['AC']['DOOR'], LAYOUT['AC']['RMPU'], LAYOUT['AC']['GANGWAY'], LAYOUT['AC']['END']
 else:
     STRIPE = None
 EQUIP = globals().get('EQUIP'); PANTOGRAPH = globals().get('PANTOGRAPH')
@@ -271,33 +271,99 @@ for sx in (1, -1):
 # its deep folds standing proud as ribs, out to midway, where the next coach's half meets it.
 # Both have the headstock across the bottom of the end; a cab coach only at its coupled end.
 GAP = 0.32   # from the end wall to midway to the next coach
+OPEN_ENDS = []   # the AC coach's ends open through to the next coach (+1, -1), for interior.py
+def rod(name, a, b, r, material):
+    a, b = Vector(a), Vector(b)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=r, depth=(b - a).length, location=(a + b) / 2)
+    o = bpy.context.active_object; o.name = name
+    o.rotation_euler = (b - a).to_track_quat('Z', 'Y').to_euler(); o.data.materials.append(M[material]); return o
+def plain_end(ye, sy):
+    """The non-AC coach's end: high on the end wall a black junction box with a drip ledge,
+    a socket under it, and its jumper cables hanging in a U to midway."""
+    zb = CANT - 0.45                      # the junction box's middle
+    box('junction_box', (0, ye + sy * 0.13, zb), (1.7, 0.26, 0.7), 'rubber')
+    box('junction_ledge', (0, ye + sy * 0.15, zb - 0.37), (1.8, 0.3, 0.025), 'steel')
+    for sx in (1, -1):
+        box('jumper_socket', (sx * 0.45, ye + sy * 0.05, zb - 0.5), (0.5, 0.1, 0.16), 'rubber')
+    for k in range(14):
+        x = (1 if k < 7 else -1) * (0.27 + (k % 7) * 0.06)
+        drop = 0.5 + 0.035 * (k % 7)
+        z0 = zb - 0.58
+        pts = [(x, ye + sy * 0.07, z0), (x, ye + sy * 0.09, z0 - drop * 0.55), (x, ye + sy * 0.2, z0 - drop * 0.92), (x, ye + sy * GAP, z0 - drop)]
+        for a_, b_ in zip(pts, pts[1:]):
+            bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.02, depth=(Vector(b_) - Vector(a_)).length, location=(Vector(a_) + Vector(b_)) / 2)
+            o = bpy.context.active_object; o.name = 'jumper_cable'
+            o.rotation_euler = (Vector(b_) - Vector(a_)).to_track_quat('Z', 'Y').to_euler(); o.data.materials.append(M['rubber'])
+
+def open_end(ye, sy):
+    """An AC coach's end open through to the next coach (maintainer; AC clip, frames 3-5):
+    the doorway's dark rubber frame, the bellows hollow around the walkway, its folds
+    showing inside and standing proud outside, and beside it the conduit and jumpers."""
+    gw_, gh_ = AC_GANGWAY
+    zc_ = FLOOR + gh_ / 2
+    ow_, oh_ = AC_END
+    for c, sz in (((0, ye + sy * 0.012, FLOOR + oh_ + 0.04), (ow_ + 0.16, 0.024, 0.08)),
+                  ((ow_ / 2 + 0.04, ye + sy * 0.012, FLOOR + oh_ / 2), (0.08, 0.024, oh_)),
+                  ((-ow_ / 2 - 0.04, ye + sy * 0.012, FLOOR + oh_ / 2), (0.08, 0.024, oh_))):
+        box('gangway_frame', c, sz, 'rubber')
+    iw_, ih_ = ow_ + 0.3, oh_ + 0.15          # the walkway inside the bellows
+    yc_, out_ = ye + sy * GAP / 2, gw_ / 2 - 0.05
+    for sx in (1, -1):
+        box('gangway', (sx * (iw_ / 2 + out_) / 2, yc_, zc_), (out_ - iw_ / 2, GAP, gh_ - 0.1), 'bellows')
+        for k in range(7):   # the folds, seen from inside
+            box('gangway_fold', (sx * (iw_ / 2 - 0.02), ye + sy * GAP * (k + 0.5) / 7, FLOOR + ih_ / 2), (0.04, 0.024, ih_), 'bellows')
+    top_ = FLOOR + gh_ - 0.05
+    box('gangway', (0, yc_, (FLOOR + ih_ + top_) / 2), (iw_, GAP, top_ - FLOOR - ih_), 'bellows')
+    for k in range(7):
+        y = ye + sy * GAP * (k + 0.5) / 7
+        for c, sz in (((0, y, zc_ + gh_ / 2 - 0.03), (gw_, 0.024, 0.06)), ((0, y, zc_ - gh_ / 2 + 0.03), (gw_, 0.024, 0.06)),
+                      ((gw_ / 2 - 0.03, y, zc_), (0.06, 0.024, gh_)), ((-gw_ / 2 + 0.03, y, zc_), (0.06, 0.024, gh_))):
+            box('gangway_fold', c, sz, 'bellows')
+    # Beside the bellows on the end wall (AC clip, the 7014C end): a conduit down the
+    # wall's edge, two boxes on it, and from each box a pair of cables looping down in
+    # front of the bellows' edge to midway, where the next coach's meet them.
+    for sx in (1, -1):
+        xw = sx * (gw_ / 2 + 0.16)
+        rod('end_conduit', (xw, ye + sy * 0.035, CANT - 0.1), (xw, ye + sy * 0.035, FLOOR + 0.15), 0.025, 'rubber')
+        for zb_ in (FLOOR + 1.55, FLOOR + 0.75):
+            box('jumper_socket', (xw, ye + sy * 0.06, zb_), (0.16, 0.1, 0.2), 'rubber')
+            for k in range(2):
+                x = xw - sx * (0.05 + 0.05 * k)
+                drop = 0.55 + 0.08 * k
+                pts = [(x, ye + sy * 0.1, zb_ - 0.1), (x - sx * 0.08, ye + sy * 0.16, zb_ - 0.1 - drop * 0.6),
+                       (x - sx * 0.14, ye + sy * 0.25, zb_ - 0.1 - drop * 0.95), (x - sx * 0.16, ye + sy * GAP, zb_ - 0.1 - drop)]
+                for a_, b_ in zip(pts, pts[1:]):
+                    rod('jumper_cable', a_, b_, 0.018, 'rubber')
+
+def parted(part, build, *args):
+    """Run build, and file everything it adds under its own part (sim_export.py)."""
+    before = set(scene.objects)
+    build(*args)
+    for o in scene.objects:
+        if o not in before: o['part'] = part
+
+# Ends. The non-AC coach's and the AC motor coach's equipment-room end are closed (the
+# maintainer); every other AC end has a doorway cut through the wall, open through bellows
+# to the next coach. The motor coach's closed end faces a trailer, so a trailer's ends are
+# built both ways, open or shut (the doorway plugged and the end fitted as a non-AC one),
+# and the sim draws one or the other per coach from its neighbour (rake-coaches.ts
+# shutEnds); the motor coach's other end and the cab coaches' coupled ends are always open.
 for sy in ((1,) if CAB else (1, -1)):
     ye = sy * L / 2
-    if AC:
-        gw_, gh_ = AC_GANGWAY
-        zc_ = FLOOR + gh_ / 2
-        box('gangway', (0, ye + sy * GAP / 2, zc_), (gw_ - 0.1, GAP, gh_ - 0.1), 'bellows')
-        for k in range(7):
-            y = ye + sy * GAP * (k + 0.5) / 7
-            for c, sz in (((0, y, zc_ + gh_ / 2 - 0.03), (gw_, 0.024, 0.06)), ((0, y, zc_ - gh_ / 2 + 0.03), (gw_, 0.024, 0.06)),
-                          ((gw_ / 2 - 0.03, y, zc_), (0.06, 0.024, gh_)), ((-gw_ / 2 + 0.03, y, zc_), (0.06, 0.024, gh_))):
-                box('gangway_fold', c, sz, 'bellows')
+    if AC and not (EQUIP and sy < 0):
+        OPEN_ENDS.append(sy)
+        ow_, oh_ = AC_END
+        cut(body, (0, ye - sy * END_WALL / 2, FLOOR + oh_ / 2), (ow_, END_WALL + 0.1, oh_))
+        side = 'pos' if sy > 0 else 'neg'
+        parted(f'end_open_{side}', open_end, ye, sy)
+        def shut(ye, sy):
+            box('end_plug', (0, ye - sy * END_WALL / 2, FLOOR + oh_ / 2), (ow_ + 0.02, END_WALL, oh_ + 0.02), 'end')
+            plain_end(ye, sy)
+        if KIND[0] == 'A': parted(f'end_shut_{side}', shut, ye, sy)
     else:
-        zb = CANT - 0.45                      # the junction box's middle
-        box('junction_box', (0, ye + sy * 0.13, zb), (1.7, 0.26, 0.7), 'rubber')
-        box('junction_ledge', (0, ye + sy * 0.15, zb - 0.37), (1.8, 0.3, 0.025), 'steel')
-        for sx in (1, -1):
-            box('jumper_socket', (sx * 0.45, ye + sy * 0.05, zb - 0.5), (0.5, 0.1, 0.16), 'rubber')
-        for k in range(14):
-            x = (1 if k < 7 else -1) * (0.27 + (k % 7) * 0.06)
-            drop = 0.5 + 0.035 * (k % 7)
-            z0 = zb - 0.58
-            pts = [(x, ye + sy * 0.07, z0), (x, ye + sy * 0.09, z0 - drop * 0.55), (x, ye + sy * 0.2, z0 - drop * 0.92), (x, ye + sy * GAP, z0 - drop)]
-            for a_, b_ in zip(pts, pts[1:]):
-                bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.02, depth=(Vector(b_) - Vector(a_)).length, location=(Vector(a_) + Vector(b_)) / 2)
-                o = bpy.context.active_object; o.name = 'jumper_cable'
-                o.rotation_euler = (Vector(b_) - Vector(a_)).to_track_quat('Z', 'Y').to_euler(); o.data.materials.append(M['rubber'])
-    box('headstock', (0, ye + sy * 0.03, 0.9), (2 * HW - 0.3, 0.06, 0.24), 'under')
+        plain_end(ye, sy)
+for sy in ((1,) if CAB else (1, -1)):
+    box('headstock', (0, sy * L / 2 + sy * 0.03, 0.9), (2 * HW - 0.3, 0.06, 0.24), 'under')
 
 # Each object remembers which part of the coach it is (sim_export.py groups them by it):
 # whatever is built before a script runs is the shell's, whatever it adds is its part's.

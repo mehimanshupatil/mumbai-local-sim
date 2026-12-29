@@ -329,6 +329,7 @@ export function Fleet({
           type,
           matrix: dummy.matrix,
           doorStyles: coach.doorStyles,
+          shutEnds: coach.shutEnds,
           lead: leads ? 1 : 0,
           ac: ac ? 1 : 0,
           display,

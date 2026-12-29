@@ -11,6 +11,8 @@
 #   pantograph  motor coach only
 #   cab         an end cab coach's nose and cab (C only, not C-plain)
 #   cab_door    its door leaf
+#   end_open_pos, end_open_neg, end_shut_pos, end_shut_neg   an AC coach's ends that can
+#               face another, open through bellows or shut (drawn per coach by its neighbour)
 #   ads         the poster panels (optional, per Rake)
 #   display_left, display_right   destination displays (images swapped per Service)
 #   far         everything outside in one light mesh, for coaches beyond ~150 m
@@ -24,14 +26,14 @@
 # The far version: the shell and roof whole, the underframe's big shapes only (squeezing
 # springs, cables and brake gear into a budget shatters them into spikes), and the
 # pantograph and cab thinned to a fixed share.
-FAR_WHOLE = ('shell', 'roof')
+FAR_WHOLE = ('shell', 'roof', 'end_open_pos', 'end_open_neg')   # an AC coach far off: its ends as bellows
 FAR_UNDERFRAME = ('wheel', 'axle', 'side_frame', 'solebar', 'equipment', 'transom', 'bolster', 'end_beam',
                   'traction_motor', 'gear_case', 'coupler')
 FAR_UNDERFRAME_SKIP = ('wheel_hub', 'wheel_flange', 'axlebox_wing', 'equipment_latch', 'equipment_seam',
                        'equipment_louvre', 'equipment_hanger', 'side_frame_end')
 FAR_ROOF_SKIP = ('rmpu_grille', 'rmpu_frame', 'rmpu_eye', 'rmpu_jbox')   # the AC unit far off: its body and block
 # The shell's small parts far off: the bellows' folds, the junction box's ledge and the jumpers go.
-FAR_SHELL_SKIP = ('gangway_fold', 'junction_ledge', 'jumper')
+FAR_SHELL_SKIP = ('gangway_fold', 'junction_ledge', 'jumper', 'end_conduit')
 FAR_THINNED = {'pantograph': 1200, 'cab': 2500}   # triangles each may keep
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
