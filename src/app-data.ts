@@ -15,6 +15,9 @@ import { buildRealDay, relinkTermini, type RealService } from './sim/turnback'
 import { lineAt, planLineSwitches } from './sim/line-switch'
 import { bookStretches } from './sim/stretch-lines'
 import { holdAtSignals } from './sim/block-working'
+import { signalChainages, type StopNose } from './sim/signal-chainages'
+import stopNosesJson from './data/stop-noses.json'
+import signalKit from '../public/models/signals/kit.json'
 import { terminiOf } from './sim/terminal-roads'
 import { TERMINAL_ROADS } from './data/terminal-roads'
 import { isHoliday } from './data/holidays'
@@ -62,8 +65,16 @@ const onStretches = (day: Timetable[]): Timetable[] => bookStretches(network, da
 // The day as it runs: each train held at the signals wherever the one ahead is
 // still in the next block (src/sim/block-working.ts, #223), then each Rake turned
 // round, and onto its terminal road, as the times as run allow.
+// The signals stand where the scene stands them (src/scene/signal-layout.ts):
+// by each Line's stop marks, baked (pnpm bake:noses), at the kit's spacing.
+const stopNoses = stopNosesJson as StopNose[]
+const P = signalKit.place
+export const signalling = {
+  signals: signalChainages(network, stopNoses, trackLayout.lines.length, { starter: P.STARTER, home: P.HOME, block: P.BLOCK, gap: P.GAP }),
+  noses: stopNoses,
+}
 const asRun = (day: Timetable[]): Timetable[] =>
-  relinkTermini(holdAtSignals(network, day), (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini)
+  relinkTermini(holdAtSignals(network, day, signalling), (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini)
 
 /**
  * Every Service of every day at once: for what is the same whichever day it

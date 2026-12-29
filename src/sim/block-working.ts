@@ -10,22 +10,33 @@
  * src/sim/turnback.ts), so a late Rake simply goes to the shed and another
  * takes its next run.
  *
- * The blocks are the same for every train: each Track cut at every Station
- * and between them every `BLOCK_M` or less. A train holds a block from
- * entering it until its tail clears the far end: `CLEAR_S` after it leaves
- * that boundary, so a train standing at a platform still holds the block
- * behind it. Pure and deterministic: the same day always runs the same way.
+ * The blocks are between the signals the scene stands (src/sim/signal-chainages.ts,
+ * #205): each Track's, each way, by its Lines' stop marks. A train's boundaries
+ * are where its cab, as the scene draws it (src/sim/nose-offset.ts), reaches
+ * `STAND_SHORT_M` short of each signal of the Track it is on, so a train held
+ * back stands with its cab before the red signal, in sight of it: out on the line at an automatic, outside a Station at its
+ * home while the platform is taken. A train holds a block from entering it
+ * until its tail clears the far end: `CLEAR_S` after it leaves that boundary,
+ * so a train standing at a platform still holds the block behind it. The
+ * Harbour, which has no Western signals, is cut at every Station and every
+ * `BLOCK_M` or less. Pure and deterministic: the same day always runs the
+ * same way.
  */
 import type { NetworkData } from '../data/network-types'
 import { lineAt } from './line-switch'
 import { trackForLineAt } from './lines'
 import type { Timetable } from './simulate'
 import type { LegProfile } from './kinematics'
+import { PLATFORM_NOSE_OFFSET_M, platformNoseOffsetM } from './nose-offset'
+import type { SignalAt, StopNose } from './signal-chainages'
+import { isHarbourLine } from './types'
 
-/** The longest block between two Stations, in metres. */
+/** The Harbour's longest block between two Stations, in metres. */
 export const BLOCK_M = 750
 /** From a train's leaving a block's far end to the block's being clear behind it, in seconds. */
 export const CLEAR_S = 20
+/** How far short of a red signal a held train stands its cab, in metres: in the motorman's sight. */
+export const STAND_SHORT_M = 25
 /** The shortest dwell a late train cuts its stops to, in seconds. */
 export const MIN_DWELL_S = 20
 
@@ -46,6 +57,10 @@ interface Run {
   at: number[]
   /** For each boundary: the stop's index there, or -1 where it only passes. */
   stop: number[]
+  /** The block its cab stands in at its first stop, on its Track there: held from when it appears there. */
+  first: string[]
+  /** From leaving each boundary to its cab passing the signal there (the boundary is short of it), booked, in seconds; at the first, the starter ahead. */
+  pass: number[]
   /** Booked time it reaches each boundary, and leaves it (the same where it passes). */
   arrive: number[]
   depart: number[]
@@ -68,41 +83,110 @@ export function blockBoundaries(network: NetworkData): number[] {
   return out
 }
 
-function runOf(network: NetworkData, tt: Timetable, bounds: number[]): Run {
+/** What block working holds trains by: the signals, and where each train stops its cab. */
+export interface Signalling {
+  signals: SignalAt[]
+  noses: StopNose[]
+}
+
+interface Context {
+  network: NetworkData
+  /** The Harbour's blocks, which has no Western signals: every Station and `BLOCK_M`. */
+  bounds: number[]
+  /** Each Track's signals each way, `track:dir`, by chainage. */
+  signals: Map<string, number[]>
+  /** Where a train on a Line stops its cab, from the Station: `station:line:direction`. */
+  nose: Map<string, number>
+}
+
+/** The first index in sorted `xs` not below `x`. */
+function lowerBound(xs: number[], x: number): number {
+  let lo = 0, hi = xs.length
+  while (lo < hi) {
+    const m = (lo + hi) >> 1
+    if (xs[m] < x) lo = m + 1
+    else hi = m
+  }
+  return lo
+}
+
+function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
+  const { network } = ctx
   const { stops, legs } = tt
-  const down = tt.def.direction === 'down'
-  const at: number[] = [], stop: number[] = [], arrive: number[] = [], depart: number[] = []
-  const push = (c: number, s: number, a: number, d: number) => {
-    at.push(c); stop.push(s); arrive.push(a); depart.push(d)
+  const sign: 1 | -1 = tt.def.direction === 'down' ? 1 : -1
+  const down = sign > 0
+  const harbour = isHarbourLine(tt.def.lineId)
+  const lineOf = (c: number) => lineAt(tt.def.lineId, tt.switches, c)
+  const at: number[] = [], stop: number[] = [], arrive: number[] = [], depart: number[] = [], pass: number[] = []
+  /** Where the cab is drawn at each boundary (src/sim/nose-offset.ts). */
+  const drawnAt: number[] = []
+  const push = (c: number, d: number, s: number, a: number, dp: number, p = 0) => {
+    at.push(c); drawnAt.push(d); stop.push(s); arrive.push(a); depart.push(dp); pass.push(p)
+  }
+  // Ahead of the Station in travel, where the cab stops there.
+  const ahead = (j: number) => {
+    const n = ctx.nose.get(`${stops[j].id}:${lineOf(stops[j].chainageM)}:${tt.def.direction}`)
+    return n === undefined ? undefined : sign * n
   }
   for (let i = 0; i < stops.length; i++) {
-    push(stops[i].chainageM, i, stops[i].arriveT, stops[i].departT)
-    if (i + 1 === stops.length) break
-    const c0 = stops[i].chainageM, c1 = stops[i + 1].chainageM
+    const c0 = stops[i].chainageM
+    const departM = ahead(i)
+    push(c0, c0 + sign * (departM ?? PLATFORM_NOSE_OFFSET_M), i, stops[i].arriveT, stops[i].departT)
+    if (i + 1 === stops.length || !held) continue
+    const c1 = stops[i + 1].chainageM
     const dist = Math.abs(c1 - c0)
-    const between = bounds.filter((b) => (down ? b > c0 + 1 && b < c1 - 1 : b < c0 - 1 && b > c1 + 1))
-    if (!down) between.reverse()
-    for (const b of between) {
-      const t = stops[i].departT + legs[i].durationS * easedTime(Math.abs(b - c0) / dist)
-      push(b, -1, t, t)
+    const approachM = ahead(i + 1)
+    const drawn = (c: number) => c + sign * platformNoseOffsetM(c, c1, Math.abs(c - c0), approachM, departM)
+    const timeAt = (c: number) => stops[i].departT + legs[i].durationS * easedTime(Math.abs(c - c0) / dist)
+    // Where the sim has it when the cab is at `d` drawn, on this leg.
+    const simAt = (d: number) => {
+      let a = c0, b = c1
+      for (let n = 0; n < 40; n++) {
+        const m = (a + b) / 2
+        if (sign * (drawn(m) - d) < 0) a = m
+        else b = m
+      }
+      return (a + b) / 2
+    }
+    // Leaving a stop, its cab stood STAND_SHORT_M short of the starter: the block behind clears once it passes.
+    if (!harbour) pass[pass.length - 1] = timeAt(simAt(drawnAt[drawnAt.length - 1] + sign * STAND_SHORT_M)) - stops[i].departT
+    const between: { c: number; d: number; p: number }[] = []
+    if (harbour) {
+      for (const b of ctx.bounds) if (down ? b > c0 + 1 && b < c1 - 1 : b < c0 - 1 && b > c1 + 1) between.push({ c: b, d: b, p: 0 })
+    } else {
+      // Every signal on its Track the cab passes on the way: where the sim has it when the cab is there.
+      const d0 = drawn(c0 + sign), d1 = drawn(c1 - sign)
+      const lo = Math.min(d0, d1), hi = Math.max(d0, d1)
+      for (const [key, list] of ctx.signals) {
+        const [track, dir] = key.split(':').map(Number)
+        if (dir !== sign) continue
+        for (let j = lowerBound(list, lo); j < list.length && list[j] < hi; j++) {
+          const s = list[j]
+          const c = simAt(s - sign * STAND_SHORT_M)
+          const p = timeAt(simAt(s)) - timeAt(c)
+          // Its Track where the sim has it, as its blocks are found below.
+          if (trackForLineAt(network.sections, lineOf(c), c) === track) between.push({ c, d: s, p })
+        }
+      }
+    }
+    between.sort((x, y) => sign * (x.c - y.c))
+    let last = c0
+    for (const { c, d, p } of between) {
+      if (Math.abs(c - last) < 1 || Math.abs(c1 - c) < 1) continue
+      push(c, d, -1, timeAt(c), timeAt(c), p)
+      last = c
     }
   }
-  const index = new Map(bounds.map((b, k) => [b, k]))
-  const near = (c: number) => {
-    const hit = index.get(c)
-    if (hit !== undefined) return hit
-    let best = 0
-    for (let k = 1; k < bounds.length; k++) if (Math.abs(bounds[k] - c) < Math.abs(bounds[best] - c)) best = k
-    return best
-  }
-  // A block it crosses over between Lines in is held on every Track it is on there.
+  // The block of each segment between boundaries, on each Track it is on there
+  // (both, where it crosses over between Lines): between which two signals of
+  // that Track its cab is.
   const block: string[][] = []
   for (let k = 0; k + 1 < at.length; k++) {
-    const idx = Math.min(near(at[k]), near(at[k + 1]))
     const tracks = new Set<number>()
-    for (const f of [0.02, 0.5, 0.98]) {
+    // Its ends too: where a Section changes at a Station (Virar, four Tracks to two), it stands on both.
+    for (const f of [0, 0.02, 0.5, 0.98, 1]) {
       const c = at[k] + (at[k + 1] - at[k]) * f
-      tracks.add(trackForLineAt(network.sections, lineAt(tt.def.lineId, tt.switches, c), c))
+      tracks.add(trackForLineAt(network.sections, lineOf(c), c))
     }
     for (const sw of tt.switches ?? [])
       for (const edge of [sw.fromM, sw.toM])
@@ -110,9 +194,20 @@ function runOf(network: NetworkData, tt: Timetable, bounds: number[]): Run {
           tracks.add(trackForLineAt(network.sections, sw.lineId, edge))
           tracks.add(trackForLineAt(network.sections, tt.def.lineId, edge))
         }
-    block.push([...tracks].sort((x, y) => x - y).map((tr) => `${tr}:${idx}`))
+    const mid = (drawnAt[k] + drawnAt[k + 1]) / 2
+    block.push(
+      [...tracks]
+        .sort((x, y) => x - y)
+        .map((tr) => {
+          const list = ctx.signals.get(`${tr}:${sign}`)
+          return list ? `${tr}:${sign}:${lowerBound(list, mid)}` : `${tr}:e${lowerBound(ctx.bounds, mid)}`
+        }),
+    )
   }
-  return { tt, at, stop, arrive, depart, block }
+  const tr0 = trackForLineAt(network.sections, lineOf(stops[0].chainageM), stops[0].chainageM)
+  const list0 = ctx.signals.get(`${tr0}:${sign}`)
+  const first = harbour || !held ? [] : list0 ? [`${tr0}:${sign}:${lowerBound(list0, drawnAt[0])}`] : []
+  return { tt, at, stop, arrive, depart, pass, first, block }
 }
 
 /** A min-heap of events by time, then by order pushed (deterministic). */
@@ -156,15 +251,26 @@ class Heap<T> {
  * they were; the turnback chains and roads are left for relinkTermini to plan
  * again.
  */
-export function holdAtSignals(network: NetworkData, timetables: Timetable[]): Timetable[] {
-  const bounds = blockBoundaries(network)
+export function holdAtSignals(network: NetworkData, timetables: Timetable[], signalling: Signalling): Timetable[] {
+  const signals = new Map<string, number[]>()
+  for (const sg of signalling.signals) {
+    const key = `${sg.track}:${sg.dir}`
+    ;(signals.get(key) ?? signals.set(key, []).get(key)!).push(sg.chainageM)
+  }
+  for (const list of signals.values()) list.sort((a, b) => a - b)
+  const ctx: Context = {
+    network,
+    bounds: blockBoundaries(network),
+    signals,
+    nose: new Map(signalling.noses.map((n) => [`${n.stationId}:${n.lineId}:${n.direction}`, n.nose])),
+  }
   // The synthetic long-distance expresses are not the PTT's and have no paths of
   // their own among the locals: they run as booked, outside block working.
-  const runs = timetables.map((tt) => runOf(network, tt, tt.def.serviceType === 'express' ? [] : bounds))
+  const runs = timetables.map((tt) => runOf(ctx, tt, tt.def.serviceType !== 'express'))
   const dep: number[][] = runs.map((r) => r.depart.slice())
   const arr: number[][] = runs.map((r) => r.arrive.slice())
 
-  type Ev = { kind: 'want'; run: number; k: number } | { kind: 'release'; blocks: string[]; run: number }
+  type Ev = { kind: 'want'; run: number; k: number } | { kind: 'claim'; run: number } | { kind: 'release'; blocks: string[]; run: number }
   const heap = new Heap<Ev>()
   const owner = new Map<string, number>()
   const waiting = new Map<string, { run: number; k: number }[]>()
@@ -175,7 +281,13 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[]): Ti
     const r = runs[i]
     dep[i][k] = t
     for (const b of r.block[k]) owner.set(b, i)
-    if (k > 0) heap.push(t + CLEAR_S, { kind: 'release', blocks: r.block[k - 1], run: i })
+    // The blocks behind it it has left (a stop can fall inside a block, the platform's between home and starter).
+    const behind = k > 0 ? r.block[k - 1] : r.first
+    if (behind.length) {
+      const left = behind.filter((b) => !r.block[k].includes(b))
+      // Clear once its cab has passed the signal it stood short of, and its tail cleared it.
+      if (left.length) heap.push(t + r.pass[k] + CLEAR_S, { kind: 'release', blocks: left, run: i })
+    }
     const a = t + (r.arrive[k + 1] - r.depart[k])
     arr[i][k + 1] = a
     if (k + 1 === r.at.length - 1) {
@@ -188,15 +300,31 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[]): Ti
     heap.push(want, { kind: 'want', run: i, k: k + 1 })
   }
 
+  // A run appears at its first stop: it holds the platform's block from then,
+  // or appears only once that is free (late, keeping its booked dwell).
+  const dwell0 = (i: number) => runs[i].tt.stops[0].departT - runs[i].tt.stops[0].arriveT
+  const claim = (i: number, t: number) => {
+    for (const b of runs[i].first) owner.set(b, i)
+    heap.push(Math.max(runs[i].depart[0], t + dwell0(i)), { kind: 'want', run: i, k: 0 })
+  }
   runs.forEach((r, i) => {
-    if (r.at.length >= 2 && r.tt.def.serviceType !== 'express') heap.push(r.depart[0], { kind: 'want', run: i, k: 0 })
+    if (r.at.length < 2 || r.tt.def.serviceType === 'express') return
+    if (r.first.length) heap.push(r.tt.stops[0].arriveT, { kind: 'claim', run: i })
+    else heap.push(r.depart[0], { kind: 'want', run: i, k: 0 })
   })
 
   const pending: { t: number; run: number; k: number }[] = []
   for (;;) {
     for (let ev = heap.pop(); ev; ev = heap.pop()) {
       const { t, v } = ev
-      if (v.kind === 'want') {
+      if (v.kind === 'claim') {
+        const busy = runs[v.run].first.find((b) => owner.has(b) && owner.get(b) !== v.run)
+        if (busy === undefined) claim(v.run, t)
+        else {
+          ;(waiting.get(busy) ?? waiting.set(busy, []).get(busy)!).push({ run: v.run, k: -1 })
+          waiters++
+        }
+      } else if (v.kind === 'want') {
         const busy = runs[v.run].block[v.k].find((b) => owner.has(b) && owner.get(b) !== v.run)
         if (busy === undefined) enter(v.run, v.k, t)
         else {
@@ -213,7 +341,7 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[]): Ti
           // Each waiter tries again now, in the order it came.
           for (const w of q) {
             waiters--
-            heap.push(t, { kind: 'want', run: w.run, k: w.k })
+            heap.push(t, w.k < 0 ? { kind: 'claim', run: w.run } : { kind: 'want', run: w.run, k: w.k })
           }
         }
       }
@@ -224,6 +352,14 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[]): Ti
     pending.length = 0
     for (const [b, q] of waiting) if (q.length) pending.push({ t: 0, run: q[0].run, k: q[0].k }), void b
     const first = pending[0]
+    if (first.k < 0) {
+      for (const [b, q] of waiting) {
+        const at = q.findIndex((w) => w.run === first.run && w.k < 0)
+        if (at >= 0) { q.splice(at, 1); waiters--; if (!q.length) waiting.delete(b) }
+      }
+      claim(first.run, runs[first.run].tt.stops[0].arriveT)
+      continue
+    }
     for (const b of runs[first.run].block[first.k]) owner.delete(b)
     for (const [b, q] of waiting) {
       const at = q.findIndex((w) => w.run === first.run && w.k === first.k)

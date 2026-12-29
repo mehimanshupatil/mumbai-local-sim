@@ -16,7 +16,7 @@
  */
 import type { NetworkData } from '../data/network-types'
 import { type TrackLayout, spanAt } from '../data/track-layout'
-import { trackForLineAt } from '../sim/lines'
+import { signalChainages, type SignalKind } from '../sim/signal-chainages'
 import { WESTERN_LINES } from '../sim/types'
 import { AreaIndex, type Pt } from './lineside-place'
 import { RailIndex } from './platform-layout'
@@ -24,7 +24,8 @@ import { railPoint, trackLateralAtChainage } from './rake-geometry'
 import type { StopMark } from './stop-marks'
 import { poseAt, type TrainTrack } from './track-geometry'
 
-export type SignalKind = 'starter' | 'home' | 'automatic'
+export type { SignalKind } from '../sim/signal-chainages'
+export { JUNCTIONS } from '../sim/signal-chainages'
 
 export interface SignalPlace {
   /** Its index in the list, the plate's number drawn from it. */
@@ -71,24 +72,13 @@ export interface SignalPlaceOptions {
   junctions?: string[]
 }
 
-export const JUNCTIONS = ['dadar', 'bandra', 'andheri', 'borivali']
-/** A 12-car Rake's length, near enough: the home stands this much and `home` before the stop mark. */
-const RAKE_M = 245
 /** Gantry candidates within this of each other, one way, are one gantry. */
 const GANTRY_MERGE_M = 90
 /** How far beyond the outermost Track a gantry leg starts, and how far it may move out to get clear. */
 const LEG_OUT_M = 3.2
 const LEG_PUSH_M = 14
 
-const RANK: Record<SignalKind, number> = { starter: 0, home: 1, automatic: 2 }
 
-interface Candidate {
-  kind: SignalKind
-  line: number
-  dir: 1 | -1
-  c: number
-  junction: boolean
-}
 
 export function signalLayout(
   network: NetworkData,
@@ -97,70 +87,15 @@ export function signalLayout(
   marks: StopMark[],
   o: SignalPlaceOptions,
 ): { signals: SignalPlace[]; gantries: GantryPlace[] } {
-  const sections = network.sections
-  const first = Math.min(...network.stations.map((s) => s.chainageM))
-  const last = Math.max(...network.stations.map((s) => s.chainageM))
-  const junctions = new Set(o.junctions ?? JUNCTIONS)
   const rails = o.rails ? new RailIndex(o.rails) : null
   const platforms = new AreaIndex(o.platforms ?? [])
   const hung = o.hungOffset ?? 2.3
-  const stationAt = new Map(network.stations.map((s) => [s.id, s.chainageM]))
 
-  // 1. Each Line's signals along its own run.
-  const candidates: Candidate[] = []
-  // The Western Lines only: the Harbour's signals are its own Route's (#205).
-  for (let line = 0; line < Math.min(WESTERN_LINES, layout.lines.length); line++) {
-    const dir: 1 | -1 = line % 2 === 0 ? 1 : -1
-    const fixed: Candidate[] = []
-    for (const m of marks) {
-      if (m.lineId !== line || !m.real) continue
-      if ((m.direction === 'down' ? 1 : -1) !== dir) continue
-      // A stop mark's nose is where the cab stops, from its Station's chainage.
-      const nose = (stationAt.get(m.stationId) ?? 0) + m.nose
-      const starter = nose + dir * o.starter
-      const home = nose - dir * (RAKE_M + o.home)
-      if (starter > first && starter < last) fixed.push({ kind: 'starter', line, dir, c: starter, junction: false })
-      if (home > first && home < last) fixed.push({ kind: 'home', line, dir, c: home, junction: junctions.has(m.stationId) })
-    }
-    fixed.sort((a, b) => a.c - b.c)
-    // A starter and a home closer than the gap: keep the starter.
-    const kept: Candidate[] = []
-    for (const f of fixed) {
-      const prev = kept[kept.length - 1]
-      if (prev && f.c - prev.c < o.gap) {
-        if (RANK[f.kind] < RANK[prev.kind]) kept[kept.length - 1] = f
-        continue
-      }
-      kept.push(f)
-    }
-    // Automatics between, evenly, no more than a block apart, and from the Route's ends.
-    const stops = [first, ...kept.map((k) => k.c), last]
-    for (let i = 0; i < stops.length - 1; i++) {
-      const gap = stops[i + 1] - stops[i]
-      const n = Math.ceil(gap / o.block) - 1
-      for (let k = 1; k <= n; k++) kept.push({ kind: 'automatic', line, dir, c: stops[i] + (gap * k) / (n + 1), junction: false })
-    }
-    candidates.push(...kept)
-  }
-
-  // 2. Lines sharing a Track: one signal for both, the higher kind kept.
-  candidates.sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.c - b.c)
-  const merged: { cand: Candidate; lines: number[] }[] = []
-  const byKey = new Map<string, { cand: Candidate; lines: number[] }[]>()
-  for (const cand of candidates) {
-    const trackNo = trackForLineAt(sections, cand.line, cand.c)
-    const key = `${trackNo}:${cand.dir}`
-    const list = byKey.get(key) ?? []
-    const near = list.find((m) => Math.abs(m.cand.c - cand.c) < o.gap && trackForLineAt(sections, m.cand.line, cand.c) === trackNo)
-    if (near) {
-      if (!near.lines.includes(cand.line)) near.lines.push(cand.line)
-      continue
-    }
-    const entry = { cand, lines: [cand.line] }
-    list.push(entry)
-    byKey.set(key, list)
-    merged.push(entry)
-  }
+  // 1–2. Each Line's signals along its own run, one for Lines sharing a Track (the sim's: block working holds trains at them).
+  const merged = signalChainages(network, marks, layout.lines.length, o).map((sg) => ({
+    cand: { kind: sg.kind, line: sg.lines[0], dir: sg.dir, c: sg.chainageM, junction: sg.junction },
+    lines: sg.lines,
+  }))
 
   // 3. Where each stands: a post on its Track's left, or a head hung from a gantry.
   const p = { x: 0, z: 0 }

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { allTimetables as timetables, network, trackLayout } from '../app-data'
 import { decodeContext } from '../data/context'
+import stopNoses from '../data/stop-noses.json'
 import { RailIndex } from './platform-layout'
 import { createProjection } from './projection'
 import { platformNoseOffsetM } from './rake-geometry'
@@ -19,6 +20,11 @@ const marks = stopMarks(network, timetables, trackLayout, track, rings)
 const edges = new RailIndex(rings.map((r) => [...r, r[0]]))
 
 describe('where a motorman stops', () => {
+  it('is baked for the sim as the scene works it out (pnpm bake:noses)', () => {
+    // Block working holds trains at the signals, which stand by these (src/sim/signal-chainages.ts).
+    expect(marks.map((m) => ({ stationId: m.stationId, lineId: m.lineId, direction: m.direction, nose: m.nose, real: m.real }))).toEqual(stopNoses)
+  })
+
   it('has one stop mark for every Station, Line and direction the timetable halts at', () => {
     // The Line it is on at the halt: on a stretch, the slow one (src/sim/stretch-lines.ts).
     const halts = new Set(timetables.flatMap((tt) => tt.stops.map((s) => stopKey(s.id, lineAt(tt.def.lineId, tt.switches, s.chainageM), tt.def.direction))))
