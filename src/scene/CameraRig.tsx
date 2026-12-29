@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { useReducedMotion } from '@mantine/hooks'
 import { sceneFlyover } from './scene-flyover'
 import type { TrackLayout } from '../data/track-layout'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -162,6 +163,8 @@ export function CameraRig({
   track: TrainTrack
 }) {
   const landed = useRef(false)
+  // Asked for less motion: no flight between Stations, the camera eases straight across.
+  const reducedMotion = useReducedMotion()
   /** The camera's own lens, put back when a view inside the train ends. */
   const baseLens = useRef<{ near: number; fov: number } | null>(null)
   /** The followed train and view the orbit was started for; empty when not orbiting. */
@@ -488,7 +491,7 @@ export function CameraRig({
       if (!landed.current) {
         ctl.enabled = false
         // Far off, a flight: up and out, along the line, down onto the Station.
-        if (!flight.current && Math.hypot(ctl.target.x - x, ctl.target.z - z) > FLIGHT_MIN_M && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (!flight.current && Math.hypot(ctl.target.x - x, ctl.target.z - z) > FLIGHT_MIN_M && !reducedMotion) {
           const plan = planFlight(
             track,
             { position: camera.position.toArray(), target: ctl.target.toArray() },

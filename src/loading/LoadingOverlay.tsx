@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useInterval, useTimeout } from '@mantine/hooks'
 import { inFlight, loading, totalOwed } from './progress'
 
 /** The first visit's screen lifts this long after the ground is drawn, downloads or not. */
@@ -50,15 +51,16 @@ export function LoadingOverlay() {
     since < (arrival.maxMs ?? ARRIVE_MAX_MS) &&
     (arrival.flying || !(since > ARRIVE_MIN_MS && settled !== null && now - settled > SETTLED_MS))
 
+  const tick = useInterval(() => setNow(performance.now()), 200)
   useEffect(() => {
-    if (!screenUp && !pillUp) return
-    const id = setInterval(() => setNow(performance.now()), 200)
-    return () => clearInterval(id)
+    if (screenUp || pillUp) tick.start()
+    else tick.stop()
+    // Keyed on the state alone: the hook's controls are not promised to keep their identity.
   }, [screenUp, pillUp])
+  const fade = useTimeout(() => setScreenGone(true), FADE_MS)
   useEffect(() => {
-    if (screenUp) return
-    const id = setTimeout(() => setScreenGone(true), FADE_MS)
-    return () => clearTimeout(id)
+    if (!screenUp) fade.start()
+    return fade.clear
   }, [screenUp])
   useEffect(() => {
     if (arrival && !arrival.flying && !pillUp && since >= ARRIVE_MIN_MS) setPillDone(arrival.seq)
