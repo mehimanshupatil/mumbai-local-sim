@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { FOLLOW_VIEWS, type Focus } from './app-data'
+import { FOLLOW_VIEWS, network, type Focus } from './app-data'
+import { LoadingOverlay } from './loading/LoadingOverlay'
+import { loading } from './loading/progress'
 
 declare global {
   interface Window {
@@ -16,6 +18,12 @@ import { useApplyTheme } from './ui/theme'
 export function App() {
   const [focus, setFocus] = useState<Focus>({ mode: 'free' })
   useApplyTheme()
+  // The loading overlay (#225) follows the camera to each new place it is sent.
+  const arriveAt = focus.mode === 'station' ? focus.stationId : focus.mode === 'follow' ? focus.trainId : null
+  useEffect(() => {
+    if (focus.mode === 'station') loading.arrive(network.stations.find((s) => s.id === focus.stationId)?.name ?? 'the station')
+    else if (focus.mode === 'follow') loading.arrive(`around ${focus.trainId}`)
+  }, [arriveAt])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -57,6 +65,7 @@ export function App() {
           onRelease={() => setFocus({ mode: 'free' })}
         />
       )}
+      <LoadingOverlay />
     </div>
   )
 }

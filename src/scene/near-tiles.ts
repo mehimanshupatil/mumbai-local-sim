@@ -4,6 +4,7 @@
  * camera comes within `nearM`, one tile per check so walking into new ground
  * never stalls a frame, and hidden again when the camera moves away.
  */
+import { loading } from '../loading/progress'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { type Group, InstancedMesh, Mesh, type Object3D } from 'three'
@@ -64,7 +65,7 @@ function dispose(o: Object3D) {
  * kit geometry should be wrapped in InstancedMesh, which is disposed as such).
  * Returns the keys built so far, for a DEV readout.
  */
-export function useNearTiles(root: Group, keys: Set<string> | null, build: (key: string) => Object3D, tileM: number, nearM: number) {
+export function useNearTiles(root: Group, keys: Set<string> | null, build: (key: string) => Object3D, tileM: number, nearM: number, name = 'tiles') {
   const camera = useThree((s) => s.camera)
   const built = useRef(new Map<string, Object3D>())
   useEffect(() => {
@@ -85,6 +86,10 @@ export function useNearTiles(root: Group, keys: Set<string> | null, build: (key:
     const want = new Set<string>()
     for (let kx = Math.floor((x - nearM) / tileM); kx <= Math.floor((x + nearM) / tileM); kx++)
       for (let kz = Math.floor((z - nearM) / tileM); kz <= Math.floor((z + nearM) / tileM); kz++) want.add(`${kx},${kz}`)
+    // For the loading overlay (#225): the tiles near the camera not built yet.
+    let owed = 0
+    for (const k of want) if (!built.current.has(k) && keys.has(k)) owed++
+    loading.owe(name, owed)
     for (const k of want) {
       if (built.current.has(k) || !keys.has(k)) continue
       const o = build(k)

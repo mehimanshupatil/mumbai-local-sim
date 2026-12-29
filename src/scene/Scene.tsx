@@ -13,7 +13,8 @@ import { Headlight } from './Headlight'
 import { LinesideEquipment } from './LinesideEquipment'
 import { Overhead } from './Overhead'
 import { stopKey, stopMarks } from './stop-marks'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { loading } from '../loading/progress'
 import { MapControls } from '@react-three/drei'
 import { SkyDome } from './SkyDome'
 import { Rain } from './Rain'
@@ -157,6 +158,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       />
       {heightfield && (
         <>
+          <ReadyMark />
           <Terrain
             heightfield={heightfield}
             projection={projection}
@@ -294,4 +296,13 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       />
     </Canvas>
   )
+}
+
+/** Tells the loading screen (#225) the ground is drawn: a few frames after the terrain mounts. */
+function ReadyMark() {
+  const frames = useRef(0)
+  useFrame(() => {
+    if (++frames.current === 3) loading.markReady()
+  })
+  return null
 }

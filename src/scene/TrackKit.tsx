@@ -11,6 +11,7 @@
  * CELL_M square at a time, at most a couple of cells a frame, so moving the
  * camera never stalls a frame; cells left far behind are let go.
  */
+import { loading } from '../loading/progress'
 import { sceneFlyover } from './scene-flyover'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -304,8 +305,12 @@ export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
     nearTrackDisc.uNearCentre.value.set(x, z)
     nearTrackDisc.uNearRadius.value = low && s.kitset ? NEAR_M : 0
     root.visible = low
-    if (!low) return
+    if (!low) {
+      loading.owe('track', 0)
+      return
+    }
     if (!s.kitset) {
+      loading.owe('track', 1)
       if (!s.loading) {
         s.loading = true
         loadKitset()
@@ -344,6 +349,12 @@ export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
         want.push({ key, d })
       }
     want.sort((a, b) => a.d - b.d)
+    // For the loading overlay (#225): every cell under the disc not yet laid, its block in or not.
+    let owed = 0
+    for (let cx = Math.floor((x - NEAR_M) / CELL_M); cx <= Math.floor((x + NEAR_M) / CELL_M); cx++)
+      for (let cz = Math.floor((z - NEAR_M) / CELL_M); cz <= Math.floor((z + NEAR_M) / CELL_M); cz++)
+        if (!s.cells.has(`${cx},${cz}`) && Math.hypot((cx + 0.5) * CELL_M - x, (cz + 0.5) * CELL_M - z) <= NEAR_M) owed++
+    loading.owe('track', owed)
     for (const { key } of want.slice(0, CELLS_PER_FRAME)) s.cells.set(key, buildCellMeshes(key, ks))
     for (const c of s.cells.values()) {
       const d = Math.hypot(c.centre[0] - x, c.centre[1] - z)

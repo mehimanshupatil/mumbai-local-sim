@@ -1,4 +1,5 @@
 import { lineAt } from '../sim/line-switch'
+import { loading } from '../loading/progress'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TrackLayout } from '../data/track-layout'
 import { useFrame } from '@react-three/fiber'
@@ -114,7 +115,10 @@ export function Fleet({
   useEffect(() => {
     let cancelled = false
     let made: CoachFleet | null = null
+    // For the loading overlay (#225): the coaches still to come.
+    loading.owe('trains', 1)
     Promise.all(COACH_TYPES.map((t) => loadCoachModel(t)))
+      .finally(() => loading.owe('trains', 0))
       .then((models) => {
         if (cancelled) return
         const capacity = Object.fromEntries(COACH_TYPES.map((t) => [t, MAX_RAKES * MOST_PER_RAKE[t]]))
