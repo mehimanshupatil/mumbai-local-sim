@@ -88,7 +88,20 @@ def lining_material():
     patch = mnode(N, Lk, 'MULTIPLY', mnode(N, Lk, 'MAXIMUM', mnode(N, Lk, 'SUBTRACT', noise.outputs['Fac'], 0.5), 0.0), 1.2)
     Lk(patch, grime.inputs['Factor'])
     Lk(col, grime.inputs[6]); grime.inputs[7].default_value = (*srgb('8a8270'), 1)
-    Lk(grime.outputs[2], b.inputs['Base Color'])
+    # Scuffed beside each doorway, where hands and shoulders rub the walls: darkest within
+    # a metre of the door, around shoulder height (the sim's coach-livery.ts does the same).
+    y = position(N, Lk)[1]
+    dd = None
+    for d in DOORS:
+        e = mnode(N, Lk, 'ABSOLUTE', mnode(N, Lk, 'SUBTRACT', y, d))
+        dd = e if dd is None else mnode(N, Lk, 'MINIMUM', dd, e)
+    near = mnode(N, Lk, 'SUBTRACT', 1.0, mnode(N, Lk, 'MINIMUM', mnode(N, Lk, 'MAXIMUM', mnode(N, Lk, 'DIVIDE', mnode(N, Lk, 'SUBTRACT', dd, 0.75), 0.65), 0.0), 1.0))
+    high = mnode(N, Lk, 'SUBTRACT', 1.0, mnode(N, Lk, 'MINIMUM', mnode(N, Lk, 'MAXIMUM', mnode(N, Lk, 'DIVIDE', mnode(N, Lk, 'SUBTRACT', mnode(N, Lk, 'ABSOLUTE', mnode(N, Lk, 'SUBTRACT', z, WIN_LO + 0.35)), 0.7), 0.4), 0.0), 1.0))
+    n2 = N.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 7.0; n2.inputs['Detail'].default_value = 6.0
+    rub = mnode(N, Lk, 'MULTIPLY', mnode(N, Lk, 'MULTIPLY', near, high), mnode(N, Lk, 'MULTIPLY', mnode(N, Lk, 'MAXIMUM', mnode(N, Lk, 'SUBTRACT', n2.outputs['Fac'], 0.3), 0.0), 0.85))
+    scuff = N.new('ShaderNodeMix'); scuff.data_type = 'RGBA'; scuff.blend_type = 'MULTIPLY'
+    Lk(rub, scuff.inputs['Factor']); Lk(grime.outputs[2], scuff.inputs[6]); scuff.inputs[7].default_value = (0.55, 0.53, 0.5, 1)
+    Lk(scuff.outputs[2], b.inputs['Base Color'])
 
 lining_material()
 M['tread'] = tread_material()
@@ -120,7 +133,8 @@ M['extinguisher'] = mat('extinguisher', srgb('a8141b'), 0.35, 0.2)
 M['led_box'] = mat('led_box', srgb('141414'), 0.4)
 M['led'] = mat('led', (0, 0, 0), 0.4)
 lb = M['led'].node_tree.nodes['Principled BSDF']
-lb.inputs['Emission Color'].default_value = (1.0, 0.08, 0.02, 1); lb.inputs['Emission Strength'].default_value = 2.5
+# Red dot-matrix in the non-AC coach, green in the AC one (AC clip: green boards at each vestibule).
+lb.inputs['Emission Color'].default_value = ((0.1, 1.0, 0.25, 1) if AC else (1.0, 0.08, 0.02, 1)); lb.inputs['Emission Strength'].default_value = 2.5
 M['diffuser'] = mat('diffuser', srgb('eeeae0'), 0.5)
 M['teal'] = mat('teal_trim', srgb('1d8790'), 0.45)
 M['sheet'] = mat('luggage_sheet', srgb('9ea2a3'), 0.42, 0.85)
@@ -146,6 +160,12 @@ def instance(src, loc, name=None):
 
 # Floor plate over the whole saloon.
 fl = box('floor', (0, (SALOON0 + L / 2 - END_WALL) / 2, FLOOR + 0.004), (2 * IW, L / 2 - END_WALL - SALOON0, 0.008), 'tread')
+# Through each open end of the AC coach (coach.py's OPEN_ENDS), chequer plate across the
+# doorway and over the gap to midway, where the next coach's plate meets it (AC clip).
+for sy in OPEN_ENDS:
+    y0_, y1_ = sy * (L / 2 - END_WALL - 0.01), sy * (L / 2 + GAP)
+    plate_ = box('gangway_plate', (0, (y0_ + y1_) / 2, FLOOR + 0.006), (AC_END[0] + 0.28, abs(y1_ - y0_), 0.012), 'tread')
+    plate_['part'] = f"end_open_{'pos' if sy > 0 else 'neg'}"   # drawn only where the end is open
 
 # Windows from inside: diamond mesh at the outer face, louvres in the upper part (the AC
 # coach's are sealed glass: neither).
@@ -273,6 +293,9 @@ def partition(y, sx):
 # by a steel wall, divyangjan by a grille.
 STYLE_KIND = {0: 'second', 5: 'second', 1: 'first', 4: 'first', 6: 'ladies-first', 2: 'disabled', 3: 'ladies', 7: 'senior', 8: 'luggage'}
 DOOR_KIND = [STYLE_KIND.get(st, 'second') for st in DOOR_STYLES]
+# An AC local has no classes (#153): its compartments are only ladies', divyangjan and
+# general, so no cushioned first-class benches (the maintainer, #179).
+if AC: DOOR_KIND = [{'first': 'second', 'ladies-first': 'ladies', 'senior': 'second', 'luggage': 'second'}.get(k, k) for k in DOOR_KIND]
 CUSHIONED = ('first', 'ladies-first')
 SHORT = ('luggage', 'disabled')
 
@@ -294,7 +317,10 @@ def seats(ya, yb, kind, sx, back_a=True, back_b=True):
 
 def divider(y, wall):
     """Across the whole saloon at y: a steel wall, or a grille (a steel panel to bench-back
-    height, vertical bars above it up to the ceiling), its edges trimmed."""
+    height, vertical bars above it up to the ceiling), its edges trimmed. None in the AC
+    coach: it is open end to end, its compartments told apart only by their boards (the
+    maintainer, #179)."""
+    if AC: return
     if wall:
         extrude(inner_right, y - 0.015, y + 0.015, 'divider_wall', ['sheet'])   # the saloon's own section: fits the curved ceiling
         for sx in (1, -1):
@@ -409,10 +435,15 @@ def fan_unit():
         a = k * 2 * math.pi / 3
         bl = box('blade', (0.08, 0, 0), (0.15, 0.07, 0.006), 'fan_black')   # built pointing +x from the hub
         bl.rotation_euler = (math.radians(20), 0, a); parts.append(bl)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.07, depth=0.12, location=(0, 0, 0.1)); parts.append(bpy.context.active_object)
-    parts.append(tube('stalk', (0, 0, 0.16), (0, 0, 0.32), 0.02, 'fan_black', 8))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.07, depth=0.12, location=(0, 0, 0.1)); motor = bpy.context.active_object
+    stalk = tube('stalk', (0, 0, 0.16), (0, 0, 0.32), 0.02, 'fan', 8)
     for o in parts:
         o.data.materials.clear(); o.data.materials.append(M['fan_black'])
+    # The motor housing and its stalk are dark, the guard and blades pale (AC clip, frames 2 and 10).
+    for o in (motor, stalk):
+        o.data.materials.clear(); o.data.materials.append(M['fan_black']); o.data.materials.append(M['fan'])
+        for poly in o.data.polygons: poly.material_index = 1
+        parts.append(o)
     bpy.ops.object.select_all(action='DESELECT')
     for o in parts: o.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]
@@ -473,7 +504,20 @@ for i, d in enumerate(DOORS):
 # The light fixture runs down the middle of the ceiling: a housing with a diffuser
 # per bay, the tube behind it.
 LIGHT_X, VENT_X = 1.1, 0.45
-for y0, y1 in BAYS:
+if AC:
+    # The AC saloon's ceiling (AC clip, frames 1, 4 and 9): an air duct down each side of
+    # the middle, the whole length of the saloon over bays and vestibules alike, its
+    # diffuser a dark slot of close slats in a pale frame; the strip lights unbroken too.
+    ya, yb = SALOON0 + 0.25, L / 2 - END_WALL - 0.25
+    ym, ln = (ya + yb) / 2, yb - ya
+    for sx in (1, -1):
+        box('ac_duct', (sx * VENT_X, ym, ceiling_z(VENT_X) - 0.03), (0.3, ln, 0.05), 'diffuser')
+        box('ac_diffuser', (sx * VENT_X, ym, ceiling_z(VENT_X) - 0.057), (0.18, ln, 0.006), 'vent')
+        for k in range(int(ln / 0.25)):
+            box('vent_slat', (sx * VENT_X, ya + 0.125 + k * 0.25, ceiling_z(VENT_X) - 0.062), (0.19, 0.012, 0.006), 'stainless')
+        box('light_housing', (sx * LIGHT_X, ym, ceiling_z(LIGHT_X) - 0.03), (0.16, ln, 0.05), 'diffuser')
+        box('tubelight', (sx * LIGHT_X, ym, ceiling_z(LIGHT_X) - 0.058), (0.08, ln - 0.1, 0.012), 'tube')
+for y0, y1 in ([] if AC else BAYS):
     ln = y1 - y0 - 0.3
     for sx in (1, -1):
         box('light_housing', (sx * LIGHT_X, (y0 + y1) / 2, ceiling_z(LIGHT_X) - 0.03), (0.16, ln + 0.1, 0.05), 'diffuser')

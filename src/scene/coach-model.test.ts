@@ -25,7 +25,16 @@ const PARTS: Record<string, string[]> = {
   'C-plain': COMMON,
 }
 // The AC twins (#57) have the same parts; their 'ads' is a wrap over the whole side (#153).
-for (const t of Object.keys(PARTS)) PARTS[`${t}-ac`] = PARTS[t]
+// And each end open to the next coach (#179): not a cab's end, nor the motor coach's
+// equipment-room end (its +Z end, `neg`), which is closed; a trailer's built shut as well,
+// for where the motor coach's closed end meets it.
+const AC_ENDS: Record<string, string[]> = {
+  A: ['end_open_pos', 'end_shut_pos', 'end_open_neg', 'end_shut_neg'],
+  B: ['end_open_pos'],
+  C: ['end_open_pos'],
+  'C-plain': ['end_open_pos', 'end_open_neg'],
+}
+for (const t of Object.keys(PARTS)) PARTS[`${t}-ac`] = [...PARTS[t], ...AC_ENDS[t]]
 /** Body length (m), and how far an end cab coach's nose reaches past it. */
 const LENGTH: Record<string, number> = { A: 20.7, B: 20.7, C: 23.0 + 0.9, 'C-plain': 23.0 }
 for (const t of Object.keys(LENGTH)) LENGTH[`${t}-ac`] = LENGTH[t]

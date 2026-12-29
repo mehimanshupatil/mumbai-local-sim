@@ -71,13 +71,33 @@ describe('an AC Rake', () => {
       const ac = rakeCoaches(cars, true)
       const plain = rakeCoaches(cars)
       expect(new Set(ac.flatMap((c) => c.doorStyles))).toEqual(new Set([0, 2, 3]))
+      // Door by door, in any order: an AC motor coach stands the other way round.
+      const sorted = (a: readonly number[]) => [...a].sort()
       ac.forEach((c, i) =>
-        c.doorStyles.forEach((s, k) => {
-          const was = plain[i].doorStyles[k]
-          expect(s).toBe(was === 2 ? 2 : was === 3 || was === 6 ? 3 : 0)
-        }),
+        expect(sorted(c.doorStyles), `coach ${i + 1}`).toEqual(sorted(plain[i].doorStyles.map((was) => (was === 2 ? 2 : was === 3 || was === 6 ? 3 : 0)))),
       )
     })
+})
+
+describe.each([12, 15] as const)("a %i-coach Rake's coach ends", (cars) => {
+  const coaches = rakeCoaches(cars, true)
+  // In its own frame, a coach's end facing Churchgate (toward i - 1) is +Z unless turned.
+  const south = (i: number) => (coaches[i].turned ? 2 : 1)
+  const north = (i: number) => (coaches[i].turned ? 1 : 2)
+  const closedSouth = (i: number) => coaches[i].type === 'B' && south(i) === 1
+  const closedNorth = (i: number) => coaches[i].type === 'B' && north(i) === 1
+
+  it('shuts each end that meets a motor coach\'s closed end, and no other', () => {
+    coaches.forEach((c, i) => {
+      const want = (i > 0 && closedNorth(i - 1) ? south(i) : 0) | (i + 1 < coaches.length && closedSouth(i + 1) ? north(i) : 0)
+      expect(c.shutEnds, `coach ${i + 1}`).toBe(want)
+    })
+    expect(coaches.filter((c) => c.shutEnds).length).toBe(coaches.filter((c) => c.type === 'B').length)
+  })
+
+  it("shuts only trailers' ends: a motor coach's closed end faces its trailer, a cab coach's coupled end stays open", () => {
+    expect(coaches.filter((c) => c.shutEnds).every((c) => c.type === 'A')).toBe(true)
+  })
 })
 
 describe('rake lengths', () => {

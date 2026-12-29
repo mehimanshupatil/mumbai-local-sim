@@ -38,10 +38,21 @@ export const BOX_M = 1500
 
 type Tier = 'near' | 'interior' | 'panes' | 'far' | 'box'
 export const TIER_PARTS: Record<Exclude<Tier, 'box' | 'panes'>, CoachPartName[]> = {
-  near: ['shell', 'roof', 'underframe', 'pantograph', 'cab', 'cab_door', 'display_left', 'display_right', 'ads'],
+  near: ['shell', 'roof', 'underframe', 'pantograph', 'cab', 'cab_door', 'display_left', 'display_right', 'ads', 'end_open_pos', 'end_open_neg', 'end_shut_pos', 'end_shut_neg'],
   interior: ['interior'],
   far: ['far'],
 }
+/** Whether an end part is drawn, from a coach's `shutEnds`: `neg` is its +Z end (1), `pos` its −Z end (2). */
+const END_SHOWN: Partial<Record<CoachPartName, (shut: number) => boolean>> = {
+  end_open_neg: (s) => !(s & 1),
+  end_shut_neg: (s) => !!(s & 1),
+  end_open_pos: (s) => !(s & 2),
+  end_shut_pos: (s) => !!(s & 2),
+}
+/** An instance drawn as nothing: every vertex at the origin. */
+export const COLLAPSED = new Matrix4().makeScale(0, 0, 0)
+/** Whether a coach with these `shutEnds` shows `part`: an end part only its one way, every other part always. */
+export const partShown = (part: CoachPartName, shutEnds: number) => END_SHOWN[part]?.(shutEnds) ?? true
 /** The parts a click is tested against: the body, in any version. */
 const PICKED: string[] = ['shell', 'far', 'box']
 /** Every instanced mesh here moves every frame; one sphere holding the whole corridor saves recomputing it per frame (three.js sorts and raycasts by it). */
@@ -130,7 +141,10 @@ class TierDraw {
   add(c: PlacedCoach, matrix: Matrix4): boolean {
     if (this.count >= this.capacity) return false
     const i = this.count++
-    for (const mesh of this.meshes) mesh.setMatrixAt(i, matrix)
+    for (const mesh of this.meshes) {
+      // An end drawn open or shut (`END_SHOWN`); the other way it collapses to nothing.
+      mesh.setMatrixAt(i, partShown(mesh.userData.part as CoachPartName, c.shutEnds) ? matrix : COLLAPSED)
+    }
     const s = c.doorStyles
     this.styles.setXYZW(i, s[0], s[1], s[2], s[3])
     this.lead.setX(i, c.lead)
@@ -165,6 +179,8 @@ export interface PlacedCoach {
   /** The coach's pose: its model frame in the world. */
   matrix: Matrix4
   doorStyles: readonly number[]
+  /** Which of its ends are shut (rake-coaches.ts `shutEnds`: 1 its +Z end, 2 its −Z end). */
+  shutEnds: number
   /** 1 on the cab coach leading its Rake. */
   lead: number
   /** 1 on an AC Rake's coaches: drawn in the AC colours. */

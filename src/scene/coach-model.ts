@@ -49,7 +49,15 @@ export type CoachPartName =
   | 'display_left'
   | 'display_right'
   | 'far'
+  | EndPart
   | CabLivePart
+
+/**
+ * An AC coach's ends that can face another, built both ways (coach.py): open through its
+ * bellows, or shut like a non-AC coach's where it meets a motor coach's closed end; `neg`
+ * is the model's +Z end, `pos` its −Z end (Blender's y, which the glTF export turns round).
+ */
+export type EndPart = 'end_open_pos' | 'end_open_neg' | 'end_shut_pos' | 'end_shut_neg'
 
 /** The cab's controls the sim moves in the followed Rake's leading cab (#131): drawn there only. */
 export type CabLivePart = 'cab_speed' | 'cab_pressure' | 'cab_controller' | 'cab_brake'

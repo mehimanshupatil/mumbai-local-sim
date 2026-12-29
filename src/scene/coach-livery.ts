@@ -405,6 +405,11 @@ float valueNoise(vec3 x) {
              mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }`
 
+/** Each door's centre along the coach, in Blender's y (textures.mjs: the right side's atlas x is y + L / 2). */
+function doorYs(info: LiveryInfo): number[] {
+  return (info.doorX[0] ?? []).map((x) => x - info.L / 2)
+}
+
 /** The coach's own materials, which Blender builds from nodes a GLB cannot carry. */
 function interiorMaterials(info: LiveryInfo): Record<string, MeshStandardMaterial> {
   const rgb = (hex: string) => {
@@ -412,9 +417,27 @@ function interiorMaterials(info: LiveryInfo): Record<string, MeshStandardMateria
     return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`
   }
   return {
-    // Beige paint, darker below the windows and lighter on the ceiling.
+    // Beige paint, darker below the windows and lighter on the ceiling; grubby beside each
+    // doorway where hands and shoulders rub the walls, most at shoulder height (as interior.py).
     interior: procedural('interior', { color: '#ffffff', roughness: 0.6, metalness: 0 },
-      `diffuseColor.rgb = p.z > ${glsl(info.CANT - 0.15)} ? ${rgb('#dcd6c6')} : p.z > ${glsl(info.WIN_LO - 0.05)} ? ${rgb('#d3cbb6')} : ${rgb('#a8a291')};`),
+      `diffuseColor.rgb = p.z > ${glsl(info.CANT - 0.15)} ? ${rgb('#dcd6c6')} : p.z > ${glsl(info.WIN_LO - 0.05)} ? ${rgb('#d3cbb6')} : ${rgb('#a8a291')};
+      float dd = 100.0;
+      ${doorYs(info).map((y) => `dd = min(dd, abs(p.y - ${glsl(y)}));`).join(' ')}
+      float rub = (1.0 - smoothstep(0.75, 1.4, dd)) * (1.0 - smoothstep(0.7, 1.1, abs(p.z - ${glsl(info.WIN_LO + 0.35)})));
+      float n = 0.6 * valueNoise(p * 7.0) + 0.4 * valueNoise(p * 29.0);
+      diffuseColor.rgb *= 1.0 - 0.38 * rub * smoothstep(0.3, 0.75, n);`,
+      VALUE_NOISE),
+    // Chequer plate: raised lenses at +-45 degrees on a 35 mm pitch, grimy and unevenly
+    // worn (interior.py's tread_material, its bump drawn here as light on the lenses).
+    floor_tread: procedural('floor_tread', { color: '#ffffff', roughness: 0.45, metalness: 0.85 },
+      `vec2 q = p.xy / 0.035, f = fract(q) - 0.5;
+      float par = 0.5 - 0.5 * cos((floor(q.x) + floor(q.y)) * 3.14159265);
+      float a = (f.x + f.y) * 0.707, c = (f.x - f.y) * 0.707;
+      float A = mix(a, c, par), B = mix(c, a, par);
+      float h = max(1.0 - (A * A / 0.1156 + B * B / 0.0081), 0.0);
+      float n = 0.6 * valueNoise(p * 3.0) + 0.4 * valueNoise(p * 11.0);
+      diffuseColor.rgb = mix(${rgb('#5d5e5e')}, ${rgb('#a3a5a6')}, n) * (0.82 + 0.35 * h);`,
+      VALUE_NOISE),
     // Welded mesh of rounded diamond cells on two offset lattices; see-through between.
     // Seen from the platform and from the seat beside it: the right side's copy faces out.
     window_mesh: procedural('window_mesh', { color: '#3b3632', roughness: 0.55, metalness: 0.6, side: DoubleSide },
