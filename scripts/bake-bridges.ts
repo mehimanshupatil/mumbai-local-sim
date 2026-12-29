@@ -2,7 +2,7 @@
  * Bake our own railway bridge kit (#122): Blender builds each piece from the
  * measurements in scripts/bridges/layout.json (scripts/bridges/kit.py).
  *
- *   assets/bridges/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/bridges/<piece>.jpg                each piece's render
  *   assets/bridges/kit.blend, bridge.jpg      a short bridge put together
  *   public/models/bridges/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/bridges/kit.json            where the sim stands them

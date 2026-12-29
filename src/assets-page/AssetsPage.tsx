@@ -26,14 +26,10 @@ import { PLATFORM_COLOR, PLATFORM_H } from '../scene/StationDressing'
 import { dressPlatform, RailIndex, type Placement as KitPlacement, type Pt } from '../scene/platform-layout'
 import { bridgeLines, dressBridge, type FobKitInfo } from '../scene/fob-layout'
 
-/** The track kit's GLBs, each fetched only when shown. */
-const TRACK_GLBS = import.meta.glob('../../assets/track/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
-/** The signs, lineside, overhead, level crossing and car shed kits' GLBs, likewise. */
-const KIT_GLBS = import.meta.glob('../../assets/{signs,lineside,ohe,crossing,carshed}/*.glb', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
-const kitGlb = async (kit: Kit, piece: string) => {
-  const url = await KIT_GLBS[`../../assets/${kit}/${piece}.glb`]()
-  return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)).scene as Group
-}
+/** A kit's piece as the sim has it (public/models/<kit>/), fetched only when shown. */
+const pieceGlb = async (kit: string, piece: string) =>
+  (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/${kit}/${piece}.glb`)).scene as Group
+const kitGlb = (kit: Kit, piece: string) => pieceGlb(kit, piece)
 
 type Level = 'near' | 'saloon' | 'far'
 const LEVEL_PARTS: Record<Level, CoachPartName[]> = {
@@ -122,9 +118,7 @@ function Rake({ cars, level, ac, ads }: { cars: 12 | 15; level: Level; ac: boole
 
 function TrackPiece({ piece }: { piece: string }) {
   const scene = useAsync(async () => {
-    const url = await TRACK_GLBS[`../../assets/track/${piece}.glb`]()
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)
-    return gltf.scene as Group
+    return pieceGlb('track', piece)
   }, [piece])
   return <Shown objects={scene ? [scene] : []} />
 }

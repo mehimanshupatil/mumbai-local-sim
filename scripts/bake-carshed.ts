@@ -4,7 +4,7 @@
  * roof bay and a side wall, the floor, a road's inspection pit and rails, the
  * washing plant and the shed's office. It writes
  *
- *   assets/carshed/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/carshed/<piece>.jpg                each piece's render
  *   assets/carshed/kit.blend, shed.jpg        a shed put together
  *   public/models/carshed/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/carshed/kit.json            how the sim lays a shed out

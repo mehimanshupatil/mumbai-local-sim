@@ -2,7 +2,7 @@
  * Bake our own birds (#197): Blender builds each from scripts/fauna/layout.json
  * (scripts/fauna/kit.py). It writes
  *
- *   assets/fauna/<bird>.glb, birds.jpg, kit.blend   as built, a render, the scene
+ *   assets/fauna/birds.jpg, animals.jpg, kit.blend   renders, the scene
  *   public/models/fauna/<bird>.glb                   meshopt-compressed
  *   public/models/fauna/kit.json                     each bird's size and where its wings start
  *

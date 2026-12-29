@@ -2,7 +2,7 @@
  * Bake our own city traffic (#118): a bus, a car, a taxi, an auto rickshaw and a motorbike: Blender builds each from scripts/vehicles/layout.json
  * (scripts/vehicles/kit.py). It writes
  *
- *   assets/vehicles/<vehicle>.glb, vehicles.jpg, kit.blend     as built, a render, the scene
+ *   assets/vehicles/vehicles.jpg, kit.blend     a render, the scene
  *   public/models/vehicles/<vehicle>.glb                    meshopt-compressed
  *   public/models/vehicles/kit.json                     each vehicle's size
  *

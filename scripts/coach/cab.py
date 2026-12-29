@@ -11,7 +11,7 @@
 # hangs open. Paint is weathered: streaks, dust low down, uneven finish.
 # The driver's eye is the camera `cab_camera`, for the sim's cab view.
 # Run by coach.py (exec). The weathering is procedural, so it shows in Blender
-# renders but not in coach.glb.
+# renders but not in the sim's copy.
 
 CAB_START = set(bpy.data.objects)     # everything made below belongs to the cab
 

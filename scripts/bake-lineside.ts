@@ -2,7 +2,7 @@
  * Bake our own lineside equipment (#126): Blender builds each piece from the
  * measurements in scripts/lineside/layout.json (scripts/lineside/kit.py).
  *
- *   assets/lineside/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/lineside/<piece>.jpg                each piece's render
  *   assets/lineside/kit.blend                  every piece side by side
  *   public/models/lineside/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/lineside/kit.json            where the sim stands them

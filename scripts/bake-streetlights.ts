@@ -2,7 +2,7 @@
  * Bake our own street lights (#117): Blender builds each piece from the
  * measurements in scripts/streetlights/layout.json (scripts/streetlights/kit.py). It writes
  *
- *   assets/streetlights/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/streetlights/<piece>.jpg                each piece's render
  *   assets/streetlights/kit.blend                  every piece side by side
  *   public/models/streetlights/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/streetlights/kit.json            where the sim stands them

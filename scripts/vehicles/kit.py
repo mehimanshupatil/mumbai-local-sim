@@ -432,7 +432,6 @@ for name, make in BUILDS.items():
     o = make()
     if not ONLY or name in ONLY:
         export(o, os.path.join(SIM, name + '.glb'))
-        shutil.copyfile(os.path.join(SIM, name + '.glb'), os.path.join(OUT, name + '.glb'))
     tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
     dims = o.dimensions
     info[name] = {'length': round(dims.x, 3), 'width': round(dims.y, 3), 'height': round(dims.z, 3), 'tris': tris}

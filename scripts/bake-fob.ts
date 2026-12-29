@@ -3,7 +3,7 @@
  * measurements in scripts/fob/layout.json (scripts/fob/kit.py): a bay of deck,
  * plate-girder and truss, the pier under it and a staircase. It writes
  *
- *   assets/fob/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/fob/<piece>.jpg                each piece's render
  *   assets/fob/kit.blend                  a bridge put together across two platforms
  *   public/models/fob/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/fob/kit.json            the measurements the sim places them by

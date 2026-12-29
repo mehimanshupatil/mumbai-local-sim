@@ -4,7 +4,7 @@
  * road over the track, each track's panels, a lifting barrier's post and boom,
  * the road's warning lights and sign, and the gateman's lodge. It writes
  *
- *   assets/crossing/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/crossing/<piece>.jpg                each piece's render
  *   assets/crossing/kit.blend, crossing.jpg    a crossing put together
  *   public/models/crossing/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/crossing/kit.json            how the sim lays a crossing out

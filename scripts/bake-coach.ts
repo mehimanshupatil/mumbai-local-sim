@@ -9,7 +9,6 @@
  *   assets/coach/<type>/textures/  mask, detail, doors, areas, art-* (.svg + .png)
  *   assets/coach/<type>/ao.png      baked ambient occlusion on the atlas
  *   assets/coach/<type>/coach.blend open in Blender to look around or tweak
- *   assets/coach/<type>/coach.glb   the whole model, every object as built
  *   assets/coach/<type>/preview.png
  *
  * and the sim's copy, public/models/coach-<type>.glb: one mesh per part, a light far
