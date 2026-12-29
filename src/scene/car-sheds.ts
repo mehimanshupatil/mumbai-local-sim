@@ -6,6 +6,7 @@
  * tags Kandivali's `building=depot`, the others a plain `building`, and
  * Bhayandar maps none, so the rule is the tracks, with `depot` winning a tie.
  */
+import { polygonArea, polygonContains } from 'd3-polygon'
 import { clamp } from 'es-toolkit'
 import type { ContextCollection } from '../data/context'
 import type { Pt } from './platform-layout'
@@ -24,25 +25,11 @@ const MIN_SHED_AREA_M2 = 2000
 /** Yard tracks are checked every this far along. */
 const SAMPLE_M = 5
 
-export function area(ring: Pt[]): number {
-  let a = 0
-  for (let i = 0; i < ring.length; i++) {
-    const [x0, z0] = ring[i]
-    const [x1, z1] = ring[(i + 1) % ring.length]
-    a += x0 * z1 - x1 * z0
-  }
-  return Math.abs(a) / 2
-}
+/** A ring's area, either way round (d3-polygon). */
+export const area = (ring: Pt[]): number => Math.abs(polygonArea(ring))
 
-export function insideRing(ring: Pt[], p: Pt): boolean {
-  let c = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) c = !c
-  }
-  return c
-}
+/** Whether p lies inside the ring, even-odd (d3-polygon). */
+export const insideRing = (ring: Pt[], p: Pt): boolean => polygonContains(ring, p)
 
 /** A track's points every SAMPLE_M along it. */
 export function samples(track: Pt[]): Pt[] {

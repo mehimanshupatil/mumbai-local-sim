@@ -6,6 +6,8 @@
  * walls or walk. A walker goes back and forth along its stretch of road,
  * stopping at each end to turn, all a function of the clock.
  */
+import { mix3 } from './hash'
+import { polygonContains } from 'd3-polygon'
 import type { CityTile } from './city-geometry'
 import { ROAD_KIT } from './road-kit'
 
@@ -61,22 +63,10 @@ export const PAUSE_S: [number, number] = [2, 9]
 const RAIL_CLEAR_M = 6
 const JUNCTION_CLEAR_M = 2
 
-export function hash(a: number, b: number, c = 0): number {
-  let h = Math.imul(Math.round(a * 97) | 0, 0x27d4eb2d) ^ Math.imul(Math.round(b * 89) | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1)
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca77)
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae3d)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
-}
+/** The layout's seeded hash, from the shared mix (hash.ts). */
+export const hash = (a: number, b: number, c = 0): number => mix3(Math.round(a * 97), Math.round(b * 89), c)
 
-function inRing(p: XZ, ring: XZ[]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) inside = !inside
-  }
-  return inside
-}
+const inRing = (p: XZ, ring: XZ[]): boolean => polygonContains(ring, p)
 
 /**
  * A tile's animals. `near` are the tiles round it (itself included), whose

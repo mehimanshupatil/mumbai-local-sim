@@ -11,6 +11,8 @@
  * a grid filled row by row, so a square kilometre of swamp costs a few
  * thousand triangles rather than tens of thousands of trees.
  */
+import { cellMix } from './hash'
+import { polygonContains } from 'd3-polygon'
 import type { Tree } from './tree-layout'
 
 type XZ = [number, number]
@@ -28,13 +30,7 @@ const TUCK_M = 0.4
 /** Nothing within this of a rail: the railway's embankment crosses the creeks. */
 const RAIL_CLEAR_M = 8
 
-function hash(a: number, b: number, c = 0): number {
-  let h = Math.imul(Math.floor(a) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(Math.floor(b), 0xc2b2ae35) ^ Math.imul(c + 1, 0x27d4eb2f)
-  h ^= h >>> 15
-  h = Math.imul(h, 0x2c1b3c6d)
-  h ^= h >>> 12
-  return (h >>> 0) / 4294967296
-}
+const hash = (a: number, b: number, c = 0): number => cellMix(Math.floor(a), Math.floor(b), c)
 
 /** Smooth value noise, 0–1, a cell `size` metres across. */
 function noise(x: number, z: number, size: number, seed: number): number {
@@ -53,16 +49,8 @@ function noise(x: number, z: number, size: number, seed: number): number {
   return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz
 }
 
-function inRings(p: XZ, rings: XZ[][]): boolean {
-  let inside = false
-  for (const ring of rings)
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [xi, zi] = ring[i]
-      const [xj, zj] = ring[j]
-      if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) inside = !inside
-    }
-  return inside
-}
+/** Inside an odd number of the rings: inside the area, out of its holes. */
+const inRings = (p: XZ, rings: XZ[][]): boolean => rings.filter((ring) => polygonContains(ring, p)).length % 2 === 1
 
 export interface MangroveSite {
   /** Outer ring first, then its holes. */

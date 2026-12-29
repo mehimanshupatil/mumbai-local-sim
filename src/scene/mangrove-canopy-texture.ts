@@ -6,6 +6,7 @@
  * plain MeshStandardMaterial, where working the crowns out in the shader cost
  * the frame its budget at full resolution; the mipmaps fade it to its mean far off.
  */
+import { cellMix } from './hash'
 import { DataTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType, MathUtils } from 'three'
 
 /** The tile's size in metres, its pixels, and how many crowns of each size across it. */
@@ -15,13 +16,7 @@ const BIG = 8
 const SMALL = 16
 const GRAIN = 72
 
-function hash(a: number, b: number, c: number): number {
-  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b, 0xc2b2ae35) ^ Math.imul(c + 1, 0x27d4eb2f)
-  h ^= h >>> 15
-  h = Math.imul(h, 0x2c1b3c6d)
-  h ^= h >>> 12
-  return (h >>> 0) / 4294967296
-}
+const hash = cellMix
 
 /** Crowns on an n × n grid wrapping round the tile: the dome's height (0 in the gaps, 1 on top) and the crown's own shade. */
 function crowns(u: number, v: number, n: number, seed: number): [number, number] {

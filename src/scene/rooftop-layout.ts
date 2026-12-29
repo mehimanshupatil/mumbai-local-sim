@@ -5,6 +5,7 @@
  * Mumbai's roofs in the reference photos). Laid along each building's longest
  * wall, every piece kept inside its outline, all from the building's own seed.
  */
+import { polygonArea, polygonCentroid, polygonContains } from 'd3-polygon'
 import { FACADE_FAMILIES, type CityBuilding, type CityTile } from './city-geometry'
 
 export const ROOF_PIECES = ['tank', 'stair-head', 'tower-head'] as const
@@ -42,15 +43,7 @@ function rng(seed: number) {
   }
 }
 
-function inRing(p: XZ, ring: XZ[]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) inside = !inside
-  }
-  return inside
-}
+const inRing = (p: XZ, ring: XZ[]): boolean => polygonContains(ring, p)
 
 /** The props on one building's roof; none on a canopy, a building with no façade, or a sloping-roofed chawl too small to walk on. */
 export function roofProps(b: CityBuilding): RoofProp[] {
@@ -58,19 +51,9 @@ export function roofProps(b: CityBuilding): RoofProp[] {
   const ring = b.rings[0] as XZ[]
   const holes = b.rings.slice(1) as XZ[][]
   if (ring.length < 3) return []
-  let area = 0
-  let cx = 0
-  let cz = 0
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const c = ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]
-    area += c
-    cx += (ring[j][0] + ring[i][0]) * c
-    cz += (ring[j][1] + ring[i][1]) * c
-  }
-  if (Math.abs(area) < 1e-6) return []
-  cx /= 3 * area
-  cz /= 3 * area
-  area = Math.abs(area) / 2
+  const area = Math.abs(polygonArea(ring))
+  if (area < 1e-6) return []
+  const [cx, cz] = polygonCentroid(ring)
   // The longest wall sets the roof's axes: u along it, v across.
   let best = 0
   let d: XZ = [1, 0]
