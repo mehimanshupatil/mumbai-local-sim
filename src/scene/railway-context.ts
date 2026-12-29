@@ -301,6 +301,8 @@ export interface Crossing {
   toM: number
   /** Each track's own bridge way over it, as OSM maps them, in scene metres (#122). */
   ways: Point[][]
+  /** Every way is the Harbour line's (OSM names them "… (Harbour Line)"), #205. */
+  harbour?: boolean
 }
 
 /** An OSM rail way carried on a bridge. */
@@ -336,7 +338,7 @@ export function crossings(
   projection: Projection,
   locate: ReturnType<typeof corridorLocator>,
 ): Crossing[] {
-  const spans: { fromM: number; toM: number; mid: Point; name: string | null; pts: Point[] }[] = []
+  const spans: { fromM: number; toM: number; mid: Point; name: string | null; pts: Point[]; harbour: boolean }[] = []
   for (const f of railway.features) {
     const t = f.properties
     if (t.railway !== 'rail' || !isBridge(t) || t.service) continue
@@ -348,7 +350,8 @@ export function crossings(
       const toM = Math.max(ends[0].chainageM, ends[1].chainageM)
       if (toM - fromM < MIN_BRIDGE_M) continue
       const name = typeof t['bridge:name'] === 'string' ? (t['bridge:name'] as string) : null
-      spans.push({ fromM, toM, mid: pts[Math.floor(pts.length / 2)], name, pts })
+      const harbour = typeof t.name === 'string' && /harbour/i.test(t.name)
+      spans.push({ fromM, toM, mid: pts[Math.floor(pts.length / 2)], name, pts, harbour })
     }
   }
   spans.sort((a, b) => a.fromM - b.fromM)
@@ -386,6 +389,6 @@ export function crossings(
       own ??
       group.map((s) => waters.find((w) => inside(s.mid, w.ring))?.name ?? riverNear(s.mid)).find(Boolean) ??
       null
-    return { id: `bridge-${Math.round(fromM)}`, name: over, fromM, toM, ways: group.map((s) => s.pts) }
+    return { id: `bridge-${Math.round(fromM)}`, name: over, fromM, toM, ways: group.map((s) => s.pts), harbour: group.every((s) => s.harbour) }
   })
 }

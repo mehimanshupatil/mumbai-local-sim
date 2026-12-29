@@ -5,6 +5,7 @@
  * and a ballast shoulder. Pure geometry, no three.js: arrays the component
  * turns into meshes, cell by cell, as the camera comes near.
  */
+import { FLYOVER_BALLAST_M } from './flyover-lift'
 import type { P } from '../data/rail-build'
 import type { Block, RailsIndex } from '../data/rails-blocks'
 
@@ -87,6 +88,8 @@ export function buildCell(
   railY: (x: number, z: number) => number,
   /** Where a bridge's open deck carries the track: no ballast or concrete sleepers there (#122). */
   bridged: (x: number, z: number) => boolean = () => false,
+  /** Each point's lift on the Harbour flyover (#205), null for a rail that is not on it. */
+  lift: (run: P[]) => number[] | null = () => null,
 ): CellTrack {
   const out: CellTrack = {
     rails: { positions: [], indices: [] },
@@ -103,9 +106,10 @@ export function buildCell(
   const isHead = (j: number) => (j >= headFrom && j < section.length - headFrom - 1 ? 1 : 0)
   for (const r of rails) {
     const run = resample(r, SAMPLE_M)
+    const fly = lift(run)
     sweep(
       run,
-      run.map(([x, z]) => railY(x, z)),
+      run.map(([x, z], i) => railY(x, z) + (fly ? fly[i] : 0)),
       section,
       [out.rails, out.heads],
       isHead,
@@ -116,9 +120,12 @@ export function buildCell(
   const baseLen = kit.sleeper.length
   for (const c of routes) {
     const run = resample(c.points, SAMPLE_M)
-    const ys = run.map(([x, z]) => railY(x, z))
-    // The ballast in runs off the bridges, each one sample onto a bridge's end so it meets the abutment.
-    const off = run.map(([x, z]) => !bridged(x, z))
+    const fly = lift(run)
+    const ys = run.map(([x, z], i) => railY(x, z) + (fly ? fly[i] : 0))
+    // The ballast in runs off the bridges, each one sample onto a bridge's end so it meets the abutment;
+    // none under the flyover's girders, where its rails stand clear of the fill.
+    const onDeck = (i: number) => !!fly && fly[i] > FLYOVER_BALLAST_M
+    const off = run.map(([x, z], i) => !bridged(x, z) && !onDeck(i))
     for (let i = 0; i < run.length; ) {
       if (!off[i]) {
         i++
@@ -154,7 +161,7 @@ export function buildCell(
           shift = (Math.sign(lat) * (reach - baseLen / 2)) / 2
         }
         const t = (q - s) / d
-        if (bridged(ax + (bx - ax) * t, az + (bz - az) * t)) continue
+        if (bridged(ax + (bx - ax) * t, az + (bz - az) * t) || onDeck(i - 1) || onDeck(i)) continue
         out.sleepers.push(
           ax + (bx - ax) * t,
           ys[i - 1] + (ys[i] - ys[i - 1]) * t - top,

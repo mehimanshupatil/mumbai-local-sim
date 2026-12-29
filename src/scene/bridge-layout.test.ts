@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SPAN_M, bridgeKind, planBridge } from './bridge-layout'
+import { MAX_SPAN_M, bridgeKind, planBridge, planViaduct } from './bridge-layout'
 
 describe('railway bridges', () => {
   it('builds a short unnamed bridge of precast slabs, 9.15 m spans as Western Railway now does', () => {
@@ -35,5 +35,22 @@ describe('railway bridges', () => {
   it('leaves no gap between spans', () => {
     const p = planBridge(10, 97, 'girder')
     for (let i = 1; i < p.spans.length; i++) expect(p.spans[i].fromM).toBeCloseTo(p.spans[i - 1].toM)
+  })
+})
+
+describe('a viaduct over another line', () => {
+  const blocked = (m: number) => m > 100 && m < 160
+  const plan = planViaduct(0, 300, 'flyover', blocked)
+
+  it('stands no pier among the other line’s tracks, one span clearing them', () => {
+    expect(plan.piers.some(blocked)).toBe(false)
+    const over = plan.spans.find((s) => s.fromM <= 100 && s.toM >= 160)
+    expect(over).toBeDefined()
+  })
+
+  it('keeps its other spans no longer than its kind allows', () => {
+    for (const s of plan.spans) if (!(s.fromM <= 100 && s.toM >= 160)) expect(s.toM - s.fromM).toBeLessThanOrEqual(MAX_SPAN_M.flyover + 1e-9)
+    expect(plan.spans[0].fromM).toBe(0)
+    expect(plan.spans[plan.spans.length - 1].toM).toBe(300)
   })
 })

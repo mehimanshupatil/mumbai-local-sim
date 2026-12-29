@@ -4,6 +4,8 @@
  * ohe-layout.ts places them. Built a TILE_M square at a time within NEAR_M
  * of the camera.
  */
+import { sceneFlyover } from './scene-flyover'
+import { splitWhere } from './flyover-lift'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Color,
@@ -104,13 +106,26 @@ async function load(projection: Projection, track: TrainTrack, allRails: Pt[][],
     place: kit.place,
     wire: kit.wire,
     anchor: kit.anchor,
-    rails: osmRails(railway, projection, (p) => p.tunnel !== 'yes'),
+    // The Harbour's rails over the flyover carry no wires of ours yet (#205): a mast
+    // and wires at deck height are still to come, and at the embankment's they
+    // would hang among the Western line's.
+    rails: osmRails(railway, projection, (p) => p.tunnel !== 'yes').flatMap((run) => {
+      const fly = sceneFlyover().run(run)
+      return fly ? splitWhere(run, (i) => fly[i] <= 0.05) : [run]
+    }),
     allRails,
     platforms,
     crossings,
-    keepOut: keepOutOf(track, bridges),
+    keepOut: withFlyover(keepOutOf(track, bridges)),
   })
   return { kit, parts: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])), ohe }
+}
+
+/** No Western support stands under the Harbour flyover's deck where it crosses the line (#205). */
+function withFlyover(keepOut: { fromM: number; toM: number }[]): { fromM: number; toM: number }[] {
+  const f = sceneFlyover().flyover
+  if (!f) return keepOut
+  return [...keepOut, { fromM: f.fullFromM - BRIDGE_CLEAR_M, toM: f.fullToM + BRIDGE_CLEAR_M }].sort((a, b) => a.fromM - b.fromM)
 }
 
 /** The chainage each bridge's deck covers, from its two ends, widened by BRIDGE_CLEAR_M. */

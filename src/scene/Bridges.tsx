@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Group, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
+import { Euler, Group, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { SEA_LEVEL_Y } from './config'
 import type { Heightfield } from './heightfield'
 import type { Crossing } from './railway-context'
-import { bridgeKind, planBridge, type SpanKind } from './bridge-layout'
+import { bridgeKind, planBridge, planViaduct, type SpanKind } from './bridge-layout'
+import { sceneFlyover } from './scene-flyover'
+import { FLYOVER_BALLAST_M } from './flyover-lift'
+import { harbourLateral } from '../data/harbour-flyover'
+import { trackLayout } from '../app-data'
+import { WESTERN_LINES } from '../sim/types'
+
+/** A flyover pier stands at least this far beyond the outermost Western track: its masts and cess. */
+const FLYOVER_PIER_CLEAR_M = 4
 import { setBridgeZones, type BridgeZone } from './bridge-zones'
 
 /*
@@ -85,6 +93,8 @@ interface Placed {
   along: number
   down: number
   across?: number
+  /** Tilted along its heading, its far end up (a ramp's girder). */
+  pitch?: number
 }
 
 /** Ways closer than this at mid-crossing share one creek deck: Vasai's pairs, each pair ~25 m from the next. */
@@ -184,7 +194,11 @@ export function Bridges({
       const [x, z] = line.at(m)
       return { x, z, y: foot(x, z), heading: heading(line.at(m - 1), line.at(m + 1)) }
     }
+    const fly = sceneFlyover()
+    const f = fly.flyover
     for (const c of crossings) {
+      // The Harbour's own ways over the flyover are the viaduct, built below.
+      if (f && c.harbour && c.toM > f.riseFromM && c.fromM < f.landM) continue
       const kind = bridgeKind(c.name, c.toM - c.fromM)
       if (kind === 'creek' || kind === 'slab') {
         // One deck across each group of tracks side by side: a creek's on drum piers
@@ -238,6 +252,58 @@ export function Bridges({
         abutments(line, 1)
       })
     }
+    // The Harbour flyover (#205): each Harbour Line's girders along its lifted stretch,
+    // pitched with the ramp, on piers clear of the Western tracks and masts.
+    if (f) {
+      const western = trackLayout.lines.slice(0, WESTERN_LINES)
+      for (const { lineId, points } of fly.paths) {
+        const up = points.filter((q) => q.lift > FLYOVER_BALLAST_M)
+        if (up.length < 2) continue
+        const at = (m: number) => {
+          let i = 1
+          while (i < points.length - 1 && points[i].m < m) i++
+          const a = points[i - 1]
+          const b = points[i]
+          const t = Math.max(0, Math.min(1, (m - a.m) / (b.m - a.m || 1)))
+          const x = a.x + (b.x - a.x) * t
+          const z = a.z + (b.z - a.z) * t
+          return { x, z, y: heightfield.railY(x, z) + a.lift + (b.lift - a.lift) * t - RAIL_H_M }
+        }
+        const blocked = (m: number) => {
+          const k = Math.round(m / trackLayout.stepM)
+          const ws = western.map((w) => w[k])
+          const h = harbourLateral(trackLayout, lineId, m)
+          return h > Math.min(...ws) - FLYOVER_PIER_CLEAR_M && h < Math.max(...ws) + FLYOVER_PIER_CLEAR_M
+        }
+        const plan = planViaduct(up[0].m, up[up.length - 1].m, 'flyover', blocked)
+        for (const sp of plan.spans) {
+          const a = at(sp.fromM)
+          const b = at(sp.toM)
+          const flat = Math.hypot(b.x - a.x, b.z - a.z)
+          out.span.push({
+            x: a.x, y: a.y, z: a.z,
+            heading: heading([a.x, a.z], [b.x, b.z]),
+            pitch: Math.atan2(b.y - a.y, flat),
+            along: Math.hypot(flat, b.y - a.y) / K.span.length,
+            down: 1,
+          })
+        }
+        for (const m of plan.piers) {
+          const j = at(m)
+          const n = at(m + 1)
+          const hd = heading([j.x, j.z], [n.x, n.z])
+          out['pier-cap'].push({ x: j.x, y: j.y, z: j.z, heading: hd, along: 1, down: 1 })
+          const top = j.y + K['pier-cap'].bottom
+          out.pier.push({ x: j.x, y: top, z: j.z, heading: hd, along: 1, down: Math.max(MIN_BODY_M, top - floor(j.x, j.z)) })
+        }
+        for (const [m, toward] of [[plan.abutments[0], 1], [plan.abutments[1], -1]] as const) {
+          const j = at(m)
+          const n = at(m + toward)
+          const top = j.y - 0.02
+          out.abutment.push({ x: j.x, y: top, z: j.z, heading: heading([j.x, j.z], [n.x, n.z]), along: 1, down: Math.max(MIN_BODY_M, top - floor(j.x, j.z)), across: 1 })
+        }
+      }
+    }
     return { out, zones }
   }, [kitset, crossings, heightfield])
 
@@ -263,6 +329,7 @@ export function Bridges({
     const q = new Quaternion()
     const scale = new Vector3()
     const up = new Vector3(0, 1, 0)
+    const euler = new Euler()
     for (const piece of PIECES) {
       const list = placed.out[piece]
       if (!list.length) continue
@@ -270,7 +337,9 @@ export function Bridges({
         const inst = new InstancedMesh(part.mesh.geometry, part.mesh.material, list.length)
         list.forEach((p, i) => {
           // Blender's y (along) is three's -z, its z (up) three's y.
-          m4.compose(pos.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.heading), scale.set(p.across ?? 1, p.down, p.along))
+          if (p.pitch) q.setFromEuler(euler.set(p.pitch, p.heading, 0, 'YXZ'))
+          else q.setFromAxisAngle(up, p.heading)
+          m4.compose(pos.set(p.x, p.y, p.z), q, scale.set(p.across ?? 1, p.down, p.along))
           inst.setMatrixAt(i, m4.multiply(part.own))
         })
         inst.computeBoundingSphere()
