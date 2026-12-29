@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sun } from './Sun'
+import { PerfProbe } from './PerfProbe'
+import { usePerfStats } from './perf-stats'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
 import { City } from './City'
 import { TrackKit } from './TrackKit'
@@ -79,6 +81,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   const pointerDownAt = useRef<[number, number] | null>(null)
   const controlsRef = useRef<React.ComponentRef<typeof MapControls> | null>(null)
   const daylight = useSimDaylight()
+  const perfStats = usePerfStats((s) => s.on)
   const [heightfield, setHeightfield] = useState<Heightfield | null>(null)
   // The road subways under the line (#122): the terrain's cuts, and the city draws them.
   const subways = useSubways(railwayContext?.rails, heightfield, projection)
@@ -152,6 +155,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       {daylight.weather === 'rain' && <Rain brightness={1 - daylight.night} />}
       <ambientLight color={daylight.ambientColor} intensity={daylight.ambientIntensity} />
       <Sun daylight={daylight} />
+      {perfStats && <PerfProbe />}
       {heightfield && (
         <>
           <ReadyMark />
