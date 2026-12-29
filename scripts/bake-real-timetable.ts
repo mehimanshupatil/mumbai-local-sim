@@ -321,12 +321,14 @@ function lineFor(serviceType: ServiceType, direction: Direction, run: RawStop[])
  * Truncated copies: the Dahanu sheet carries a run all the way to Dahanu Road
  * while the main PTT prints the same train only as far as Virar, where that
  * sheet ends. Same train number, same direction, same times at every Station
- * both list — one is simply cut short.
+ * both list, or within a minute or two at one or two of them — one is simply
+ * cut short.
  *
  * Both are one train, so the longer record wins and the shorter is dropped. A
- * record that genuinely disagrees about a time is a different working that
- * happens to share a number (WR really does reuse them), and is kept.
+ * record that disagrees about a time by more than COPY_SLACK_S is a different
+ * working that happens to share a number (WR really does reuse them), and is kept.
  */
+const COPY_SLACK_S = 120
 function dedupeRawTrains(raw: RawTrain[]): RawTrain[] {
   const byWorking = new Map<string, RawTrain[]>()
   for (const train of raw) {
@@ -342,11 +344,20 @@ function dedupeRawTrains(raw: RawTrain[]): RawTrain[] {
     // against rather than the other way round.
     const kept: RawTrain[] = []
     for (const train of [...group].sort((a, b) => b.stops.length - a.stops.length)) {
-      const isCopy = kept.some((other) => {
+      // A copy: every stop also on a longer run kept, within COPY_SLACK_S. The same
+      // train printed in two PTTs (the main one to Virar, the Dahanu Road one in
+      // full) can differ by a minute at a stop or two, and baked as two it runs
+      // as two Rakes on top of each other (#205). The longer run is kept, with the
+      // copy's coach count where it has none.
+      const original = kept.find((other) => {
         const times = new Map(other.stops.map((s) => [s.stationId, s.timeSeconds]))
-        return train.stops.every((s) => times.get(s.stationId) === s.timeSeconds)
+        return train.stops.every((s) => {
+          const t = times.get(s.stationId)
+          return t !== undefined && Math.abs(t - s.timeSeconds) <= COPY_SLACK_S
+        })
       })
-      if (!isCopy) kept.push(train)
+      if (!original) kept.push(train)
+      else original.cars ??= train.cars
     }
     out.push(...kept)
   }
