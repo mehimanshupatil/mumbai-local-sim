@@ -141,7 +141,10 @@ function roadAt(p: Pt, roads: RoadWay[]): { dir: Pt; width: number } | null {
 /**
  * The level crossings on the line: OSM's crossing nodes `points`, kept where
  * one lies on a rail and `locate` puts it within the corridor, gathered into
- * sites and laid out.
+ * sites and laid out. None south of `fromM` (the caller passes Virar's
+ * chainage): Churchgate to Virar has no level crossings left, the roads
+ * crossing it on bridges and in subways; the nodes OSM still maps there sit
+ * on yards and sidings, or are stale.
  */
 export function crossingSites(
   points: { id: string; p: Pt }[],
@@ -149,10 +152,14 @@ export function crossingSites(
   roads: RoadWay[],
   kit: CrossingKitInfo,
   locate: (x: number, z: number) => { chainageM: number; lateralM: number } | null,
+  fromM = -Infinity,
 ): CrossingSite[] {
   const P = kit.place
   const index = new RailIndex(rails)
-  const near = points.filter(({ p }) => index.nearest(p) < 2 && Math.abs(locate(p[0], p[1])?.lateralM ?? Infinity) < 80)
+  const near = points.filter(({ p }) => {
+    const at = locate(p[0], p[1])
+    return index.nearest(p) < 2 && !!at && Math.abs(at.lateralM) < 80 && at.chainageM >= fromM
+  })
   // Gather the nodes into sites: those within 40 m of each other.
   const groups: { id: string; p: Pt }[][] = []
   for (const n of near) {

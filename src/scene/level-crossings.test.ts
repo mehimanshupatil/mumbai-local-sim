@@ -62,9 +62,16 @@ describe('the level crossings OSM maps on the line', () => {
   const { points, roads } = crossingInputs(read('crossings'), read('roads'), projection)
   const rails = osmRails(read('railway'), projection) as Pt[][]
   const index = new RailIndex(rails)
-  const sites = crossingSites(points, rails, roads, KIT, corridorLocator(buildTrainTrack(network, projection, 0)))
   const virar = network.stations.find((s) => s.id === 'virar')!.chainageM
+  const locate = corridorLocator(buildTrainTrack(network, projection, 0))
+  const sites = crossingSites(points, rails, roads, KIT, locate, virar)
   const north = sites.filter((s) => s.chainageM > virar)
+
+  it('are none between Churchgate and Virar, though OSM still maps some there', () => {
+    expect(sites.filter((s) => s.chainageM < virar)).toEqual([])
+    const mapped = points.filter(({ p }) => index.nearest(p) < 2 && (locate(p[0], p[1])?.chainageM ?? Infinity) < virar)
+    expect(mapped.length).toBeGreaterThan(10)
+  })
 
   it('are many north of Virar, each with the road laid level across every track it crosses', () => {
     expect(north.length).toBeGreaterThan(35)
