@@ -31,4 +31,14 @@ describe('the day over Mumbai', () => {
     expect(noon.sunIntensity).toBeGreaterThan(1.2)
     expect(midnight.sunIntensity + midnight.ambientIntensity).toBeGreaterThan(0.5)
   })
+
+  it('looks its season: the clearest air after the monsoon, the haziest in the rains; the grass dry in May, green in October', () => {
+    const at = (y: number, m: number, d: number) => computeDaylight(12, Date.UTC(y, m - 1, d) / 86_400_000)
+    const winter = at(2026, 1, 15), summer = at(2026, 5, 10), monsoon = at(2026, 8, 5), after = at(2026, 10, 25)
+    expect([winter, summer, monsoon, after].map((l) => l.season)).toEqual(['winter', 'summer', 'monsoon', 'postMonsoon'])
+    expect(after.hazeScale).toBeLessThan(winter.hazeScale)
+    expect(monsoon.hazeScale).toBeGreaterThan(summer.hazeScale)
+    // May's tint is the yellower: less blue in it.
+    expect(parseInt(summer.groundTint.slice(5, 7), 16)).toBeLessThan(parseInt(after.groundTint.slice(5, 7), 16))
+  })
 })

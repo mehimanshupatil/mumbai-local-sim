@@ -24,6 +24,7 @@ import { Rain } from './Rain'
 import { allTimetables, faceTracks, network, trackLayout, type Focus } from '../app-data'
 import { useDayTimetables } from './day-timetables'
 import { Atmosphere } from './Atmosphere'
+import { SurfaceWeather } from './SurfaceWeather'
 import { AudioRig } from './AudioRig'
 import { Bridges } from './Bridges'
 import { CabControls } from './CabControls'
@@ -151,9 +152,9 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
     >
       <color attach="background" args={[daylight.skyColor]} />
       <Atmosphere color={daylight.skyColor} haze={daylight.hazeScale} />
+      <SurfaceWeather daylight={daylight} />
       <SkyDome daylight={daylight} radius={distance * 4} />
-      {daylight.weather === 'rain' && <Rain brightness={1 - daylight.night} />}
-      <ambientLight color={daylight.ambientColor} intensity={daylight.ambientIntensity} />
+      {daylight.weather === 'rain' && <Rain brightness={1 - daylight.night} sky={daylight.skyColor} />}
       <Sun daylight={daylight} />
       {perfStats && <PerfProbe />}
       {heightfield && (

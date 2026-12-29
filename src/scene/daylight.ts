@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useInterval } from '@mantine/hooks'
 import { Color, MathUtils } from 'three'
 import { moonAt, sunAt, type SkyBody } from '../sim/sun'
-import type { Weather } from '../sim/weather'
+import { type Season, seasonOf, type Weather } from '../sim/weather'
 import { weatherNow } from './weather-state'
 import { simClock } from './sim-clock'
 
@@ -44,6 +44,9 @@ export interface Daylight {
   weather: Weather
   /** How much thicker the haze is than on a clear day: the monsoon's short view. */
   hazeScale: number
+  season: Season
+  /** What the ground and leaves are multiplied by for the season (surface-weather.ts). */
+  groundTint: string
   /** The final colour grade over the frame (#234): each -1 to 1, 0 leaving it as drawn. */
   grade: Grade
 }
@@ -165,8 +168,21 @@ function greyed(c: Color, t: number, dim = 1): Color {
   const l = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * dim
   return c.lerp(new Color(l * 0.97, l, l * 1.03), t)
 }
-/** Winter's pale, dusty haze, blended into the day's horizon. */
-const WINTER_HAZE = '#e2dccd'
+/**
+ * Each season's dry-weather look: the haze over the horizon and how much of
+ * it, how far the view reaches (`haze`, times a clear day's), the grade's
+ * nudges at midday, the sun's strength, and the ground's tint.
+ * Winter: the pale smog and dust of the dry months, the view short.
+ * Summer: a hot, dusty glare, the light strong and a little bleached, the grass dry.
+ * Monsoon (a day without rain): heavy humid air, everything lush.
+ * After the monsoon: the clearest air of the year, the green still deep.
+ */
+const SEASON: Record<Season, { haze: string; hazeMix: number; view: number; saturation: number; contrast: number; brightness: number; sun: number; ground: string }> = {
+  winter: { haze: '#e2dccd', hazeMix: 0.3, view: 1.3, saturation: -0.03, contrast: 1, brightness: 0, sun: 1, ground: '#f4efe2' },
+  summer: { haze: '#eadab8', hazeMix: 0.32, view: 1.35, saturation: -0.05, contrast: 1.06, brightness: 0.02, sun: 1.1, ground: '#f6e7c2' },
+  monsoon: { haze: '#d9ded8', hazeMix: 0.3, view: 1.6, saturation: 0.04, contrast: 0.92, brightness: 0, sun: 0.85, ground: '#dcefd2' },
+  postMonsoon: { haze: '#dfe6ea', hazeMix: 0.08, view: 0.8, saturation: 0.06, contrast: 1.05, brightness: 0.01, sun: 1, ground: '#e7f3dc' },
+}
 
 /**
  * The light at an IST hour on a day (days since 1970-01-01), in a weather:
@@ -176,6 +192,8 @@ const WINTER_HAZE = '#e2dccd'
  */
 export function computeDaylight(hour: number, epochDay: number, weather: Weather = 'sunny'): Daylight {
   const rain = weather === 'rain'
+  const season = seasonOf(epochDay)
+  const look = SEASON[season]
   const sun = sunAt(epochDay, hour)
   const moon = moonAt(epochDay, hour)
   const e = sun.elevationDeg
@@ -203,7 +221,7 @@ export function computeDaylight(hour: number, epochDay: number, weather: Weather
     greyed(ambient, 0.6)
     greyed(sunColor, 0.6)
   } else {
-    sky.lerp(new Color(WINTER_HAZE), 0.25 * smooth(3, 25, e))
+    sky.lerp(new Color(look.haze), look.hazeMix * smooth(3, 25, e))
   }
   const sunIntensity = 2.3 * smooth(-1, 35, e) + moonStrength * (1 - w)
   // Night is lifted well above black: a city's sky glow, so the streets and the railway read without a lamp.
@@ -221,7 +239,7 @@ export function computeDaylight(hour: number, epochDay: number, weather: Weather
     skySunPos: toward(sun, 100),
     sunColor: `#${sunColor.getHexString()}`,
     // Under rain cloud the sun gives a fraction of its light, and the sky the rest, evenly.
-    sunIntensity: rain ? sunIntensity * 0.28 : sunIntensity,
+    sunIntensity: rain ? sunIntensity * 0.28 : sunIntensity * look.sun,
     ambientColor: `#${ambient.getHexString()}`,
     ambientIntensity: rain ? ambientIntensity * 1.2 : ambientIntensity,
     skyColor: `#${sky.getHexString()}`,
@@ -229,12 +247,15 @@ export function computeDaylight(hour: number, epochDay: number, weather: Weather
     sunGlowColor: `#${ramp(SUN, e).getHexString()}`,
     moonPos: toward(moon, 100),
     weather,
-    hazeScale: rain ? 3.5 : 1,
+    hazeScale: rain ? 3.5 : look.view,
+    season,
+    groundTint: rain ? SEASON.monsoon.ground : look.ground,
     // Under rain every look is muted: greyer, flatter.
+    // The season's nudges count by day, fading out into twilight and night.
     grade: {
-      saturation: rampN(SATURATION, e) - (rain ? 0.22 : 0),
-      contrast: rampN(CONTRAST, e) * (rain ? 0.4 : 1),
-      brightness: rampN(BRIGHTNESS, e),
+      saturation: rampN(SATURATION, e) + (rain ? -0.22 : look.saturation * dayness),
+      contrast: rampN(CONTRAST, e) * (rain ? 0.4 : 1 + (look.contrast - 1) * dayness),
+      brightness: rampN(BRIGHTNESS, e) + (rain ? 0 : look.brightness * dayness),
     },
   }
 }

@@ -39,6 +39,7 @@ import type { Heightfield } from './heightfield'
 import { buildCell, cellKey, CELL_M, type Kit, type Strip } from './near-track'
 import { bridgeZones, onBridge } from './bridge-zones'
 import { holedForNearTrack, nearTrackDisc } from './near-track-disc'
+import { weatherSurface } from './surface-weather'
 
 /** How far from the camera real track is drawn. */
 const NEAR_M = 300
@@ -138,7 +139,7 @@ export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
     () => ({
       rail: holedForNearTrack(new MeshStandardMaterial({ color: '#6b5546', roughness: 0.8, metalness: 0.2, side: DoubleSide }), 'inside'),
       head: holedForNearTrack(new MeshStandardMaterial({ color: '#b9b6b0', roughness: 0.3, metalness: 0.3, side: DoubleSide }), 'inside'),
-      ballast: holedForNearTrack(new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1, side: DoubleSide }), 'inside'),
+      ballast: holedForNearTrack(weatherSurface(new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1, side: DoubleSide }), 'ballast'), 'inside'),
       machine: holedForNearTrack(new MeshStandardMaterial({ color: '#5b6b5e', roughness: 0.6 }), 'inside'),
     }),
     [],

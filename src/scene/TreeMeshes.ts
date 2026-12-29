@@ -28,6 +28,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { TREE_KINDS, type Tree } from './tree-layout'
+import { weatherSurface } from './surface-weather'
 
 const base = `${import.meta.env.BASE_URL}models/flora/`
 /** Near trees (leaf cards) within this of the camera, far ones (blobs) out to FAR_M; refilled once it has moved REFILL_M. */
@@ -60,7 +61,7 @@ const raw = (hex: string) => new Color().setRGB(parseInt(hex.slice(0, 2), 16) / 
 // Lambert, not Standard: a leaf is matt, and with thousands of cards overlapping
 // near the camera the cheaper lighting is what keeps a mangrove swamp in budget.
 function leavesMaterial(atlas: Texture, time: { value: number }): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ map: atlas, alphaTest: 0.5, side: DoubleSide })
+  const m = weatherSurface(new MeshLambertMaterial({ map: atlas, alphaTest: 0.5, side: DoubleSide }), 'leaf')
   m.name = 'leaves'
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time
@@ -128,7 +129,7 @@ async function loadKit(time: { value: number }): Promise<TreeKit> {
       const src = mesh.material as MeshStandardMaterial
       let material: MeshLambertMaterial
       if (src.name === 'leaves') material = leaves
-      else if (src.name.startsWith('canopy')) material = new MeshLambertMaterial({ color: raw(canopy) })
+      else if (src.name.startsWith('canopy')) material = weatherSurface(new MeshLambertMaterial({ color: raw(canopy) }), 'leaf')
       else {
         // Bark: the kit's colour, taken as the city's colours are.
         material = new MeshLambertMaterial({ color: src.color.clone().convertLinearToSRGB() })
