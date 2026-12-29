@@ -10,6 +10,8 @@ export interface AddedRail {
   service: 'crossover'
   /** Where it leaves one line and where it joins the other, on their OSM centrelines. */
   points: [[number, number], [number, number]]
+  /** Only for crossing over to the other Line of a direction (TrackLayout.transfers): no Line's own path runs along it. */
+  transfersOnly?: true
 }
 
 // Borivali's bays, platforms 1 and 2, join only Slow Down south of the
@@ -17,6 +19,16 @@ export interface AddedRail {
 // 1.8 km), and OSM has no crossover from Slow Down onto Slow Up for at least
 // 6.3 km beyond: a train leaving them for Churchgate could not get onto its
 // Line. A facing crossover just past each join, 1 in 12, as WR lays them.
+//
+// Between Borivali and Virar OSM maps no crossover joining a direction's fast
+// and slow Lines near its Stations (it joins the two fast Lines to each other),
+// so a train caught on its Line could never cross over (#205). Ours, after
+// these: one each way of each direction beyond each end of the platforms,
+// from the fast Line's rail onto the slow Line's, 1 in 12, laid straight
+// across the Lines between, which bake:rails crosses by diamonds. Placed by a
+// one-off search: the nearest spot past 250 m from the Station where both
+// ends lie on OSM's rails and the diagonal meets no platform. None at Virar:
+// there they cost its roads turns (platform-occupancy.test.ts).
 export const ADDED_RAILS: AddedRail[] = [
   {
     why: "Borivali: from Slow Down onto Slow Up just south of where platform 2's road joins, for trains leaving platforms 2 and 3 for Churchgate",
@@ -32,6 +44,249 @@ export const ADDED_RAILS: AddedRail[] = [
     points: [
       [72.8534434, 19.2123327],
       [72.8533662, 19.2116799],
+    ],
+  },
+  {
+    why: "Vasai Road: our own crossover (not OSM's), Down fast to Down slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8309783, 19.3847766],
+      [72.8300711, 19.3864003],
+    ],
+  },
+  {
+    why: "Vasai Road: our own crossover (not OSM's), Down fast to Down slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8328554, 19.380643],
+      [72.8335278, 19.3787455],
+    ],
+  },
+  {
+    why: "Vasai Road: our own crossover (not OSM's), Up fast to Up slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8310981, 19.3848246],
+      [72.8300189, 19.3866468],
+    ],
+  },
+  {
+    why: "Vasai Road: our own crossover (not OSM's), Up fast to Up slow south of the platforms, 500 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8338747, 19.3786249],
+      [72.8344757, 19.3770835],
+    ],
+  },
+  {
+    why: "Bhayandar: our own crossover (not OSM's), Down fast to Down slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8529675, 19.3080288],
+      [72.8530614, 19.3053372],
+    ],
+  },
+  {
+    why: "Bhayandar: our own crossover (not OSM's), Up fast to Up slow north of the platforms, 275 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8528014, 19.3126833],
+      [72.8526461, 19.3149965],
+    ],
+  },
+  {
+    why: "Bhayandar: our own crossover (not OSM's), Up fast to Up slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8530324, 19.308037],
+      [72.8529974, 19.3063628],
+    ],
+  },
+  {
+    why: "Borivali: our own crossover (not OSM's), Down fast to Down slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8573216, 19.2314383],
+      [72.8575881, 19.2341222],
+    ],
+  },
+  {
+    why: "Borivali: our own crossover (not OSM's), Down fast to Down slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8564851, 19.2270025],
+      [72.8557318, 19.224466],
+    ],
+  },
+  {
+    why: "Borivali: our own crossover (not OSM's), Up fast to Up slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8574255, 19.2314237],
+      [72.8575346, 19.2333489],
+    ],
+  },
+  {
+    why: "Borivali: our own crossover (not OSM's), Up fast to Up slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8566207, 19.2269778],
+      [72.8559454, 19.2246906],
+    ],
+  },
+  {
+    why: "Nallasopara: our own crossover (not OSM's), Down fast to Down slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8184926, 19.4202401],
+      [72.8179529, 19.422197],
+    ],
+  },
+  {
+    why: "Nallasopara: our own crossover (not OSM's), Down fast to Down slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8193181, 19.4158072],
+      [72.8194673, 19.4136286],
+    ],
+  },
+  {
+    why: "Nallasopara: our own crossover (not OSM's), Up fast to Up slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8185321, 19.4202466],
+      [72.818027, 19.4221107],
+    ],
+  },
+  {
+    why: "Nallasopara: our own crossover (not OSM's), Up fast to Up slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8193551, 19.4158124],
+      [72.819511, 19.4136596],
+    ],
+  },
+  {
+    why: "Naigaon: our own crossover (not OSM's), Down fast to Down slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8454322, 19.3531724],
+      [72.8444132, 19.3550121],
+    ],
+  },
+  {
+    why: "Naigaon: our own crossover (not OSM's), Down fast to Down slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8476676, 19.3492002],
+      [72.8488052, 19.3466622],
+    ],
+  },
+  {
+    why: "Naigaon: our own crossover (not OSM's), Up fast to Up slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8454818, 19.3531965],
+      [72.8444318, 19.3550907],
+    ],
+  },
+  {
+    why: "Naigaon: our own crossover (not OSM's), Up fast to Up slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8477185, 19.3492249],
+      [72.8488688, 19.3466427],
+    ],
+  },
+  {
+    why: "Mira Road: our own crossover (not OSM's), Down fast to Down slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.855644, 19.2839916],
+      [72.8553952, 19.2852215],
+    ],
+  },
+  {
+    why: "Mira Road: our own crossover (not OSM's), Down fast to Down slow south of the platforms, 275 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8562126, 19.2793008],
+      [72.8562563, 19.2774058],
+    ],
+  },
+  {
+    why: "Mira Road: our own crossover (not OSM's), Up fast to Up slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8556902, 19.2839961],
+      [72.8554333, 19.2852787],
+    ],
+  },
+  {
+    why: "Mira Road: our own crossover (not OSM's), Up fast to Up slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8562326, 19.2795289],
+      [72.8562754, 19.2777241],
+    ],
+  },
+  {
+    why: "Dahisar: our own crossover (not OSM's), Down fast to Down slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8593108, 19.2516724],
+      [72.8589116, 19.2537413],
+    ],
+  },
+  {
+    why: "Dahisar: our own crossover (not OSM's), Down fast to Down slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8594887, 19.247167],
+      [72.859264, 19.2452972],
+    ],
+  },
+  {
+    why: "Dahisar: our own crossover (not OSM's), Up fast to Up slow north of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8593668, 19.2516767],
+      [72.8589582, 19.2537899],
+    ],
+  },
+  {
+    why: "Dahisar: our own crossover (not OSM's), Up fast to Up slow south of the platforms, 250 m out, 1 in 12, so a train can cross over to the other Line of its direction there (#205)",
+    service: 'crossover',
+    transfersOnly: true,
+    points: [
+      [72.8595442, 19.2471666],
+      [72.8593161, 19.2453147],
     ],
   },
 ]
