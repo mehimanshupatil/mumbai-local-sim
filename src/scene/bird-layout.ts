@@ -9,6 +9,7 @@
  * Everything is a function of the birds' own clock, so it needs no stepping:
  * a flock only remembers when it took off and when it started back.
  */
+import { mix3 } from './hash'
 import type { WireSample } from './ohe-layout'
 
 export type BirdKind = 'crow' | 'pigeon' | 'kite'
@@ -52,12 +53,8 @@ export interface Flock {
   seed: number
 }
 
-export function hash(a: number, b: number, c = 0): number {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1)
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca77)
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae3d)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
-}
+/** The flocks' seeded hash, from the shared mix (hash.ts). */
+export const hash = (a: number, b: number, c = 0): number => mix3(a, b, c)
 
 /**
  * The flocks on one run of wire. `y(x, z, sag)` is the catenary's height

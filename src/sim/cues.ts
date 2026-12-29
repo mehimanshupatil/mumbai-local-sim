@@ -12,6 +12,7 @@
  * Pure and deterministic, like everything under src/sim/: no React, no
  * three.js, no Web Audio.
  */
+import { sortedIndexBy } from 'es-toolkit/compat'
 import type { NetworkData } from '../data/network-types'
 import type { SimTime } from './clock'
 import { faceForHalt } from './platforms'
@@ -210,17 +211,5 @@ function cuesForStop(
  */
 export function cuesBetween(stream: Cue[], fromT: SimTime, toT: SimTime): Cue[] {
   if (!(toT > fromT)) return []
-  return stream.slice(lowerBound(stream, fromT), lowerBound(stream, toT))
-}
-
-/** First index with t >= target. */
-function lowerBound(stream: Cue[], target: SimTime): number {
-  let lo = 0
-  let hi = stream.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (stream[mid].t < target) lo = mid + 1
-    else hi = mid
-  }
-  return lo
+  return stream.slice(sortedIndexBy(stream, { t: fromT } as Cue, 't'), sortedIndexBy(stream, { t: toT } as Cue, 't'))
 }

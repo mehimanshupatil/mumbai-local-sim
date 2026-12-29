@@ -3,6 +3,7 @@
  * platform outlines, and the bridges with the water they cross.
  * Pure geometry, no three.js or React.
  */
+import { polygonContains } from 'd3-polygon'
 import { clamp } from 'es-toolkit'
 import type { Feature, Geometry, Position } from 'geojson'
 import * as clipping from 'polygon-clipping'
@@ -317,16 +318,8 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
   return Math.hypot(p[0] - (a[0] + t * sx), p[1] - (a[1] + t * sz))
 }
 
-/** Even-odd point in polygon. */
-function inside(p: Point, ring: Point[]): boolean {
-  let c = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) c = !c
-  }
-  return c
-}
+/** Even-odd point in polygon (d3-polygon). */
+const inside = (p: Point, ring: Point[]): boolean => polygonContains(ring, p)
 
 /**
  * The line's real bridges: every OSM rail bridge over MIN_BRIDGE_M, placed

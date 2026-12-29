@@ -15,6 +15,8 @@
  * (-dz, dx): a platform's "right", side +1.
  */
 
+import { fnv1a } from './hash'
+import { polygonContains } from 'd3-polygon'
 import { clamp } from 'es-toolkit'
 export type Pt = [number, number]
 
@@ -246,23 +248,11 @@ export class RailIndex {
   }
 }
 
-/** Whether p lies inside the ring. */
-export function inside(ring: Pt[], p: Pt): boolean {
-  let c = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) c = !c
-  }
-  return c
-}
+/** Whether p lies inside the ring, even-odd (d3-polygon). */
+export const inside = (ring: Pt[], p: Pt): boolean => polygonContains(ring, p)
 
 /** A small stable hash, for each Station's own choice of roof and board. */
-function hash(s: string): number {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
-  return h >>> 0
-}
+const hash = fnv1a
 
 /** Whether a Station's roofs are the blue sheet: share of Stations, by their own hash (not the style's). */
 export function roofIsBlue(stationId: string | null, ring: Pt[], share: number): boolean {

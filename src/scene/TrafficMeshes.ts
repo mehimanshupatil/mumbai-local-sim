@@ -7,6 +7,7 @@
  * drawn once on a canvas, a tile per station (uv.x 10 front, 20 rear); at
  * night the lamps glow and the buses' windows light up.
  */
+import { mix1 } from './hash'
 import {
   CanvasTexture,
   Color,
@@ -56,13 +57,7 @@ export async function loadTrafficKit(): Promise<TrafficKit> {
   return kit
 }
 
-function hash(n: number): number {
-  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b)
-  x ^= x >>> 13
-  x = Math.imul(x, 0xc2b2ae35)
-  x ^= x >>> 16
-  return (x >>> 0) / 4294967296
-}
+const hash = mix1
 
 /** The buses' route boards, a tile per station: a made-up route number and the station, in amber. */
 function boardAtlas(names: string[]): CanvasTexture {

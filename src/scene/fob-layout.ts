@@ -25,6 +25,7 @@
  * whose +x runs along the bridge's direction b stands turned by
  * yaw = atan2(-b.z, b.x); a stair, whose +y runs down it, by yawOf(its way down).
  */
+import { fnv1a } from './hash'
 import { clamp } from 'es-toolkit'
 import { at, cross, facingSides, inside, RailIndex, right, spine, yawOf, type Placement, type Pt, type Sample, type StationKitInfo } from './platform-layout'
 
@@ -252,11 +253,7 @@ function entrance(foot: Pt, d: Pt, stairW: number, equip: StationKitInfo, rails:
 }
 
 /** A small stable hash, for each bridge's own choice of deck and roof. */
-function hash(s: string): number {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
-  return h >>> 0
-}
+const hash = fnv1a
 
 /** Distance along a spine nearest to p. */
 function sAt(sp: Sample[], p: Pt): number {

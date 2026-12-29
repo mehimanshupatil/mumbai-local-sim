@@ -10,6 +10,8 @@
  * kind (a park, a wood, scrub, grass). Every tree stands clear of every building,
  * every road and its footpaths, the rails and the water.
  */
+import { cellMix } from './hash'
+import { polygonArea, polygonContains } from 'd3-polygon'
 import { clamp } from 'es-toolkit'
 import { ROAD_KIT } from './road-kit'
 import type { CityRoad, CityTile } from './city-geometry'
@@ -72,13 +74,7 @@ const WALL_CLEAR_M = 1.0
 const ROAD_CLEAR_M = 0.8
 const RAIL_CLEAR_M = 7
 
-function hash(a: number, b: number, c = 0): number {
-  let h = Math.imul(Math.floor(a * 7.13) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(Math.floor(b * 3.71), 0xc2b2ae35) ^ Math.imul(Math.floor(c * 11.3) + 1, 0x27d4eb2f)
-  h ^= h >>> 15
-  h = Math.imul(h, 0x2c1b3c6d)
-  h ^= h >>> 12
-  return (h >>> 0) / 4294967296
-}
+const hash = (a: number, b: number, c = 0): number => cellMix(Math.floor(a * 7.13), Math.floor(b * 3.71), Math.floor(c * 11.3))
 
 function pickKind(mix: Partial<Record<TreeKind, number>>, u: number): number {
   let total = 0
@@ -91,15 +87,7 @@ function pickKind(mix: Partial<Record<TreeKind, number>>, u: number): number {
   return 0
 }
 
-function inRing(p: XZ, ring: XZ[]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) inside = !inside
-  }
-  return inside
-}
+const inRing = (p: XZ, ring: XZ[]): boolean => polygonContains(ring, p)
 
 function segDistance(p: XZ, a: XZ, b: XZ): number {
   const dx = b[0] - a[0]
@@ -229,9 +217,7 @@ export function tileTrees(tile: CityTile, near: CityTile[], ground: (x: number, 
       minZ = Math.min(minZ, z)
       maxZ = Math.max(maxZ, z)
     }
-    let area = 0
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1])
-    area = Math.abs(area) / 2
+    const area = Math.abs(polygonArea(ring))
     const spacing = Math.max(rule.spacing, Math.sqrt(area / GREEN_MOST))
     for (let x = Math.floor(minX / spacing) * spacing; x < maxX; x += spacing)
       for (let z = Math.floor(minZ / spacing) * spacing; z < maxZ; z += spacing) {

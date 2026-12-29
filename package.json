@@ -47,6 +47,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "d3-polygon": "^3.0.2",
     "dayjs": "^1.11.23",
     "es-toolkit": "^1.54.0",
     "geobuf": "^4.0.0",
@@ -56,6 +57,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",
+    "tinyqueue": "^3.0.0",
     "zustand": "^5.1.1"
   },
   "devDependencies": {
@@ -63,6 +65,7 @@
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/d3-polygon": "^3.0.2",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",

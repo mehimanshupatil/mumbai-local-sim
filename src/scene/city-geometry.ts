@@ -11,6 +11,7 @@
  * over the rails high enough to clear the wires, with the roads joining it
  * ramped up to it. Green areas lie on the ground under both.
  */
+import { fnv1a } from './hash'
 import { ShapeUtils, Vector2, MathUtils } from 'three'
 import type { Geometry, Position } from 'geojson'
 import type { ContextCollection, ContextProperties } from '../data/context'
@@ -115,11 +116,7 @@ export function facadeFamily(p: ContextProperties, height: number): number {
 }
 
 /** A stable number in [0, 1) from a string. */
-function hash01(id: string): number {
-  let h = 2166136261
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
-  return (h >>> 0) / 4294967296
-}
+const hash01 = (id: string): number => fnv1a(id) / 4294967296
 
 /** Heights by `building=`, where OSM gives neither a height nor storeys. */
 const DEFAULT_HEIGHT_M: Record<string, number> = {

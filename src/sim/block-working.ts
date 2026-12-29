@@ -25,6 +25,8 @@
  * `BLOCK_M` or less. Pure and deterministic: the same day always runs the
  * same way.
  */
+import { sortedIndex } from 'es-toolkit/compat'
+import TinyQueue from 'tinyqueue'
 import type { NetworkData } from '../data/network-types'
 import { lineAt } from './line-switch'
 import { trackForLineAt } from './lines'
@@ -106,17 +108,6 @@ interface Context {
   nose: Map<string, number>
 }
 
-/** The first index in sorted `xs` not below `x`. */
-function lowerBound(xs: number[], x: number): number {
-  let lo = 0, hi = xs.length
-  while (lo < hi) {
-    const m = (lo + hi) >> 1
-    if (xs[m] < x) lo = m + 1
-    else hi = m
-  }
-  return lo
-}
-
 function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   const { network } = ctx
   const { stops, legs } = tt
@@ -167,7 +158,7 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
       for (const [key, list] of ctx.signals) {
         const [track, dir] = key.split(':').map(Number)
         if (dir !== sign) continue
-        for (let j = lowerBound(list, lo); j < list.length && list[j] < hi; j++) {
+        for (let j = sortedIndex(list, lo); j < list.length && list[j] < hi; j++) {
           const s = list[j]
           const c = simAt(s - sign * STAND_SHORT_M)
           const p = timeAt(simAt(s)) - timeAt(c)
@@ -207,48 +198,25 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
         .sort((x, y) => x - y)
         .map((tr) => {
           const list = ctx.signals.get(`${tr}:${sign}`)
-          return list ? `${tr}:${sign}:${lowerBound(list, mid)}` : `${tr}:e${lowerBound(ctx.bounds, mid)}`
+          return list ? `${tr}:${sign}:${sortedIndex(list, mid)}` : `${tr}:e${sortedIndex(ctx.bounds, mid)}`
         }),
     )
   }
   const tr0 = trackForLineAt(network.sections, lineOf(stops[0].chainageM), stops[0].chainageM)
   const list0 = ctx.signals.get(`${tr0}:${sign}`)
-  const first = harbour || !held ? [] : list0 ? [`${tr0}:${sign}:${lowerBound(list0, drawnAt[0])}`] : []
+  const first = harbour || !held ? [] : list0 ? [`${tr0}:${sign}:${sortedIndex(list0, drawnAt[0])}`] : []
   return { tt, at, stop, arrive, depart, pass, speed, first, block }
 }
 
-/** A min-heap of events by time, then by order pushed (deterministic). */
+/** Events by time, then by order pushed (deterministic), on tinyqueue's heap. */
 class Heap<T> {
-  private items: { t: number; n: number; v: T }[] = []
+  private queue = new TinyQueue<{ t: number; n: number; v: T }>([], (x, y) => x.t - y.t || x.n - y.n)
   private n = 0
-  get size() { return this.items.length }
   push(t: number, v: T) {
-    const a = this.items
-    a.push({ t, n: this.n++, v })
-    for (let i = a.length - 1; i > 0; ) {
-      const p = (i - 1) >> 1
-      if (this.less(a[i], a[p])) { [a[i], a[p]] = [a[p], a[i]]; i = p } else break
-    }
+    this.queue.push({ t, n: this.n++, v })
   }
   pop(): { t: number; v: T } | undefined {
-    const a = this.items
-    if (a.length === 0) return undefined
-    const top = a[0], last = a.pop()!
-    if (a.length) {
-      a[0] = last
-      for (let i = 0; ; ) {
-        const l = 2 * i + 1, r = l + 1
-        let m = i
-        if (l < a.length && this.less(a[l], a[m])) m = l
-        if (r < a.length && this.less(a[r], a[m])) m = r
-        if (m === i) break
-        ;[a[i], a[m]] = [a[m], a[i]]; i = m
-      }
-    }
-    return top
-  }
-  private less(x: { t: number; n: number }, y: { t: number; n: number }) {
-    return x.t < y.t || (x.t === y.t && x.n < y.n)
+    return this.queue.pop()
   }
 }
 

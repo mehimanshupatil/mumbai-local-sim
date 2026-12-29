@@ -4,6 +4,7 @@
  * is, and quick tests for what a spot would stand on: a rail, a platform, a
  * road or a building.
  */
+import { polygonContains } from 'd3-polygon'
 import { clamp } from 'es-toolkit'
 import { spanAt, type TrackLayout } from '../data/track-layout'
 import { BALLAST_DEPTH_M, BALLAST_STRIP_W } from './StationDressing'
@@ -52,15 +53,7 @@ export function frameAt(track: TrainTrack, layout: TrackLayout, c: number, dir: 
   return { x: p.x, z: p.z, tx, tz, lx, lz, outer }
 }
 
-export function inRing([x, z]: Pt, ring: Pt[]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]
-    const [xj, zj] = ring[j]
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
-  }
-  return inside
-}
+export const inRing = (p: Pt, ring: Pt[]): boolean => polygonContains(ring, p)
 
 /** Areas (platforms, buildings) bucketed by their bounds, to ask what a point stands in. */
 export class AreaIndex {

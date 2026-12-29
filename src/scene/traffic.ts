@@ -15,6 +15,7 @@
  * position is a pure function of the sim's clock, so the traffic stands still
  * with it and a replay is the same.
  */
+import { mix1 } from './hash'
 import { clamp } from 'es-toolkit'
 import type { CityRoad, CityTile } from './city-geometry'
 
@@ -115,13 +116,7 @@ export interface OnPath {
   seed: number
 }
 
-function hash(n: number): number {
-  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b)
-  x ^= x >>> 13
-  x = Math.imul(x, 0xc2b2ae35)
-  x ^= x >>> 16
-  return (x >>> 0) / 4294967296
-}
+const hash = mix1
 
 const key = ([x, z]: XZ) => `${Math.round(x * 2)},${Math.round(z * 2)}`
 
