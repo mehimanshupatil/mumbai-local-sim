@@ -10,6 +10,7 @@
  * kind (a park, a wood, scrub, grass). Every tree stands clear of every building,
  * every road and its footpaths, the rails and the water.
  */
+import { clamp } from 'es-toolkit'
 import { ROAD_KIT } from './road-kit'
 import type { CityRoad, CityTile } from './city-geometry'
 
@@ -104,7 +105,7 @@ function segDistance(p: XZ, a: XZ, b: XZ): number {
   const dx = b[0] - a[0]
   const dz = b[1] - a[1]
   const len2 = dx * dx + dz * dz || 1
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2))
+  const t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2, 0, 1)
   return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t)
 }
 

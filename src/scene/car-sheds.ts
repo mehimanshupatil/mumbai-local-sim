@@ -6,6 +6,7 @@
  * tags Kandivali's `building=depot`, the others a plain `building`, and
  * Bhayandar maps none, so the rule is the tracks, with `depot` winning a tie.
  */
+import { clamp } from 'es-toolkit'
 import type { ContextCollection } from '../data/context'
 import type { Pt } from './platform-layout'
 
@@ -339,7 +340,7 @@ function nearestOn(line: Pt[], p: Pt): { at: Pt; dir: Pt; d: number } | null {
     const [bx, bz] = line[i]
     const l2 = (bx - ax) ** 2 + (bz - az) ** 2
     if (!l2) continue
-    const t = Math.max(0, Math.min(1, ((p[0] - ax) * (bx - ax) + (p[1] - az) * (bz - az)) / l2))
+    const t = clamp(((p[0] - ax) * (bx - ax) + (p[1] - az) * (bz - az)) / l2, 0, 1)
     const at: Pt = [ax + (bx - ax) * t, az + (bz - az) * t]
     const d = Math.hypot(at[0] - p[0], at[1] - p[1])
     if (!best || d < best.d) {

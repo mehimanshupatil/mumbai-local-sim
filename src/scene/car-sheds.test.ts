@@ -1,3 +1,4 @@
+import { clamp } from 'es-toolkit'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -24,7 +25,7 @@ const dist = (p: Pt, line: Pt[]) => {
     const [ax, az] = line[i - 1]
     const [bx, bz] = line[i]
     const l2 = (bx - ax) ** 2 + (bz - az) ** 2
-    const t = Math.max(0, Math.min(1, ((p[0] - ax) * (bx - ax) + (p[1] - az) * (bz - az)) / l2))
+    const t = clamp(((p[0] - ax) * (bx - ax) + (p[1] - az) * (bz - az)) / l2, 0, 1)
     best = Math.min(best, Math.hypot(ax + (bx - ax) * t - p[0], az + (bz - az) * t - p[1]))
   }
   return best

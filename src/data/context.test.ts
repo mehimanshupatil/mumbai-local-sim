@@ -1,3 +1,4 @@
+import { clamp } from 'es-toolkit'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -43,7 +44,7 @@ function distanceToLineM(p: LonLat, line: Position[]): number {
     const [bx, by] = xy(line[i])
     const dx = bx - ax
     const dy = by - ay
-    const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)))
+    const t = clamp(-(ax * dx + ay * dy) / (dx * dx + dy * dy || 1), 0, 1)
     best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy))
   }
   return best

@@ -7,6 +7,7 @@
  * (Terrain.tsx), the city lays the roads in it on its floor (city-geometry.ts),
  * and Subways.tsx draws the floor, walls and deck.
  */
+import { clamp } from 'es-toolkit'
 import type { ContextCollection, ContextProperties } from '../data/context'
 import type { Projection } from './projection'
 
@@ -230,7 +231,7 @@ export const cutHalfLength = (s: Subway) => s.covered + SUBWAY.RAMP_M
 
 /** How far below the ground the cut's floor is at `along`: the full dip under the box, easing to nothing up each ramp. */
 export function dipAt(s: Subway, along: number): number {
-  const t = Math.min(1, Math.max(0, (cutHalfLength(s) - Math.abs(along)) / SUBWAY.RAMP_M))
+  const t = clamp((cutHalfLength(s) - Math.abs(along)) / SUBWAY.RAMP_M, 0, 1)
   return SUBWAY.DIP_M * t * t * (3 - 2 * t)
 }
 

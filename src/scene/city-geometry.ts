@@ -11,7 +11,7 @@
  * over the rails high enough to clear the wires, with the roads joining it
  * ramped up to it. Green areas lie on the ground under both.
  */
-import { ShapeUtils, Vector2 } from 'three'
+import { ShapeUtils, Vector2, MathUtils } from 'three'
 import type { Geometry, Position } from 'geojson'
 import type { ContextCollection, ContextProperties } from '../data/context'
 import type { Projection } from './projection'
@@ -339,7 +339,7 @@ class SegmentGrid {
     for (const [a, b, reach] of this.cells.get(`${Math.floor(p[0] / C)},${Math.floor(p[1] / C)}`) ?? []) {
       const dx = b[0] - a[0]
       const dz = b[1] - a[1]
-      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)))
+      const t = MathUtils.clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1)
       if (Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t) < reach) return true
     }
     return false
@@ -380,7 +380,7 @@ export class RailGrid {
     for (const [a, b] of this.around(p)) {
       const dx = b[0] - a[0]
       const dz = b[1] - a[1]
-      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)))
+      const t = MathUtils.clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1)
       best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]))
     }
     return best
@@ -1006,7 +1006,7 @@ function roadRows(r: CityRoad, median: boolean): RoadRow[] {
   const at = (t: number, side: number): RoadRow => {
     let i = 0
     while (i < n - 2 && al[i + 1] < t) i++
-    const f = Math.min(1, Math.max(0, (t - al[i]) / (al[i + 1] - al[i] || 1)))
+    const f = MathUtils.clamp((t - al[i]) / (al[i + 1] - al[i] || 1), 0, 1)
     const lerp = (a: number, b: number) => a + (b - a) * f
     let rx = lerp(right[i][0], right[i + 1][0])
     let rz = lerp(right[i][1], right[i + 1][1])
@@ -1156,7 +1156,7 @@ export function pairCarriageways(roads: CityRoad[]) {
           const ex = b[0] - a[0]
           const ez = b[1] - a[1]
           const l2 = ex * ex + ez * ez || 1
-          const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / l2))
+          const t = MathUtils.clamp(((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / l2, 0, 1)
           const vx = a[0] + ex * t - p[0]
           const vz = a[1] + ez * t - p[1]
           const l = Math.sqrt(l2)

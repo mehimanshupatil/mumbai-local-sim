@@ -8,6 +8,8 @@
  * lunar calendar (Holi, Good Friday, Eid, Ganesh Chaturthi, Diwali, Buddha
  * Purnima) are left out until they are listed per year.
  */
+
+import { dateOf } from '../sim/days'
 export const HOLIDAYS: readonly { month: number; day: number; name: string }[] = [
   { month: 1, day: 26, name: 'Republic Day' },
   { month: 5, day: 1, name: 'Maharashtra Day' },
@@ -18,6 +20,6 @@ export const HOLIDAYS: readonly { month: number; day: number; name: string }[] =
 
 /** Whether `epochDay` (days since 1970, IST) is one of them. */
 export function isHoliday(epochDay: number): boolean {
-  const d = new Date(epochDay * 86_400_000)
-  return HOLIDAYS.some((h) => h.month === d.getUTCMonth() + 1 && h.day === d.getUTCDate())
+  const d = dateOf(epochDay)
+  return HOLIDAYS.some((h) => h.month === d.month() + 1 && h.day === d.date())
 }

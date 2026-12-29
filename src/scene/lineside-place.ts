@@ -4,6 +4,7 @@
  * is, and quick tests for what a spot would stand on: a rail, a platform, a
  * road or a building.
  */
+import { clamp } from 'es-toolkit'
 import { spanAt, type TrackLayout } from '../data/track-layout'
 import { BALLAST_DEPTH_M, BALLAST_STRIP_W } from './StationDressing'
 import { poseAt, type TrainTrack } from './track-geometry'
@@ -117,7 +118,7 @@ export class StripIndex {
     for (const [a, b, pad] of this.cells.get(`${Math.floor(p[0] / this.cell)},${Math.floor(p[1] / this.cell)}`) ?? []) {
       const ex = b[0] - a[0]
       const ez = b[1] - a[1]
-      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / (ex * ex + ez * ez || 1)))
+      const t = clamp(((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1)
       if (Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ez * t) < pad) return true
     }
     return false

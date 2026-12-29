@@ -7,7 +7,7 @@
  */
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { AdditiveBlending, BufferAttribute, BufferGeometry, type LineSegments, ShaderMaterial, Vector3 } from 'three'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, type LineSegments, ShaderMaterial, Vector3, MathUtils } from 'three'
 
 const DROPS = 24000
 /** Metres a second: heavy monsoon rain, leaning with the onshore wind from the sea (west, −x). */
@@ -85,7 +85,7 @@ export function Rain({ brightness }: { brightness: number }) {
     // The box sits between the camera and what it looks at, where rain can be seen falling.
     const target = (controls as { target?: Vector3 } | null)?.target
     const viewDist = target ? camera.position.distanceTo(target) : camera.position.y
-    u.uSize.value = Math.min(900, Math.max(30, viewDist * 0.8))
+    u.uSize.value = MathUtils.clamp(viewDist * 0.8, 30, 900)
     // Ahead of the camera, and low: a follow view's target floats tens of metres up,
     // and rain is seen against the ground as much as the sky.
     u.uCam.value.copy(camera.position)

@@ -5,6 +5,9 @@
  * Pure: the render layer lights the scene from it (src/scene/daylight.ts).
  */
 
+import { clamp } from 'es-toolkit'
+import { dateOf } from './days'
+
 /** Churchgate–Dahanu's middle, near enough for the whole Route. */
 export const MUMBAI = { latDeg: 19.25, lonDeg: 72.85, utcOffsetH: 5.5 }
 
@@ -19,8 +22,7 @@ export interface SkyBody {
 
 /** Day of the year, 1 on 1 January, for a day counted from 1970-01-01. */
 export function dayOfYear(epochDay: number): number {
-  const d = new Date(epochDay * 86_400_000)
-  return Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86_400_000) + 1
+  return dateOf(epochDay).dayOfYear()
 }
 
 /** Elevation and azimuth of a body at a declination and hour angle, seen from Mumbai. */
@@ -28,7 +30,7 @@ function place(declRad: number, hourAngleRad: number): SkyBody {
   const lat = MUMBAI.latDeg * RAD
   const sinEl = Math.sin(lat) * Math.sin(declRad) + Math.cos(lat) * Math.cos(declRad) * Math.cos(hourAngleRad)
   const az = Math.atan2(Math.sin(hourAngleRad), Math.cos(hourAngleRad) * Math.sin(lat) - Math.tan(declRad) * Math.cos(lat)) + Math.PI
-  return { elevationDeg: Math.asin(Math.max(-1, Math.min(1, sinEl))) / RAD, azimuthDeg: ((az / RAD) % 360 + 360) % 360 }
+  return { elevationDeg: Math.asin(clamp(sinEl, -1, 1)) / RAD, azimuthDeg: ((az / RAD) % 360 + 360) % 360 }
 }
 
 /** The sun's declination (radians) and equation of time (minutes) on a day, at an IST hour. */

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BufferAttribute, BufferGeometry, Color, Vector2, Vector4, type WebGLProgramParametersWithUniforms } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Vector2, Vector4, type WebGLProgramParametersWithUniforms, MathUtils } from 'three'
 import { SEA_LEVEL_Y } from './config'
 import type { Daylight } from './daylight'
 import { smooth } from './daylight'
@@ -65,7 +65,7 @@ function rampColor(h: number): Color {
       break
     }
   }
-  const t = Math.max(0, Math.min(1, (h - lo[0]) / (hi[0] - lo[0] || 1)))
+  const t = MathUtils.clamp((h - lo[0]) / (hi[0] - lo[0] || 1), 0, 1)
   return new Color(lo[1]).lerp(new Color(hi[1]), t)
 }
 

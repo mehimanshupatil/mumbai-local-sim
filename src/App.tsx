@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useHotkeys } from '@mantine/hooks'
 import { FOLLOW_VIEWS, network, type Focus } from './app-data'
 import { LoadingOverlay } from './loading/LoadingOverlay'
 import { loading } from './loading/progress'
@@ -28,26 +29,28 @@ export function App() {
     else if (focus.mode === 'follow') loading.arrive(`around ${focus.trainId}`, FOLLOW_LOADING_MS)
   }, [arriveAt])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Keys inside a popup (the settings menu) are the popup's: Esc closes it
-      // without also dropping the followed train.
-      if (e.target instanceof Element && e.target.closest('[role="menu"], [role="dialog"]')) return
-      if (e.key === 'Escape') setFocus({ mode: 'free' })
-      if (e.key === 'c' || e.key === 'C') {
+  // Keys inside a popup (the settings menu) are the popup's: Esc closes it
+  // without also dropping the followed train.
+  const outsidePopup = (e: KeyboardEvent) => !(e.target instanceof Element && e.target.closest('[role="menu"], [role="dialog"]'))
+  useHotkeys([
+    ['Escape', (e) => outsidePopup(e) && setFocus({ mode: 'free' })],
+    [
+      'c',
+      (e) =>
+        outsidePopup(e) &&
         setFocus((f) => {
           if (f.mode !== 'follow') return f
           const order = FOLLOW_VIEWS.map((v) => v.id)
           const next = order[(order.indexOf(f.view ?? 'chase') + 1) % order.length]
           return { ...f, view: next }
-        })
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    // Dev affordance, like window.simClock: drive focus from the console.
-    if (import.meta.env.DEV) window.setFocus = setFocus
+        }),
+    ],
+  ])
+  // Dev affordance, like window.simClock: drive focus from the console.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    window.setFocus = setFocus
     return () => {
-      window.removeEventListener('keydown', onKey)
       delete window.setFocus
     }
   }, [])

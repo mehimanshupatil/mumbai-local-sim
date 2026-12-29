@@ -10,7 +10,7 @@
  * (PlatformKit's atlasMaterial) shows per instance; PlatformKit decides what
  * each tile says (board-rows.ts) and when to redraw.
  */
-import { CanvasTexture, SRGBColorSpace } from 'three'
+import { CanvasTexture, SRGBColorSpace, MathUtils } from 'three'
 import platformLayout from '../../scripts/platform/layout.json'
 
 const I = platformLayout.INDICATOR
@@ -35,7 +35,7 @@ export class LiveAtlas {
     readonly tileH: number,
     count: number,
   ) {
-    this.cols = Math.max(1, Math.min(count, 4))
+    this.cols = MathUtils.clamp(count, 1, 4)
     this.rows = Math.max(1, Math.ceil(count / this.cols))
     this.canvas = document.createElement('canvas')
     this.canvas.width = tileW * this.cols

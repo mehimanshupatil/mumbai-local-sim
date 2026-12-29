@@ -8,6 +8,7 @@
  * runs plain. A train is dated by the day it sets out, so a run past
  * midnight belongs to the day before. Pure and deterministic.
  */
+import { dateOf } from './days'
 import type { Direction, ServiceType } from './types'
 import { LINE_FAST_DOWN, LINE_FAST_UP } from './types'
 
@@ -30,12 +31,10 @@ export interface DayKind {
   holiday: boolean
 }
 
-/** 1970-01-01 was a Thursday. */
-const THURSDAY = 4
 
 /** The kind of day `epochDay` (days since 1970, IST) is, `isHoliday` saying which are public holidays. */
 export function dayKind(epochDay: number, isHoliday: (epochDay: number) => boolean): DayKind {
-  const weekday = (((epochDay + THURSDAY) % 7) + 7) % 7 // 0 Sunday … 6 Saturday
+  const weekday = dateOf(epochDay).day() // 0 Sunday … 6 Saturday
   return { saturday: weekday === 6, sunday: weekday === 0, holiday: isHoliday(epochDay) }
 }
 

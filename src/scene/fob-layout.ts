@@ -25,6 +25,7 @@
  * whose +x runs along the bridge's direction b stands turned by
  * yaw = atan2(-b.z, b.x); a stair, whose +y runs down it, by yawOf(its way down).
  */
+import { clamp } from 'es-toolkit'
 import { at, cross, facingSides, inside, RailIndex, right, spine, yawOf, type Placement, type Pt, type Sample, type StationKitInfo } from './platform-layout'
 
 /** The kit's measurements the layout needs (public/models/fob/kit.json). */
@@ -265,7 +266,7 @@ function sAt(sp: Sample[], p: Pt): number {
     const a = sp[i].c
     const e = sub(sp[i + 1].c, a)
     const l2 = dot(e, e) || 1
-    const f = Math.max(0, Math.min(1, dot(sub(p, a), e) / l2))
+    const f = clamp(dot(sub(p, a), e) / l2, 0, 1)
     const d = Math.hypot(p[0] - a[0] - e[0] * f, p[1] - a[1] - e[1] * f)
     if (d < bd) {
       bd = d

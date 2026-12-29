@@ -6,7 +6,7 @@
  * plain MeshStandardMaterial, where working the crowns out in the shader cost
  * the frame its budget at full resolution; the mipmaps fade it to its mean far off.
  */
-import { DataTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three'
+import { DataTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType, MathUtils } from 'three'
 
 /** The tile's size in metres, its pixels, and how many crowns of each size across it. */
 export const CANOPY_TILE_M = 36
@@ -43,7 +43,7 @@ function crowns(u: number, v: number, n: number, seed: number): [number, number]
         own = hash(cx, cy, seed + 3)
       }
     }
-  return [Math.max(0, Math.min(1, 1 - d * 1.5)), own]
+  return [MathUtils.clamp(1 - d * 1.5, 0, 1), own]
 }
 
 /** Smooth noise on an n × n grid wrapping round the tile. */

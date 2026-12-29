@@ -3,6 +3,7 @@
  * scene draws it so, rake-geometry.ts and Fleet; block working holds trains
  * by it, so they stand with the cab at a signal). Pure.
  */
+import { clamp } from 'es-toolkit'
 import { PLATFORM_LENGTH_M } from './sizes'
 
 /** How close a dwelling rake's nose pulls up to the platform's far edge (in
@@ -28,7 +29,7 @@ const PLATFORM_EDGE_BLEND_M = PLATFORM_NOSE_OFFSET_M * 2
 function edgeBlend(distanceM: number, offsetM: number): number {
   // Twice the offset, so the nose never backs (the smoothstep's slope peaks at 1.5x).
   const window = Math.max(PLATFORM_EDGE_BLEND_M, 2 * Math.abs(offsetM))
-  const t = Math.max(0, Math.min(1, distanceM / window))
+  const t = clamp(distanceM / window, 0, 1)
   return 1 - t * t * (3 - 2 * t) // smoothstep, inverted: 1 at distance 0, 0 past the blend window
 }
 

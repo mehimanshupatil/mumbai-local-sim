@@ -3,6 +3,7 @@
  * Loaded once at startup; samples answer both geographic and scene-space
  * queries. Heights are real metres, and so is scene Y (ADR 0005).
  */
+import { clamp } from 'es-toolkit'
 import type { Projection } from './projection'
 
 export interface TerrainMeta {
@@ -64,8 +65,8 @@ export async function loadHeightfield(projection: Projection): Promise<Heightfie
     const fy = ((meta.north - lat) / (meta.north - meta.south)) * (meta.height - 1)
     const x0 = Math.max(0, Math.min(meta.width - 2, Math.floor(fx)))
     const y0 = Math.max(0, Math.min(meta.height - 2, Math.floor(fy)))
-    const tx = Math.max(0, Math.min(1, fx - x0))
-    const ty = Math.max(0, Math.min(1, fy - y0))
+    const tx = clamp(fx - x0, 0, 1)
+    const ty = clamp(fy - y0, 0, 1)
     const at = (x: number, y: number) => heights[y * meta.width + x]
     const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx
     const bottom = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx
@@ -91,8 +92,8 @@ export async function loadHeightfield(projection: Projection): Promise<Heightfie
     const fy = (((meta.north - lat) / (meta.north - meta.south)) * (meta.height - 1)) / TERRAIN_STRIDE
     const x0 = Math.max(0, Math.min(gw - 2, Math.floor(fx)))
     const y0 = Math.max(0, Math.min(gh - 2, Math.floor(fy)))
-    const tx = Math.max(0, Math.min(1, fx - x0))
-    const ty = Math.max(0, Math.min(1, fy - y0))
+    const tx = clamp(fx - x0, 0, 1)
+    const ty = clamp(fy - y0, 0, 1)
     const a = lattice(x0, y0)
     const b = lattice(x0 + 1, y0)
     const c = lattice(x0, y0 + 1)

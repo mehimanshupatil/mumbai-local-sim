@@ -5,6 +5,8 @@
  * and to. Pure: from the start and end poses and the line, a pose at each
  * moment of the flight.
  */
+import { clamp } from 'es-toolkit'
+import { MathUtils } from 'three'
 import { poseAt, projectOnTrack, type TrainTrack } from './track-geometry'
 
 export type V3 = [number, number, number]
@@ -29,7 +31,7 @@ export function flightSeconds(distanceM: number): number {
 }
 
 const easeInOut = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2)
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+const { lerp } = MathUtils
 
 /**
  * A flight from `from` to `to`. What the camera looks at slides along the
@@ -57,7 +59,7 @@ export function planFlight(track: TrainTrack, from: CameraPose, to: CameraPose) 
     distanceM,
     seconds: flightSeconds(distanceM),
     at(u: number): CameraPose {
-      const t = Math.max(0, Math.min(1, u))
+      const t = clamp(u, 0, 1)
       const e = easeInOut(t)
       const [lx, lz] = onLine(lerp(a0, a1, e))
       const target: V3 = [lx + lerp(off0[0], off1[0], e), lerp(from.target[1], to.target[1], e), lz + lerp(off0[1], off1[1], e)]

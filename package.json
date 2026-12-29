@@ -47,6 +47,8 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "dayjs": "^1.11.23",
+    "es-toolkit": "^1.54.0",
     "geobuf": "^4.0.0",
     "pbf": "^5.2.1",
     "polygon-clipping": "^0.15.7",

@@ -13,6 +13,7 @@
  * road. Every piece but the slab and the panels keeps RAIL_CLEAR from every
  * rail, or is left out.
  */
+import { clamp } from 'es-toolkit'
 import type { ContextCollection } from '../data/context'
 import type { TrainState } from '../sim/types'
 import { roadWidth } from './city-geometry'
@@ -183,7 +184,7 @@ export function crossingSites(
       const t = unit(sub(hit.b, hit.a))
       dir = [-t[1], t[0]]
     }
-    const width = Math.max(4, Math.min(12, road?.width ?? P.ROAD_W))
+    const width = clamp(road?.width ?? P.ROAD_W, 4, 12)
     // Every rail the road's line crosses between the site's first node and its last (OSM puts one on each rail it crosses).
     const ts = g.map((n) => dot(sub(n.p, c), dir))
     const lo = Math.min(...ts) - 3

@@ -9,7 +9,7 @@
  */
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
-import { Matrix4, Object3D, SpotLight, Vector3 } from 'three'
+import { Matrix4, Object3D, SpotLight, Vector3, MathUtils } from 'three'
 import { followedRake } from './followed-rake'
 
 /** The lamps' height on the cab front, and how far ahead of the driver's eye they sit, metres. */
@@ -37,7 +37,7 @@ export function Headlight({ night }: { night: number }) {
 
   useFrame(() => {
     const coaches = followedRake.coaches
-    const on = followedRake.id !== null && coaches.length > 0 ? Math.min(1, Math.max(0, (night - 0.03) / 0.3)) : 0
+    const on = followedRake.id !== null && coaches.length > 0 ? MathUtils.clamp((night - 0.03) / 0.3, 0, 1) : 0
     light.intensity = STRENGTH * on
     if (!on) return
     // The leading coach is a cab coach, its cab at +Z of its own frame.

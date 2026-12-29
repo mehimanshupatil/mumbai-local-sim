@@ -14,6 +14,8 @@
  * where yaw = atan2(-dx, -dz) for the direction (dx, dz), and its +x points to
  * (-dz, dx): a platform's "right", side +1.
  */
+
+import { clamp } from 'es-toolkit'
 export type Pt = [number, number]
 
 /** The kit's measurements the layout needs (public/models/platform/kit.json). */
@@ -237,7 +239,7 @@ export class RailIndex {
           const ex = b[0] - a[0]
           const ez = b[1] - a[1]
           const l2 = ex * ex + ez * ez || 1
-          const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / l2))
+          const t = clamp(((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / l2, 0, 1)
           best = Math.min(best, Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ez * t))
         }
     return best

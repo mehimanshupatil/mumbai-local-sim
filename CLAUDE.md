@@ -64,6 +64,8 @@ Every `pnpm bake:<kit>` writes two places: `assets/<kit>/`, what is edited or lo
 
 ## Quirks
 
+- Library helpers before our own: hooks from `@mantine/hooks` (`useHotkeys`, `useInterval`, `useTimeout`, `useReducedMotion`…), clamps and easing from three's `MathUtils` in scene code and es-toolkit (`clamp`) where three isn't imported (the sim), dates through dayjs via `src/sim/days.ts` (an `epochDay` is an IST calendar day since 1970; `dateOf` turns it into a date). Our own only where no library fits, such as the seeded hashes the placement relies on.
+
 - pnpm 11: build-script approvals live in `pnpm-workspace.yaml` (`allowBuilds`), not package.json.
 - Track counts genuinely differ per section (4 / 5–6 / 4 / 2 along the corridor); two 4-Track gaps inside Mumbai Central–Borivali are real (the Harbour Route is a separate excluded service; a 6th Track is under construction) and are pinned by tests — don't "fix" them.
 - Real WR fast trains run several distinct calling patterns, not the one idealized skip-list the v1 spec assumed (confirmed baking `western-real-timetable.json`: only ~37% of real fast services match that exact pattern south of Borivali). What holds universally is that every major interchange stays served — see `src/data/western-real-timetable.test.ts`.
