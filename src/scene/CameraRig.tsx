@@ -24,12 +24,27 @@ import { poseAt, type TrainTrack } from './track-geometry'
 import { FLIGHT_MIN_M, planFlight } from './station-flight'
 import { loading } from '../loading/progress'
 
-/** Chase-cam geometry: behind and above the rake, whole train in frame. */
+/** Chase-cam geometry while the models load: behind and above the rake, whole train in frame. */
 const CHASE_BACK_M = 380
 const CHASE_UP_M = 130
-/** Orbit view: where it starts, off the Rake's left side and above. */
-const ORBIT_OUT_M = 90
-const ORBIT_UP_M = 40
+/**
+ * Chase and orbit both look at the leading coach's front bogie (its centre
+ * along the cab coach, `BOGIES` in scripts/coach/layout.json, at axle height)
+ * from a distance and a slant the viewer can drag and zoom: the chase from
+ * behind and above, the orbit circling slowly round it on its own, picking up
+ * again a few seconds after the viewer lets go.
+ */
+const FRONT_BOGIE_M = 8.5
+const BOGIE_UP_M = 1.2
+const CHASE_RIG = { yaw: 0, pitch: (20 * Math.PI) / 180, dist: 110 }
+const ORBIT_RIG = { yaw: Math.PI / 2, pitch: (12 * Math.PI) / 180, dist: 45 }
+/** The orbit's own turn, radians a second (once round in 50 s), and how long it waits after a drag. */
+const ORBIT_RATE = (2 * Math.PI) / 50
+const ORBIT_RESUME_S = 3
+const RIG_DIST = [15, 600] as const
+const RIG_PITCH = [(3 * Math.PI) / 180, (80 * Math.PI) / 180] as const
+/** Kept at least this far above the rail, however low it is dragged. */
+const RIG_CLEAR_M = 2
 /** Side view: alongside the middle coach at about its window height. */
 const SIDE_OUT_M = 12
 const SIDE_EYE_M = 2.6
@@ -81,7 +96,6 @@ const desired = new Vector3()
 const lookTarget = new Vector3()
 const mid = new Vector3()
 const ahead = new Vector3()
-const lastMid = new Vector3()
 const eyeMatrix = new Matrix4()
 const unitScale = new Vector3()
 
@@ -159,6 +173,8 @@ export function CameraRig({
   /** Where the lineside camera is planted, and for which service. */
   const linesideAnchor = useRef({ trainId: '', chainageM: 0 })
   const lastFocusRef = useRef<Focus>(focus)
+  /** Where the chase or orbit camera sits round the front bogie, for which train and view, and when last dragged. */
+  const rig = useRef({ key: '', yaw: 0, pitch: 0, dist: 0, touchedS: -Infinity })
   /** The flight to a picked Station (station-flight.ts), and when it set off (the clock's elapsed seconds). */
   const flight = useRef<{ plan: ReturnType<typeof planFlight>; startS: number } | null>(null)
   const yardRoads = useMemo(
@@ -221,6 +237,66 @@ export function CameraRig({
       el.removeEventListener('dblclick', reset)
     }
   }, [gl, camForDrag, viewNow])
+
+  // Drag to turn round the front bogie and wheel or pinch to zoom, in the chase and the orbit.
+  const clockForDrag = useThree((s) => s.clock)
+  useEffect(() => {
+    if (viewNow !== 'chase' && viewNow !== 'orbit') return
+    const el = gl.domElement
+    const pointers = new Map<number, { x: number; y: number }>()
+    let pinch = 0
+    const touch = () => (rig.current.touchedS = clockForDrag.elapsedTime)
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      el.setPointerCapture(e.pointerId)
+      touch()
+    }
+    const move = (e: PointerEvent) => {
+      const from = pointers.get(e.pointerId)
+      if (!from) return
+      const r = rig.current
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()]
+        const before = Math.hypot(a.x - b.x, a.y - b.y)
+        from.x = e.clientX
+        from.y = e.clientY
+        const [c, d] = [...pointers.values()]
+        const after = Math.hypot(c.x - d.x, c.y - d.y)
+        if (pinch && before > 0) r.dist = Math.min(RIG_DIST[1], Math.max(RIG_DIST[0], (r.dist * before) / after))
+        pinch = after
+      } else {
+        // Half a screen's width turns it half way round.
+        r.yaw -= ((e.clientX - from.x) / el.clientWidth) * Math.PI
+        r.pitch = Math.min(RIG_PITCH[1], Math.max(RIG_PITCH[0], r.pitch + ((e.clientY - from.y) / el.clientHeight) * Math.PI * 0.6))
+        from.x = e.clientX
+        from.y = e.clientY
+      }
+      touch()
+    }
+    const up = (e: PointerEvent) => {
+      pointers.delete(e.pointerId)
+      pinch = 0
+    }
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = rig.current
+      r.dist = Math.min(RIG_DIST[1], Math.max(RIG_DIST[0], r.dist * Math.exp(e.deltaY * 0.0015)))
+      touch()
+    }
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      el.removeEventListener('wheel', wheel)
+    }
+  }, [gl, clockForDrag, viewNow])
 
   // Only the followed service's timetable is simulated per frame.
   const followed = useMemo(
@@ -344,28 +420,28 @@ export function CameraRig({
         return
       }
 
-      if (view === 'orbit') {
-        inCoach(middle, 0, 2, 0, mid)
-        if (orbiting.current !== orbitKey) {
-          // Start off the Rake's left side, then hand the controls to the viewer.
-          orbiting.current = orbitKey
-          inCoach(middle, forwardZ(middle) * ORBIT_OUT_M, ORBIT_UP_M, 0, camera.position)
-          ctl.target.copy(mid)
-          savedControls.current = {
-            mouseButtons: { ...ctl.mouseButtons },
-            touches: { ...ctl.touches },
-            zoomToCursor: ctl.zoomToCursor,
-          }
-          ctl.mouseButtons = { ...ctl.mouseButtons, LEFT: MOUSE.ROTATE, RIGHT: MOUSE.PAN }
-          ctl.touches = { ...ctl.touches, ONE: TOUCH.ROTATE }
-          ctl.zoomToCursor = false
-          lastMid.copy(mid)
-        }
-        // Carry the camera along with the train; the controls turn and zoom it around.
-        camera.position.add(ahead.subVectors(mid, lastMid))
-        ctl.target.add(ahead)
-        lastMid.copy(mid)
-        ctl.enabled = true
+      // Chase and orbit: round the leading coach's front bogie.
+      if ((view === 'chase' || view === 'orbit') && coaches.length > 0) {
+        const lead = followedRake.dirSign === 1 ? coaches[coaches.length - 1] : coaches[0]
+        const fz = forwardZ(lead)
+        inCoach(lead, 0, BOGIE_UP_M, fz * FRONT_BOGIE_M, mid)
+        // The train's heading, level.
+        inCoach(lead, 0, BOGIE_UP_M, fz * (FRONT_BOGIE_M + 1), ahead).sub(mid).setY(0).normalize()
+        const r = rig.current
+        const key = `${focus.trainId}:${view}`
+        if (r.key !== key) Object.assign(r, view === 'orbit' ? ORBIT_RIG : CHASE_RIG, { key, touchedS: -Infinity })
+        if (view === 'orbit' && clock.elapsedTime - r.touchedS > ORBIT_RESUME_S) r.yaw += ORBIT_RATE * delta
+        // yaw 0 is straight behind; turning it swings the camera round, left first.
+        const back = -1
+        const cy = Math.cos(r.yaw), sy = Math.sin(r.yaw)
+        const hx = back * (ahead.x * cy - ahead.z * sy)
+        const hz = back * (ahead.x * sy + ahead.z * cy)
+        const flat = r.dist * Math.cos(r.pitch)
+        desired.set(mid.x + hx * flat, mid.y + r.dist * Math.sin(r.pitch), mid.z + hz * flat)
+        desired.y = Math.max(desired.y, heightfield.railY(desired.x, desired.z) + RIG_CLEAR_M)
+        camera.position.copy(desired)
+        ctl.target.copy(mid)
+        camera.lookAt(mid)
         return
       }
 
@@ -385,7 +461,8 @@ export function CameraRig({
         const s = offsetOf(spot, lateral + LINESIDE_LATERAL_M)
         camera.position.set(s.x, heightfield.railY(s.x, s.z) + LINESIDE_UP_M, s.z)
         const p = offsetOf(pose, lateral)
-        lookTarget.set(p.x, heightfield.railY(p.x, p.z) + 20, p.z)
+        // Level with the lens: the camera only turns to follow the train past, never tilts up.
+        lookTarget.set(p.x, camera.position.y, p.z)
         ctl.target.lerp(lookTarget, damp)
         camera.lookAt(ctl.target)
         turnHead()

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CaretDownIcon, CaretUpIcon } from '@phosphor-icons/react'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { FOLLOW_VIEWS, network, type FollowView } from './app-data'
@@ -123,6 +124,16 @@ export function FollowTicket({
   const printRef = useRef<HTMLDivElement>(null)
   const [label, setLabel] = useState('')
   const [led, setLed] = useState(() => nextStopLed(trainId))
+  // Folded down to the LED strip, for the whole view; H on a keyboard folds and unfolds it.
+  const [folded, setFolded] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest('input, textarea, [role="menu"], [role="dialog"]')) return
+      if (e.key === 'h' || e.key === 'H') setFolded((f) => !f)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // A new ticket each time a train is followed; a change of view keeps the one already out.
   useEffect(() => {
@@ -152,7 +163,8 @@ export function FollowTicket({
       className="absolute right-6 bottom-5 z-20 flex w-[448px] flex-col items-center narrow:right-auto narrow:bottom-2.5 narrow:left-1/2 narrow:-translate-x-1/2 max-[470px]:[zoom:0.84] max-[390px]:[zoom:0.76]"
       aria-label={`Following train ${trainId}`}
     >
-      <div className="ticket-chute">
+      {/* Kept mounted while folded, so the ticket already printed stays printed. */}
+      <div className="ticket-chute" hidden={folded}>
         <div className="ticket" ref={ticketRef} role="img" aria-label={label} style={{ backgroundImage: WATERMARK }}>
           {/* Pre-printed on the roll: the band, the series box, the stock
               number, and the issuer and print date up the edges. */}
@@ -174,17 +186,34 @@ export function FollowTicket({
         </div>
       </div>
       <div className="relative z-[1] -mt-0.5 w-full rounded-[6px] bg-linear-to-b from-machine-top to-machine px-3 pt-2.5 pb-3 font-sans shadow-machine ring-1 ring-black">
-        <div className="ticket-slot" aria-hidden="true" />
-        <div
-          role="status"
-          className="mb-2 flex items-center justify-between gap-3 rounded-key bg-board px-2.5 py-1.5 font-dot text-sub font-bold text-led text-shadow-led"
-        >
-          <span className="shrink-0">FOLLOWING {trainId}</span>
-          <span className="truncate" aria-label={`Next stop ${led}`}>
-            {led}
-          </span>
+        {!folded && <div className="ticket-slot" aria-hidden="true" />}
+        <div className={`flex items-stretch gap-1.5 ${folded ? '' : 'mb-2'}`}>
+          <div
+            role="status"
+            className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-key bg-board px-2.5 py-1.5 font-dot text-sub font-bold text-led text-shadow-led"
+          >
+            <span className="shrink-0">FOLLOWING {trainId}</span>
+            <span className="truncate" aria-label={`Next stop ${led}`}>
+              {led}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFolded((f) => !f)}
+            aria-expanded={!folded}
+            aria-label={folded ? 'Show the ticket and views' : 'Hide the ticket and views'}
+            title={folded ? 'Show (H)' : 'Hide (H)'}
+            className={`${KEY} w-9 shrink-0 bg-linear-to-b from-key to-key-low text-key-ink [--key-edge:var(--color-key-edge)]`}
+          >
+            {folded ? <CaretUpIcon weight="bold" /> : <CaretDownIcon weight="bold" />}
+          </button>
+          {folded && (
+            <button type="button" onClick={onRelease} className={`${KEY} shrink-0 bg-linear-to-b from-stop to-stop-low px-3 text-white [--key-edge:var(--color-stop-edge)]`}>
+              Stop
+            </button>
+          )}
         </div>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-4 gap-1.5" hidden={folded}>
           <ToggleGroup
             aria-label="Camera view"
             value={[view]}
@@ -213,8 +242,12 @@ export function FollowTicket({
             no Esc, but the keys above are the cycle and the last one stops
             following. The views that put the viewer somewhere look around under
             a drag (CameraRig). */}
-        <div className="mt-2 text-center text-caption text-machine-hint">
-          {[LOOK_VIEWS.has(view) && 'drag to look around', !IS_COARSE_POINTER && 'C to cycle view · Esc to stop']
+        <div className="mt-2 text-center text-caption text-machine-hint" hidden={folded}>
+          {[
+            LOOK_VIEWS.has(view) && 'drag to look around',
+            (view === 'chase' || view === 'orbit') && (IS_COARSE_POINTER ? 'drag to turn · pinch to zoom' : 'drag to turn · scroll to zoom'),
+            !IS_COARSE_POINTER && 'C to cycle view · H to hide · Esc to stop',
+          ]
             .filter(Boolean)
             .join(' · ')}
         </div>

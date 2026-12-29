@@ -249,8 +249,15 @@ async function loadKitset(): Promise<Kitset> {
       const face = FACE_ATLAS[src.name]
       let material = shared.get(src.name)
       if (!material) {
-        if (face) material = atlasMaterial(src, tex.get(face.atlas)!, faces[face.atlas] as Atlas, face.glow)
-        else {
+        if (face) {
+          material = atlasMaterial(src, tex.get(face.atlas)!, faces[face.atlas] as Atlas, face.glow)
+          // A face stands a millimetre off its board (kit.py's face()), far under what the
+          // depth buffer can part from hundreds of metres: drawn a little nearer, it never
+          // flickers through the board behind it.
+          material.polygonOffset = true
+          material.polygonOffsetFactor = -1
+          material.polygonOffsetUnits = -4
+        } else {
           material = src.clone()
           // No environment map to shine with: dull the steel.
           material.metalness = Math.min(material.metalness, 0.35)
