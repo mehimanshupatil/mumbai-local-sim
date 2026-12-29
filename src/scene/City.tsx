@@ -22,13 +22,16 @@ import { loadTreeKit, TreeMeshes } from './TreeMeshes'
 import { tileTrees } from './tree-layout'
 import { tileAnimals } from './animal-layout'
 import { AnimalMeshes, loadAnimalKit } from './AnimalMeshes'
+import { trafficPaths } from './traffic'
+import { loadTrafficKit, TrafficMeshes } from './TrafficMeshes'
+import { simClock } from './sim-clock'
 import { Mangroves } from './Mangroves'
 import { loadWaterLookup } from './water-mask'
 import { litWindows, loadFacades } from './lit-windows'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { SEA_LEVEL_Y } from './config'
-import { trackLayout } from '../app-data'
+import { network, trackLayout } from '../app-data'
 
 /** The car sheds' buildings, which CarSheds.tsx draws (#128). */
 const SHEDS: ReadonlySet<string> = new Set(Object.values(trackLayout.sheds ?? {}).flatMap((s) => [s.building, ...s.covers]))
@@ -99,6 +102,8 @@ export function City({
   const treesRef = useRef<TreeMeshes | null>(null)
   /** The street animals (#197), worked out with each tile's trees. */
   const animalsRef = useRef<AnimalMeshes | null>(null)
+  /** The traffic (#118): on the band's roads, once its tiles are in. */
+  const trafficRef = useRef<TrafficMeshes | null>(null)
   const waterRef = useRef<((x: number, z: number) => boolean) | null>(null)
   /** DEV: window.city.treesOn = false hides the trees, to measure what they cost. */
   const treesOn = useRef(true)
@@ -154,8 +159,23 @@ export function City({
         const next = () => {
           if (cancelled) return
           const r = steps.next()
-          if (r.done) state.current.tiles = r.value
-          else requestAnimationFrame(next)
+          if (r.done) {
+            state.current.tiles = r.value
+            startTraffic(r.value)
+          } else requestAnimationFrame(next)
+        }
+        // The traffic's paths are the band's main and middling roads: worked out once, the kit loaded beside them.
+        const startTraffic = (tiles: Map<string, CityTile>) => {
+          const stations = network.stations.map((st) => projection.toScene([st.lon, st.lat]) as [number, number])
+          const paths = trafficPaths(tiles.values(), stations)
+          loadTrafficKit()
+            .then((kit) => {
+              if (cancelled) return
+              const t = new TrafficMeshes(kit, paths.buses, paths.flows, network.stations.map((st) => `${st.nameMr} स्थानक`))
+              trafficRef.current = t
+              root.add(t.group)
+            })
+            .catch((err) => console.warn('traffic not loaded:', err))
         }
         next()
       })
@@ -168,8 +188,14 @@ export function City({
       .catch((err) => console.warn('the city beyond the band failed to load:', err))
     return () => {
       cancelled = true
+      const t = trafficRef.current
+      if (t) {
+        root.remove(t.group)
+        t.dispose()
+        trafficRef.current = null
+      }
     }
-  }, [rails, projection, ground, heightfield, subways])
+  }, [rails, projection, ground, heightfield, subways, root])
 
   useEffect(() => {
     const s = state.current
@@ -323,6 +349,7 @@ export function City({
       treesRef.current.update(camera.position, three.clock.elapsedTime)
     }
     animalsRef.current?.update(camera.position, three.clock.elapsedTime)
+    trafficRef.current?.update(camera.position, simClock.t, nightRef.current)
     const lit = lightsOn.current ? nightRef.current : 0
     materials.buildings.userData.night.value = lit
     if (lightsRef.current) {
@@ -486,6 +513,17 @@ export function City({
       },
       set animalsOn(on: boolean) {
         if (animalsRef.current) animalsRef.current.group.visible = on
+      },
+      /** The traffic (#118): its paths, how many of each kind are drawn, and the bus paths, to aim a camera at. */
+      get traffic() {
+        const t = trafficRef.current
+        return t ? { paths: t.paths, drawn: { ...t.drawn }, buses: t.busPaths() } : null
+      },
+      get trafficOn() {
+        return trafficRef.current?.group.visible ?? false
+      },
+      set trafficOn(on: boolean) {
+        if (trafficRef.current) trafficRef.current.group.visible = on
       },
       /** false hides the trees, to measure what they cost. */
       get treesOn() {
