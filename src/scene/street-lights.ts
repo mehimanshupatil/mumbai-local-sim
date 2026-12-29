@@ -7,6 +7,7 @@
  * Every pole stands clear of the rails. The spacings come from the kit
  * (scripts/streetlights/layout.json's PLACE), so the sim reads them from kit.json.
  */
+import { clamp } from 'es-toolkit'
 import type { CityRoad } from './city-geometry'
 
 type XZ = [number, number]
@@ -65,7 +66,7 @@ function along(points: XZ[], ys: number[], cum: number[], s: number): { p: XZ; y
   const a = points[i - 1]
   const b = points[i]
   const len = cum[i] - cum[i - 1] || 1
-  const t = Math.min(1, Math.max(0, (s - cum[i - 1]) / len))
+  const t = clamp((s - cum[i - 1]) / len, 0, 1)
   return {
     p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
     y: ys[i - 1] + (ys[i] - ys[i - 1]) * t,

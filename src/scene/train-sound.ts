@@ -25,6 +25,8 @@
  * faithfully simulating someone's camera.
  */
 
+import { clamp } from 'es-toolkit'
+
 /** Rail panel length on jointed track. The clack rate is speed divided by this. */
 export const RAIL_PANEL_M = 13
 
@@ -42,7 +44,7 @@ const TOP_SPEED_MPS = 25
 /** Traction pitch for a speed: the sweep the cab recording shows, mapped onto
  * the stock's own speed range. */
 export function tractionHzFor(speedMps: number): number {
-  const fraction = Math.min(1, Math.max(0, speedMps / TOP_SPEED_MPS))
+  const fraction = clamp(speedMps / TOP_SPEED_MPS, 0, 1)
   return TRACTION_MIN_HZ + fraction * (TRACTION_MAX_HZ - TRACTION_MIN_HZ)
 }
 
@@ -312,7 +314,7 @@ export class RunningSound {
     this.panner.positionY.setTargetAtTime(position[1], now, ramp)
     this.panner.positionZ.setTargetAtTime(position[2], now, ramp)
 
-    const fraction = Math.min(1, Math.max(0, speedMps / TOP_SPEED_MPS))
+    const fraction = clamp(speedMps / TOP_SPEED_MPS, 0, 1)
     const hz = tractionHzFor(speedMps)
     this.traction.frequency.setTargetAtTime(hz, now, 0.12)
     this.rollFilter.frequency.setTargetAtTime(220 + 1300 * fraction, now, 0.2)
@@ -324,7 +326,7 @@ export class RunningSound {
     // Flange squeal comes out of the geometry the track is drawn from, not a
     // list of stations with curves. Below walking-pace curvature does nothing,
     // and a stationary rake never squeals.
-    const squeal = Math.min(1, Math.max(0, (curvature - 0.0018) / 0.004)) * fraction
+    const squeal = clamp((curvature - 0.0018) / 0.004, 0, 1) * fraction
     // 0.8 on a narrow band of noise is the loudness 0.05 was on a sine.
     this.flangeGain.gain.setTargetAtTime(0.8 * squeal, now, 0.25)
 

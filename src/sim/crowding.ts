@@ -17,6 +17,7 @@
  * close enough across the Mumbai suburban Routes that it is not worth the bake
  * churn while there is one Route.
  */
+import { clamp } from 'es-toolkit'
 import { SECONDS_PER_DAY, type SimTime } from './clock'
 import type { Direction } from './types'
 
@@ -70,5 +71,5 @@ export function crowding(t: SimTime, direction: Direction): number {
   const withFlow = up ? morning : evening
   const againstFlow = up ? evening : morning
   const load = baseLoad(hour) + PEAK_LOAD * withFlow + COUNTER_PEAK_LOAD * againstFlow
-  return Math.max(0, Math.min(1, load))
+  return clamp(load, 0, 1)
 }

@@ -18,6 +18,7 @@ import {
   type Object3D,
   Quaternion,
   Vector3,
+  MathUtils,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -334,7 +335,7 @@ export function Overhead({
   useFrame(() => {
     const { x, y, z } = camera.position
     const h = (y - heightfield.railY(x, z) - WIRE_FADE_FROM_M) / (WIRE_FADE_TO_M - WIRE_FADE_FROM_M)
-    const f = Math.max(0, Math.min(1, h))
+    const f = MathUtils.clamp(h, 0, 1)
     wireMaterial.opacity = WIRE_OPACITY_NEAR + (WIRE_OPACITY_FAR - WIRE_OPACITY_NEAR) * f * f * (3 - 2 * f)
   })
   // The wires are drawn unlit, a fixed width on screen: darken them with the night,

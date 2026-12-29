@@ -1,3 +1,4 @@
+import { clamp } from 'es-toolkit'
 /*
  * The Harbour flyover in the scene (#205): its profile (src/data/harbour-flyover.ts)
  * laid along the Harbour Lines' paths, so a train on a Harbour Line, and a rail
@@ -74,7 +75,7 @@ export function flyoverLiftFor(layout: TrackLayout, track: TrainTrack, stations:
         const b = points[i]
         const sx = b.x - a.x
         const sz = b.z - a.z
-        const t = Math.max(0, Math.min(1, ((x - a.x) * sx + (z - a.z) * sz) / (sx * sx + sz * sz || 1)))
+        const t = clamp(((x - a.x) * sx + (z - a.z) * sz) / (sx * sx + sz * sz || 1), 0, 1)
         const d = Math.hypot(x - (a.x + t * sx), z - (a.z + t * sz))
         if (d < best.d) {
           const len = Math.hypot(sx, sz) || 1

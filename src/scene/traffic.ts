@@ -15,6 +15,7 @@
  * position is a pure function of the sim's clock, so the traffic stands still
  * with it and a replay is the same.
  */
+import { clamp } from 'es-toolkit'
 import type { CityRoad, CityTile } from './city-geometry'
 
 type XZ = [number, number]
@@ -257,7 +258,7 @@ export function stopsAlong(points: XZ[], cum: number[], stations: XZ[]): number[
       const ex = bx - ax
       const ez = bz - az
       const l2 = ex * ex + ez * ez || 1
-      const t = Math.max(0, Math.min(1, ((st[0] - ax) * ex + (st[1] - az) * ez) / l2))
+      const t = clamp(((st[0] - ax) * ex + (st[1] - az) * ez) / l2, 0, 1)
       const d = Math.hypot(ax + ex * t - st[0], az + ez * t - st[1])
       if (d < best) {
         best = d

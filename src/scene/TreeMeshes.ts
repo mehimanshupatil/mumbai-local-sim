@@ -23,6 +23,7 @@ import {
   type Texture,
   TextureLoader,
   Vector3,
+  MathUtils,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -239,7 +240,7 @@ export class TreeMeshes {
           list.forEach((t, i) => {
             let size = t.scale
             if (lod === 'near' && this.fade > 0) {
-              const f = Math.min(1, Math.max(0, (this.near - Math.hypot(t.x - x, t.z - z)) / this.fade))
+              const f = MathUtils.clamp((this.near - Math.hypot(t.x - x, t.z - z)) / this.fade, 0, 1)
               size *= this.sink + (1 - this.sink) * f
             }
             m4.compose(p.set(t.x, t.y, t.z), q.setFromAxisAngle(UP, t.heading), s.setScalar(size))

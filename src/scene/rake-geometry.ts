@@ -4,6 +4,7 @@
  * follow mode) — kept in one place so a parked train's follow-camera and its
  * ballast can never drift from where it's actually rendered (ticket #17).
  */
+import { clamp } from 'es-toolkit'
 import type { NetworkData } from '../data/network-types'
 import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout } from '../data/track-layout'
 import { trackForLine } from '../sim/lines'
@@ -44,7 +45,7 @@ export function parkedNoseM(road: TrainTrack, rakeLengthM = RAKE_LEN): number {
 
 /** The road a parked rake stands on; slot comes from the sim (ticket #17). */
 export function roadForSlot(roads: TrainTrack[], slot: number | null): TrainTrack {
-  return roads[Math.min(roads.length - 1, Math.max(0, slot ?? 0))]
+  return roads[clamp(slot ?? 0, 0, roads.length - 1)]
 }
 
 /**

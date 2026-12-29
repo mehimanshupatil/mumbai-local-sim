@@ -11,7 +11,7 @@
  */
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { BackSide, Color, type Mesh, ShaderMaterial, Vector3 } from 'three'
+import { BackSide, Color, type Mesh, ShaderMaterial, Vector3, MathUtils } from 'three'
 import type { Daylight } from './daylight'
 import type { Weather } from '../sim/weather'
 
@@ -186,8 +186,8 @@ export function SkyDome({ daylight, radius }: { daylight: Daylight; radius: numb
   u.uMoonDir.value.copy(toUnit(daylight.moonPos))
   u.uAmbient.value.set(daylight.ambientColor).multiplyScalar(daylight.ambientIntensity)
   const e = daylight.sun.elevationDeg
-  u.uSunUp.value = Math.min(1, Math.max(0, (e + 1.5) / 3))
-  u.uDark.value = Math.min(1, Math.max(0, (-e - 6) / 8))
+  u.uSunUp.value = MathUtils.clamp((e + 1.5) / 3, 0, 1)
+  u.uDark.value = MathUtils.clamp((-e - 6) / 8, 0, 1)
 
   const weather = daylight.weather
   const mesh = useRef<Mesh>(null)

@@ -3,6 +3,7 @@
  * platform outlines, and the bridges with the water they cross.
  * Pure geometry, no three.js or React.
  */
+import { clamp } from 'es-toolkit'
 import type { Feature, Geometry, Position } from 'geojson'
 import * as clipping from 'polygon-clipping'
 import type { ContextCollection, ContextProperties } from '../data/context'
@@ -89,7 +90,7 @@ export function corridorLocator(track: TrainTrack, cellM = 400) {
           const sx = bx - ax
           const sz = bz - az
           const len2 = sx * sx + sz * sz || 1
-          const t = Math.max(0, Math.min(1, ((x - ax) * sx + (z - az) * sz) / len2))
+          const t = clamp(((x - ax) * sx + (z - az) * sz) / len2, 0, 1)
           const px = ax + t * sx
           const pz = az + t * sz
           const d = Math.hypot(x - px, z - pz)
@@ -312,7 +313,7 @@ export const isBridge = (t: ContextCollection['features'][number]['properties'])
 function distanceToSegment(p: Point, a: Point, b: Point): number {
   const sx = b[0] - a[0]
   const sz = b[1] - a[1]
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * sx + (p[1] - a[1]) * sz) / (sx * sx + sz * sz || 1)))
+  const t = clamp(((p[0] - a[0]) * sx + (p[1] - a[1]) * sz) / (sx * sx + sz * sz || 1), 0, 1)
   return Math.hypot(p[0] - (a[0] + t * sx), p[1] - (a[1] + t * sz))
 }
 

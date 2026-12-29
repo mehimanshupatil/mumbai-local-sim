@@ -9,7 +9,7 @@
  * so a 60× run sweeps the whole day visibly.
  */
 import { useEffect, useState } from 'react'
-import { Color } from 'three'
+import { Color, MathUtils } from 'three'
 import { moonAt, sunAt, type SkyBody } from '../sim/sun'
 import type { Weather } from '../sim/weather'
 import { weatherNow } from './weather-state'
@@ -45,12 +45,8 @@ export interface Daylight {
   hazeScale: number
 }
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-/** Cubic-Hermite smoothstep, shared with Terrain's urban-tint falloff. */
-export const smooth = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a))
-  return t * t * (3 - 2 * t)
-}
+/** Cubic-Hermite smoothstep from a to b (three's), shared with Terrain's urban-tint falloff. */
+export const smooth = (a: number, b: number, x: number) => MathUtils.smoothstep(x, a, b)
 
 /** A colour along stops keyed by the sun's elevation (degrees), blended between them. */
 function ramp(stops: [number, string][], e: number): Color {

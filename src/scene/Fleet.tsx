@@ -3,7 +3,7 @@ import { loading } from '../loading/progress'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TrackLayout } from '../data/track-layout'
 import { useFrame } from '@react-three/fiber'
-import { Color, Object3D } from 'three'
+import { Color, Object3D, MathUtils } from 'three'
 import type { NetworkData } from '../data/network-types'
 import type { ServiceType } from '../sim/types'
 import { trainStates, type Timetable } from '../sim/simulate'
@@ -274,7 +274,7 @@ export function Fleet({
         // Held back by the train ahead, but never behind where it would stop
         // anyway (a platform ending short of its Station stops it short).
         const floor = sign * Math.min(sign * want, sign * r.state.chainageM)
-        const nose = sign > 0 ? Math.max(Math.min(want, limit), floor) : Math.min(Math.max(want, limit), floor)
+        const nose = sign > 0 ? MathUtils.clamp(want, floor, limit) : Math.min(Math.max(want, limit), floor)
         r.refOffset = nose - r.state.chainageM
         aheadTail = r.state.chainageM + r.refOffset - sign * r.lengthM
       }

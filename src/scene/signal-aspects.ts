@@ -6,6 +6,7 @@
  * three or more. A train counts on a signal's Track when its Line is on the
  * same Track there as one of the signal's Lines.
  */
+import { clamp } from 'es-toolkit'
 import type { TrackSection } from '../data/network-types'
 import { trackForLineAt } from '../sim/lines'
 import type { SignalPlace } from './signal-layout'
@@ -61,7 +62,7 @@ export function signalAspects(
       const tail = s.dir * (r.tail - s.chainageM)
       const nose = s.dir * (r.nose - s.chainageM)
       if (nose <= 0) continue // behind the signal
-      nearest = Math.min(nearest, Math.max(0, tail))
+      nearest = clamp(tail, 0, nearest)
     }
     // How many signals stand between it and that tail: each a clear section.
     let clear = 0

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Euler, Group, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
+import { Euler, Group, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, Vector3, MathUtils } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { SEA_LEVEL_Y } from './config'
@@ -111,7 +111,7 @@ function measured(pts: P[]) {
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
   const length = cum[cum.length - 1]
   const at = (s: number): P => {
-    const c = Math.max(0, Math.min(length, s))
+    const c = MathUtils.clamp(s, 0, length)
     let i = 1
     while (i < cum.length - 1 && cum[i] < c) i++
     const t = (c - cum[i - 1]) / (cum[i] - cum[i - 1] || 1)
@@ -264,7 +264,7 @@ export function Bridges({
           while (i < points.length - 1 && points[i].m < m) i++
           const a = points[i - 1]
           const b = points[i]
-          const t = Math.max(0, Math.min(1, (m - a.m) / (b.m - a.m || 1)))
+          const t = MathUtils.clamp((m - a.m) / (b.m - a.m || 1), 0, 1)
           const x = a.x + (b.x - a.x) * t
           const z = a.z + (b.z - a.z) * t
           return { x, z, y: heightfield.railY(x, z) + a.lift + (b.lift - a.lift) * t - RAIL_H_M }

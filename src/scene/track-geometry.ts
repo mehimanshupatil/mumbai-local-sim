@@ -4,6 +4,8 @@
  * that Track really is (src/data/western-tracks.json, `pnpm bake:tracks`).
  * Pure geometry — no three.js or React.
  */
+import { clamp } from 'es-toolkit'
+import { MathUtils } from 'three'
 import type { NetworkData } from '../data/network-types'
 import { offsetInSection, sectionIndexAt, type TrackLayout, type TrackLayoutSection } from '../data/track-layout'
 import type { Projection } from './projection'
@@ -37,7 +39,7 @@ function segmentAt(lengths: number[], m: number): { i: number; t: number } {
     else hi = mid
   }
   const i = lo
-  return { i, t: Math.max(0, Math.min(1, (m - lengths[i - 1]) / (lengths[i] - lengths[i - 1] || 1))) }
+  return { i, t: clamp((m - lengths[i - 1]) / (lengths[i] - lengths[i - 1] || 1), 0, 1) }
 }
 
 
@@ -89,7 +91,7 @@ export function projectOnTrack(
     const dx = bx - ax
     const dz = bz - az
     const len2 = dx * dx + dz * dz || 1
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2))
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / len2, 0, 1)
     const px = ax + t * dx
     const pz = az + t * dz
     const d2 = (x - px) ** 2 + (z - pz) ** 2
@@ -189,10 +191,8 @@ export function terminusStub(
   return stubs
 }
 
-export function smoothstep(x: number): number {
-  const t = Math.max(0, Math.min(1, x))
-  return t * t * (3 - 2 * t)
-}
+/** Eased 0 to 1 over x from 0 to 1 (three's smoothstep). */
+export const smoothstep = (x: number): number => MathUtils.smoothstep(x, 0, 1)
 
 /** Sample spacing along every drawn Track and the bed under them. */
 const TRACK_SAMPLE_M = 10

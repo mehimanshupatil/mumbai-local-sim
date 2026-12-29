@@ -8,7 +8,7 @@
  */
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { BufferAttribute, BufferGeometry, Color, PerspectiveCamera, Points } from 'three'
+import { BufferAttribute, BufferGeometry, Color, PerspectiveCamera, Points, MathUtils } from 'three'
 import type { Heightfield } from './heightfield'
 import { PLATFORM_H } from './StationDressing'
 import type { PlatformOutline } from './railway-context'
@@ -57,7 +57,7 @@ export function StationGlow({ platforms, heightfield, night }: { platforms: Plat
     [points],
   )
   useFrame(() => {
-    const on = Math.min(1, Math.max(0, (night - 0.03) / 0.3))
+    const on = MathUtils.clamp((night - 0.03) / 0.3, 0, 1)
     points.visible = on > 0
     const u = (points.material as unknown as { uniforms: Record<string, { value: number }> }).uniforms
     u.uNight.value = on

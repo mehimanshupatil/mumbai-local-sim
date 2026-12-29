@@ -22,6 +22,7 @@
  * count as supports (the wire carries on into the next way). Where a run
  * really ends, meeting no other, its wires run on down to an anchor mast.
  */
+import { clamp } from 'es-toolkit'
 import type { NetworkData } from '../data/network-types'
 import type { TrackLayout } from '../data/track-layout'
 import { AreaIndex, BED_REACH_M, frameAt, SegGrid, type Pt } from './lineside-place'
@@ -326,7 +327,7 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
       const a = r[i - 1]
       const b = r[i]
       const l = acc[i] - acc[i - 1] || 1
-      const v = Math.max(0, Math.min(1, (s - acc[i - 1]) / l))
+      const v = clamp((s - acc[i - 1]) / l, 0, 1)
       return { p: [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v], n: [(b[1] - a[1]) / l, -(b[0] - a[0]) / l] }
     }
     let run: WireSample[] = []

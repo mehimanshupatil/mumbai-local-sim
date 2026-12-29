@@ -22,6 +22,8 @@
  *    and the diverging road's own are left out (`skip`).
  */
 
+import { clamp } from 'es-toolkit'
+
 export type P = [number, number]
 
 export interface Way {
@@ -128,7 +130,7 @@ export function at(path: P[], cum: number[], s: number): { p: P; t: P } {
     else hi = mid
   }
   const d = cum[hi] - cum[lo] || 1e-9
-  const u = Math.max(0, Math.min(1, (s - cum[lo]) / d))
+  const u = clamp((s - cum[lo]) / d, 0, 1)
   const a = path[lo]
   const b = path[hi]
   return { p: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], t: unit(sub(b, a)) }
@@ -150,7 +152,7 @@ export function project(path: P[], cum: number[], q: P): { s: number; lateral: n
     const a = path[i - 1]
     const ab = sub(path[i], a)
     const l2 = dot(ab, ab) || 1e-12
-    const u = Math.max(0, Math.min(1, dot(sub(q, a), ab) / l2))
+    const u = clamp(dot(sub(q, a), ab) / l2, 0, 1)
     const p: P = [a[0] + ab[0] * u, a[1] + ab[1] * u]
     const d = dist(p, q)
     if (d < best.d) best = { s: cum[i - 1] + u * Math.sqrt(l2), lateral: dot(sub(q, p), right(unit(ab))), d }
@@ -327,7 +329,7 @@ function nearRing(q: P, rings: P[][], m: number): boolean {
       const ex = b[0] - a[0]
       const ez = b[1] - a[1]
       const l2 = ex * ex + ez * ez || 1
-      const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ez) / l2))
+      const t = clamp(((q[0] - a[0]) * ex + (q[1] - a[1]) * ez) / l2, 0, 1)
       if (Math.hypot(q[0] - a[0] - ex * t, q[1] - a[1] - ez * t) < m) return true
     }
   return false
@@ -352,7 +354,7 @@ export function withAddedRails(ways: Way[], added: { points: P[]; service: strin
         for (let i = 1; i < w.points.length; i++) {
           const a = w.points[i - 1], b = w.points[i]
           const ab = sub(b, a)
-          const t = Math.max(0, Math.min(1, dot(sub(q, a), ab) / dot(ab, ab)))
+          const t = clamp(dot(sub(q, a), ab) / dot(ab, ab), 0, 1)
           const p: P = [a[0] + ab[0] * t, a[1] + ab[1] * t]
           const d = dist(p, q)
           if (!best || d < best.d) best = { way, at: i, p, d }
@@ -377,7 +379,7 @@ function layerAt(route: { points: P[]; layers: number[] }, X: P): number {
   for (let i = 1; i < route.points.length; i++) {
     const a = route.points[i - 1]
     const ab = sub(route.points[i], a)
-    const t = Math.max(0, Math.min(1, dot(sub(X, a), ab) / (dot(ab, ab) || 1)))
+    const t = clamp(dot(sub(X, a), ab) / (dot(ab, ab) || 1), 0, 1)
     const d = dist(X, [a[0] + ab[0] * t, a[1] + ab[1] * t])
     if (d < best) [best, layer] = [d, route.layers[i - 1]]
   }

@@ -3,7 +3,7 @@ import { useReducedMotion } from '@mantine/hooks'
 import { sceneFlyover } from './scene-flyover'
 import type { TrackLayout } from '../data/track-layout'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Matrix4, MOUSE, type PerspectiveCamera, TOUCH, Vector3 } from 'three'
+import { Matrix4, MOUSE, type PerspectiveCamera, TOUCH, Vector3, MathUtils } from 'three'
 import type { Focus } from '../app-data'
 import type { NetworkData } from '../data/network-types'
 import { trainStates, type Timetable } from '../sim/simulate'
@@ -217,8 +217,8 @@ export function CameraRig({
       // One pixel turns the view by one pixel's worth of the field of view, so the scene stays under the finger.
       const perPx = (((camForDrag as PerspectiveCamera).fov ?? 60) * Math.PI) / 180 / el.clientHeight
       const l = look.current
-      l.yaw = Math.max(-LOOK_YAW_MAX, Math.min(LOOK_YAW_MAX, l.yaw + (e.clientX - from.x) * perPx))
-      l.pitch = Math.max(-LOOK_PITCH_MAX, Math.min(LOOK_PITCH_MAX, l.pitch + (e.clientY - from.y) * perPx))
+      l.yaw = MathUtils.clamp(l.yaw + (e.clientX - from.x) * perPx, -LOOK_YAW_MAX, LOOK_YAW_MAX)
+      l.pitch = MathUtils.clamp(l.pitch + (e.clientY - from.y) * perPx, -LOOK_PITCH_MAX, LOOK_PITCH_MAX)
       from.x = e.clientX
       from.y = e.clientY
     }

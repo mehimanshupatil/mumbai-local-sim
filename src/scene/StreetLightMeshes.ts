@@ -26,6 +26,7 @@ import {
   Quaternion,
   ShaderMaterial,
   Vector3,
+  MathUtils,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -316,7 +317,7 @@ export class StreetLightMeshes {
       this.refill(camera.x, camera.z)
     }
     this.glowMat.uniforms.uScale.value = pixelScale
-    const on = Math.min(1, Math.max(0, (night - 0.03) / 0.3))
+    const on = MathUtils.clamp((night - 0.03) / 0.3, 0, 1)
     if (on === this.night) return
     this.night = on
     this.lampMaterial.color.copy(LAMP_OFF).lerp(LAMP_ON, on).multiplyScalar(1 + on * 1.5)

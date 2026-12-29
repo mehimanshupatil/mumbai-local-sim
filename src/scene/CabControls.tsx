@@ -9,7 +9,7 @@
  */
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
-import { Group, Matrix4, Mesh, Vector3 } from 'three'
+import { Group, Matrix4, Mesh, Vector3, MathUtils } from 'three'
 import { CAB_LIVE_PARTS, type CabLivePart, type CoachModel, type CoachModelType } from './coach-model'
 import { followedRake } from './followed-rake'
 
@@ -82,8 +82,8 @@ export function CabControls() {
     const accel = (followedRake.speedMps - state.speed) / dt
     state.speed = followedRake.speedMps
     const stopped = followedRake.dwelling || followedRake.speedMps < 0.1
-    const power = stopped ? 0 : Math.min(1, Math.max(0, accel / FULL_POWER))
-    const brake = stopped ? 0.4 : Math.min(1, Math.max(0, -accel / FULL_BRAKE))
+    const power = stopped ? 0 : MathUtils.clamp(accel / FULL_POWER, 0, 1)
+    const brake = stopped ? 0.4 : MathUtils.clamp(-accel / FULL_BRAKE, 0, 1)
     const k = 1 - Math.exp(-FOLLOW * dt)
     state.power += (power - state.power) * k
     state.brake += (brake - state.brake) * k
