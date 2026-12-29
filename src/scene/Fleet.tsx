@@ -1,3 +1,4 @@
+import { lineAt } from '../sim/line-switch'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TrackLayout } from '../data/track-layout'
 import { useFrame } from '@react-three/fiber'
@@ -218,7 +219,8 @@ export function Fleet({
           const n = stopNoses?.get(stopKey(stationId, turned.lineId, state.direction === 'down' ? 'up' : 'down')) ?? PLATFORM_NOSE_OFFSET_M
           return dirSign * (lengthM - n)
         }
-        const n = stationId ? stopNoses?.get(stopKey(stationId, state.lineId, state.direction)) : undefined
+        // The stop mark of the Line it is on at that halt (on a stretch, the slow one), not where it is now.
+        const n = stationId && c !== undefined ? stopNoses?.get(stopKey(stationId, lineAt(state.bookedLineId, state.switches ?? undefined, c), state.direction)) : undefined
         return n === undefined ? undefined : dirSign * n
       }
       const lastStopId = stationAt(state.chainageM - dirSign * state.legDistanceM)
