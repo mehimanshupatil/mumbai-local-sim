@@ -451,13 +451,20 @@ function interiorMaterials(info: LiveryInfo): Record<string, MeshStandardMateria
       float n = 0.6 * valueNoise(p * 3.0) + 0.4 * valueNoise(p * 11.0);
       diffuseColor.rgb = mix(${rgb('#5d5e5e')}, ${rgb('#a3a5a6')}, n) * (0.82 + 0.35 * h);`,
       VALUE_NOISE),
-    // Welded mesh of rounded diamond cells on two offset lattices; see-through between.
-    // Seen from the platform and from the seat beside it: the right side's copy faces out.
-    window_mesh: procedural('window_mesh', { color: '#3b3632', roughness: 0.55, metalness: 0.6, side: DoubleSide },
+    // Expanded metal, as on the non-AC windows: silver strands round diamond holes in staggered
+    // rows, and where a hole meets the one above it a short flat bond between them (each hole's
+    // top and bottom cut flat). Thinner than Blender's mesh, so a window seat sees out through it;
+    // the black of it in photos is its shadow side.
+    window_mesh: procedural('window_mesh', { color: '#b9b7ae', roughness: 0.4, metalness: 0.35, side: DoubleSide },
       `vec2 q = vec2(p.y / 0.115, p.z / 0.09);
       vec2 a = abs(fract(q) - 0.5), b = abs(fract(q + 0.5) - 0.5);
-      float d = min(pow(pow(a.x, 1.35) + pow(a.y, 1.35), 1.0 / 1.35), pow(pow(b.x, 1.35) + pow(b.y, 1.35), 1.0 / 1.35));
-      if (d <= 0.395) discard;`),
+      float strand = 0.035, bond = 0.12;
+      bool holeA = a.x + a.y < 0.5 - strand && a.y < 0.5 - bond;
+      bool holeB = b.x + b.y < 0.5 - strand && b.y < 0.5 - bond;
+      if (holeA || holeB) discard;
+      // Rounder in the middle of a strand than at its edges, as pressed wire catches the light.
+      float edge = min(abs(a.x + a.y - 0.5), abs(b.x + b.y - 0.5));
+      diffuseColor.rgb *= 0.75 + 0.35 * (1.0 - smoothstep(0.0, strand, edge));`),
     // Stainless sheet punched with rows of 3 mm holes, 16 mm apart.
     // The roof AC unit's galvanised sheet, mottled with grime, as roof.py's noise does it.
     rmpu: procedural('rmpu', { color: '#ffffff', roughness: 0.45, metalness: 0.6 },
