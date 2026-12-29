@@ -291,7 +291,6 @@ for name, b in BIRDS.items():
     o = build(name, b)
     if not ONLY or name in ONLY:
         export(o, os.path.join(SIM, name + '.glb'))
-        shutil.copyfile(os.path.join(SIM, name + '.glb'), os.path.join(OUT, name + '.glb'))
     tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
     info[name] = {'length': b['length'], 'span': b['span'], 'shoulder': round(b['body'] * 0.8, 4), 'tris': tris}
     print('BIRD', name, tris)
@@ -305,7 +304,6 @@ for name, a in ANIMALS.items():
         o = quadruped(name + pose, a, bool(pose))
         if not ONLY or name in ONLY:
             export(o, os.path.join(SIM, name + pose + '.glb'))
-            shutil.copyfile(os.path.join(SIM, name + pose + '.glb'), os.path.join(OUT, name + pose + '.glb'))
         info_a['tris' + ('Lying' if pose else '')] = sum(len(p.vertices) - 2 for p in o.data.polygons)
         o.location = (arow, 7.5 if pose else 6.0, 0)
     print('ANIMAL', name, info_a['tris'], info_a['trisLying'])

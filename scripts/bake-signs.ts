@@ -3,7 +3,7 @@
  * measurements in scripts/signs/layout.json (scripts/signs/kit.py), and
  * Chromium draws the kilometre plates (scripts/signs/faces.ts). It writes
  *
- *   assets/signs/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/signs/<piece>.jpg                each piece's render
  *   assets/signs/kit.blend                  every piece side by side
  *   public/models/signs/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/signs/kit.json            where the sim stands them

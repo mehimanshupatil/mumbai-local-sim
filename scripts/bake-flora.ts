@@ -2,7 +2,7 @@
  * Bake our own trees (#197): Blender draws a leaf atlas and builds each species
  * from scripts/flora/layout.json (scripts/flora/kit.py). It writes
  *
- *   assets/flora/leaves.png, <species>.glb, trees.jpg, kit.blend   as built, a render, the scene
+ *   assets/flora/leaves.png, trees.jpg, kit.blend   the leaf atlas, a render, the scene
  *   public/models/flora/leaves.webp                                 the leaf atlas (alpha kept)
  *   public/models/flora/<species>.glb, <species>-far.glb            near and far, meshopt-compressed
  *   public/models/flora/kit.json                                    each species' height, reach and canopy colour

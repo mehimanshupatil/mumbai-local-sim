@@ -2,7 +2,6 @@
  * Bake our own overhead equipment (#115): Blender builds each piece from the
  * measurements in scripts/ohe/layout.json (scripts/ohe/kit.py).
  *
- *   assets/ohe/<piece>.glb                each piece as built
  *   assets/ohe/kit.blend                  an assembled stretch (and stretch.jpg)
  *   public/models/ohe/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/ohe/kit.json            where the sim stands them

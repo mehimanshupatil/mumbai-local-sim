@@ -831,7 +831,7 @@ def export(name, build):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
         o.select_set(True)
-    for path in (os.path.join(OUT, f'{name}.glb'), os.path.join(SIM, f'{name}.glb')):
+    for path in (os.path.join(SIM, f'{name}.glb'),):
         bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True,
                                   export_apply=True, export_yup=True, export_materials='EXPORT')
     print('PIECE', name, 'TRIS', sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons))

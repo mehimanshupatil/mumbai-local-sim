@@ -6,7 +6,7 @@
  * (scripts/station/kit.py): a booking office, a ticket machine, the entrance
  * indicator, two stalls, a water cooler, dustbins and a shelter. It writes
  *
- *   assets/station/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/station/<piece>.jpg                each piece's render
  *   assets/station/kit.blend                  every piece side by side, painted
  *   public/models/station/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/station/<atlas>.png         the faces, and faces.json their tiles

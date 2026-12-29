@@ -2,7 +2,7 @@
  * Bake our own colour-light signals (#120): Blender builds each piece from the
  * measurements in scripts/signals/layout.json (scripts/signals/kit.py). It writes
  *
- *   assets/signals/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/signals/<piece>.jpg                each piece's render
  *   assets/signals/kit.blend                  every piece side by side
  *   public/models/signals/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/signals/kit.json            where the sim stands them

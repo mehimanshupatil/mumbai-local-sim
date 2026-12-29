@@ -477,7 +477,6 @@ for name in SP:
     far = build_far(name, s, blobs)
     if name in species:
         export(o, os.path.join(SIM, name + '.glb'))
-        shutil.copyfile(os.path.join(SIM, name + '.glb'), os.path.join(OUT, name + '.glb'))
         export(far, os.path.join(SIM, name + '-far.glb'))
     tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
     ftris = sum(len(p.vertices) - 2 for p in far.data.polygons)

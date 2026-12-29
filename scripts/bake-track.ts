@@ -4,7 +4,7 @@
  * its pads and clips, turnouts 1 in 8.5 and 1 in 12 left and right, a
  * scissors crossover, diamonds and a buffer stop. It writes
  *
- *   assets/track/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/track/<piece>.jpg                each piece's render
  *   assets/track/kit.blend                   every piece side by side, to look around
  *   public/models/track/<piece>.glb          the sim's copy, meshopt-compressed
  *   public/models/track/kit.json             the rail profile, and where each

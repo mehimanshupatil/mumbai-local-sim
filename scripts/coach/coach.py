@@ -5,10 +5,10 @@ from mathutils import Vector, Matrix
 
 # Usage: blender -b --factory-startup -P coach.py -- <assets/coach/TYPE> <TYPE: A trailer | B motor | C cab | C-plain>
 # C-plain is a cab coach inside the Rake: C's layout and its crew door, kept shut, but no cab.
-# Reads textures/ there, writes ao.png, coach.glb, coach.blend and preview.png there.
+# Reads textures/ there, writes ao.png, coach.blend and preview.png there (the sim's copy is sim_export.py's).
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(argv[0])
-OUT_GLB, OUT_PNG = os.path.join(OUT, 'coach.glb'), os.path.join(OUT, 'preview.png')
+OUT_PNG = os.path.join(OUT, 'preview.png')
 
 import json, os
 LAYOUT = json.load(open(os.path.join(os.path.dirname(__file__), 'layout.json')))
@@ -541,7 +541,6 @@ for i, m in enumerate(list(mats)):
 # --- Export and render -------------------------------------------------------
 tris = sum(len(o.data.loop_triangles) for o in scene.objects if o.type == 'MESH' and (o.data.calc_loop_triangles() or True))
 print('TRIS', tris)
-bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format='GLB', export_apply=True, export_cameras=True)   # a cab coach's cab_camera
 
 scene.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE'
 scene.render.resolution_x, scene.render.resolution_y = 1600, 900

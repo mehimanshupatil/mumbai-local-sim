@@ -6,7 +6,7 @@
  * names and every platform number in our own lettering (scripts/platform/
  * faces.ts, rendered by Chromium). It writes
  *
- *   assets/platform/<piece>.glb, <piece>.jpg   each piece as built, and a render
+ *   assets/platform/<piece>.jpg                each piece's render
  *   assets/platform/kit.blend                  every piece side by side, to look around
  *   public/models/platform/<piece>.glb         the sim's copy, meshopt-compressed
  *   public/models/platform/kit.json            the measurements the sim places them by

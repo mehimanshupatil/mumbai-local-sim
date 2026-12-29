@@ -31,7 +31,6 @@ for o in list(bpy.data.objects):
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(SIM, exist_ok=True)
 
-SIM_PIECES = {'sleeper', 'buffer-stop'}
 G = L['GAUGE']
 RAIL = L['RAIL']
 SL = L['SLEEPER']
@@ -561,7 +560,7 @@ def export(name, build):
         o.select_set(True)
     # The sim draws its turnouts, diamonds and scissors from the baked rails
     # (pnpm bake:rails), so it takes only the sleeper and the buffer stop.
-    paths = [os.path.join(OUT, f'{name}.glb')] + ([os.path.join(SIM, f'{name}.glb')] if name in SIM_PIECES else [])
+    paths = [os.path.join(SIM, f'{name}.glb')]
     for path in paths:
         bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True,
                                   export_apply=True, export_yup=True, export_materials='EXPORT')
