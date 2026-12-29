@@ -16,7 +16,7 @@ export interface LoadingSnapshot {
   /** The scene has drawn its ground and line once (the first visit's screen can lift). */
   ready: boolean
   /** Where the camera was last sent (a Station, a train), and when (performance.now()); null before any. */
-  arrival: { label: string; at: number; seq: number; flying?: boolean } | null
+  arrival: { label: string; at: number; seq: number; flying?: boolean; maxMs?: number } | null
 }
 
 let snap: LoadingSnapshot = { started: 0, finished: 0, owed: {}, ready: false, arrival: null }
@@ -48,15 +48,15 @@ export const loading = {
     publish({ ...snap, owed: { ...snap.owed, [system]: count } })
   },
   /** The camera is sent somewhere new: the overlay shows what is still being built there. */
-  arrive(label: string): void {
-    publish({ ...snap, arrival: { label, at: performance.now(), seq: (snap.arrival?.seq ?? 0) + 1 } })
+  arrive(label: string, maxMs?: number): void {
+    publish({ ...snap, arrival: { label, at: performance.now(), seq: (snap.arrival?.seq ?? 0) + 1, maxMs } })
   },
   /** fly(): the camera flies there (station-flight.ts), nothing measured until settle(): it has come down where it was sent: what is owed from now on is that place's. */
   fly(): void {
     if (snap.arrival && !snap.arrival.flying) publish({ ...snap, arrival: { ...snap.arrival, flying: true } })
   },
   settle(): void {
-    if (snap.arrival) publish({ ...snap, arrival: { label: snap.arrival.label, at: performance.now(), seq: snap.arrival.seq + 1 } })
+    if (snap.arrival) publish({ ...snap, arrival: { label: snap.arrival.label, at: performance.now(), seq: snap.arrival.seq + 1, maxMs: snap.arrival.maxMs } })
   },
   /** The scene's ground and line are drawn. */
   markReady(): void {

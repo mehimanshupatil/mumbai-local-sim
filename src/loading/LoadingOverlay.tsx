@@ -47,7 +47,7 @@ export function LoadingOverlay() {
     // Somewhere already built shows nothing.
     (arrival.flying || (since < MEASURE_FROM_MS ? owed > 0 : peak.current.owed > 0)) &&
     pillDone !== arrival.seq &&
-    since < ARRIVE_MAX_MS &&
+    since < (arrival.maxMs ?? ARRIVE_MAX_MS) &&
     (arrival.flying || !(since > ARRIVE_MIN_MS && settled !== null && now - settled > SETTLED_MS))
 
   useEffect(() => {
