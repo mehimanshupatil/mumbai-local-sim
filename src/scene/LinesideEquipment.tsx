@@ -268,7 +268,7 @@ export function LinesideEquipment({
     },
     [loaded, tiles, heightfield, troughMaterial, bed],
   )
-  const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M)
+  const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M, 'lineside')
   useEffect(() => {
     if (!loaded || !import.meta.env.DEV) return
     ;(window as unknown as { lineside?: unknown }).lineside = {

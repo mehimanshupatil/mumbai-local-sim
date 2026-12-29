@@ -7,6 +7,9 @@
  * are let go. The reach grows with the camera's height, so the city's shape
  * reads from above and only the streets round it are drawn from the cab.
  */
+import { loading } from '../loading/progress'
+/** How near the camera the city's tiles count as still loading (#225). */
+const OWED_M = 800
 import { loadContextLayer } from './context-layers'
 import { Subways } from './Subways'
 import type { Subway } from './subway-layout'
@@ -372,7 +375,10 @@ export function City({
       const fov = camera instanceof PerspectiveCamera ? camera.fov : 50
       lightsRef.current.update(camera.position, lit, gl.domElement.height / (2 * Math.tan((fov * Math.PI) / 360)))
     }
-    if (!s.tiles) return
+    if (!s.tiles) {
+      loading.owe('city', 1)
+      return
+    }
     const { x, y, z } = camera.position
     const height = Math.max(0, y - ground(x, z))
     const reach = Math.min(MAX_REACH_M, REACH_M + height * REACH_PER_HEIGHT)
@@ -490,6 +496,8 @@ export function City({
         const d = away(key)
         if (d <= reach) wanted.push([key, d])
       }
+    // For the loading overlay (#225): the tiles round the camera still to build, and blocks still to file.
+    loading.owe('city', wanted.filter(([, d]) => d <= OWED_M).length + s.preparing.length)
     if (!wanted.length) return
     wanted.sort((a, b) => a[1] - b[1])
     const start = performance.now()

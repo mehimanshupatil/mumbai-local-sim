@@ -341,7 +341,7 @@ export function Overhead({
     },
     [loaded, tiles, heightfield, wireMaterial],
   )
-  const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M)
+  const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M, 'overhead')
   // Handed on for the birds on the wires.
   useEffect(() => {
     if (!loaded) return

@@ -9,9 +9,32 @@
       content="A real-like 3D simulation of the Mumbai suburban railway. Watch fast and slow locals run the Western line from Churchgate to Dahanu Road."
     />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🚃</text></svg>" />
+    <!-- The loading screen's first frame (#225), before any script has arrived:
+         the same board LoadingOverlay.tsx draws, which takes over when React
+         renders into #root. Its colours are theme.css' night, sign and board. -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0e14; }
+      .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-family: system-ui, sans-serif; }
+      .boot-board { width: min(22rem, 86vw); border-radius: 4px; overflow: hidden; box-shadow: 0 2px 0 rgb(0 0 0 / 0.25), 0 10px 30px -14px rgb(0 0 0 / 0.5); }
+      .boot-sign { background: #ffcc00; color: #101010; padding: 16px 20px 12px; line-height: 1.25; }
+      .boot-sign b { display: block; font-size: 15px; font-weight: 800; letter-spacing: 0.025em; text-transform: uppercase; }
+      .boot-sign span { font-size: 13.5px; font-weight: 600; }
+      .boot-led { background: #0b0b0b; color: #ffb21a; padding: 12px 20px; font: 13.5px ui-monospace, monospace; }
+      .boot-bar { margin-top: 8px; height: 6px; border-radius: 9999px; background: rgb(255 178 26 / 0.2); overflow: hidden; }
+      .boot-bar i { display: block; height: 100%; width: 30%; border-radius: 9999px; background: #ffb21a; animation: boot 1.4s ease-in-out infinite; }
+      @keyframes boot { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+      @media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; opacity: 0.4; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status">
+        <div class="boot-board">
+          <div class="boot-sign"><b>Mumbai Local</b><span lang="mr">मुंबई लोकल · पश्चिम मार्ग</span></div>
+          <div class="boot-led">Loading the sim<div class="boot-bar"><i></i></div></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

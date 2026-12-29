@@ -10,6 +10,7 @@
  * one InstancedMesh; a face's tile in its atlas (which Station, which number)
  * is an instance attribute, so the whole Route's boards share one material.
  */
+import { loading } from '../loading/progress'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
@@ -617,14 +618,20 @@ export function PlatformKit({
     const low = y < SHOW_BELOW_M
     let near: Station | null = null
     let nearD = Infinity
+    let owed = 0
     for (const st of stations) {
       const d = Math.hypot(st.centre[0] - x, st.centre[1] - z)
       if (st.group) st.group.visible = low && d < NEAR_M
-      else if (low && d < NEAR_M && d < nearD) {
-        near = st
-        nearD = d
+      else if (low && d < NEAR_M) {
+        owed++
+        if (d < nearD) {
+          near = st
+          nearD = d
+        }
       }
     }
+    // For the loading overlay (#225): the Stations near the camera whose platforms are not built yet.
+    loading.owe('platforms', owed)
     if (!near) return
     if (!s.kitset) {
       if (!s.loading) {
