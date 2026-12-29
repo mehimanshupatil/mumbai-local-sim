@@ -128,7 +128,12 @@ const UP = new Vector3(0, 1, 0)
 
 export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
   const camera = useThree((s) => s.camera)
-  const root = useMemo(() => new Group(), [])
+  const root = useMemo(() => {
+    const g = new Group()
+    // Rails and sleepers take the sun's shadows but cast none worth their cost (Sun.tsx).
+    g.userData.noCast = true
+    return g
+  }, [])
   const materials = useMemo(
     () => ({
       rail: holedForNearTrack(new MeshStandardMaterial({ color: '#6b5546', roughness: 0.8, metalness: 0.2, side: DoubleSide }), 'inside'),

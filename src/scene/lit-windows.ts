@@ -262,8 +262,12 @@ function facadeColour(a: AtlasInfo) {
             fGlass = 0.0;
           }
           // Its own shadow: does the relief stand between this point and the sun?
-          #if NUM_DIR_LIGHTS > 0
-            vec3 L = directionalLights[0].direction;
+          #if NUM_SUN_LIGHTS > 0 || NUM_DIR_LIGHTS > 0
+            #if NUM_SUN_LIGHTS > 0
+              vec3 L = sunLights[0].direction; // the sun is three's SunLight (Sun.tsx)
+            #else
+              vec3 L = directionalLights[0].direction;
+            #endif
             vec3 lt = vec3(dot(L, fT), dot(L, fB), dot(L, fN));
             if (lt.z > 0.05) {
               vec2 lper = lt.xy / max(lt.z, 0.2) / vec2(${f(FACADE_BAY_M)}, ${f(LEVEL_M)});

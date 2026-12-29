@@ -131,7 +131,7 @@ export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid
           geometry.computeBoundingSphere()
           const material = canopyMaterial(colour)
           const mesh = new Mesh(geometry, material)
-          mesh.receiveShadow = true
+          mesh.userData.noCast = true // its own lumps would only speckle it (Sun.tsx)
           mesh.name = 'mangrove-canopy'
           group.add(mesh)
           owned.push(geometry, material, material.map!, material.normalMap!)

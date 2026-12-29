@@ -350,7 +350,7 @@ export function Terrain({
   if (!water || !landOnly) return null
   return (
     <group>
-      <mesh geometry={geometry}>
+      <mesh geometry={geometry} userData={{ noCast: true }}>
         {/* Smooth-shaded: computeVertexNormals() above already produces the
             normals, and flatShading discarded them, rendering the STRIDE=2
             grid's ~290 m triangles as hard-edged low-poly facets. */}

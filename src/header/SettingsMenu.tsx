@@ -9,11 +9,13 @@ import {
   ImageSquareIcon,
   MoonIcon,
   SpeakerHighIcon,
+  SunHorizonIcon,
   SunIcon,
 } from '@phosphor-icons/react'
 import type { WeatherChoice } from '../sim/weather'
 import { sound } from '../scene/audio'
 import { coachSettings } from '../scene/coach-settings'
+import { useShadowSettings } from '../scene/shadow-settings'
 import { weatherState } from '../scene/weather-state'
 import { useTheme, type ThemeChoice } from '../ui/theme'
 
@@ -43,12 +45,13 @@ function Switch() {
   )
 }
 
-/** Weather, sound, the coaches' ads and the theme, behind the gear. */
+/** Weather, sound, the coaches' ads, shadows and the theme, behind the gear. */
 export function SettingsMenu() {
   const [weather, setWeather] = useState(weatherState.choice)
   const [muted, setMuted] = useState(sound.muted)
   const [ads, setAds] = useState(coachSettings.showAds)
   const { choice, setChoice } = useTheme()
+  const { shadows, setShadows } = useShadowSettings()
   useEffect(() => sound.watch(() => setMuted(sound.muted)), [])
   useEffect(() => coachSettings.watch(() => setAds(coachSettings.showAds)), [])
 
@@ -90,6 +93,11 @@ export function SettingsMenu() {
             <Menu.CheckboxItem checked={ads} onCheckedChange={(on) => coachSettings.setShowAds(on)} closeOnClick={false} className={row}>
               <ImageSquareIcon aria-hidden className="text-lg text-muted" />
               <span className="flex-1">Ads on coaches</span>
+              <Switch />
+            </Menu.CheckboxItem>
+            <Menu.CheckboxItem checked={shadows} onCheckedChange={(on) => setShadows(on)} closeOnClick={false} className={row}>
+              <SunHorizonIcon aria-hidden className="text-lg text-muted" />
+              <span className="flex-1">Shadows</span>
               <Switch />
             </Menu.CheckboxItem>
             <Menu.Group>
