@@ -12,6 +12,8 @@ export const simClock = {
   speed: 1,
   /** The sim day's calendar date, days since 1970-01-01 (IST): today's in Mumbai. The sun and moon are this day's. */
   epochDay: istEpochDay(Date.now()),
+  /** While the time of day is being dragged (#234), the time the light shows; the trains and boards stay at `t` until it is let go. */
+  preview: null as number | null,
 }
 
 // Dev affordance: poke the clock from the browser console
