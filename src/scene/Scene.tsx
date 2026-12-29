@@ -17,7 +17,8 @@ import { Canvas } from '@react-three/fiber'
 import { MapControls } from '@react-three/drei'
 import { SkyDome } from './SkyDome'
 import { Rain } from './Rain'
-import { faceTracks, network, timetables, trackLayout, type Focus } from '../app-data'
+import { allTimetables, faceTracks, network, trackLayout, type Focus } from '../app-data'
+import { useDayTimetables } from './day-timetables'
 import { Atmosphere } from './Atmosphere'
 import { AudioRig } from './AudioRig'
 import { Bridges } from './Bridges'
@@ -61,15 +62,17 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   const marks = useMemo(
     () =>
       railwayContext
-        ? stopMarks(network, timetables, trackLayout, centerTrack, railwayContext.platforms.map((p) => p.ring))
+        ? stopMarks(network, allTimetables, trackLayout, centerTrack, railwayContext.platforms.map((p) => p.ring))
         : null,
     [railwayContext, centerTrack],
   )
   const stopNoses = useMemo(() => (marks ? new Map(marks.map((m) => [stopKey(m.stationId, m.lineId, m.direction), m.nose])) : null), [marks])
   // What the platforms' live boards show (#171): the trains stopping at each Station, by Line.
+  // The day's trains (WR runs fewer on Sundays and holidays), followed as the date changes.
+  const timetables = useDayTimetables()
   const liveBoards = useMemo(
     () => (marks ? { marks, timetables, names: new Map(network.stations.map((s) => [s.id, s.name])) } : null),
-    [marks],
+    [marks, timetables],
   )
   const pointerDownAt = useRef<[number, number] | null>(null)
   const controlsRef = useRef<React.ComponentRef<typeof MapControls> | null>(null)

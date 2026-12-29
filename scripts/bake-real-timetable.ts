@@ -55,6 +55,40 @@ export interface RealService {
   lineId: number
   cars: number | null
   stops: RealStop[]
+  /** The days it runs, as the PTT marks them (src/sim/running-days.ts); left out, every day. */
+  days?: RunningDays
+}
+
+/** A day the PTT names: Saturday, Sunday or a public holiday. */
+type DayName = 'saturday' | 'sunday' | 'holiday'
+interface RunningDays {
+  /** Not on these days. */
+  notOn?: DayName[]
+  /** Only on these days. */
+  onlyOn?: DayName[]
+  /** An AC service run by a plain (non-AC) Rake on these days. */
+  plainOn?: DayName[]
+}
+
+/**
+ * A train's running days, from the marks WR prints in its column (the
+ * extractor keeps them, a word at a time, in `notes`): "NOT ON SUN ONLY"
+ * (not on Sundays; on holidays it runs), "NOT ON SUN & HOLIDAY", "SUN &
+ * HOLIDAY" (only then: most are the Sunday stand-ins for 15-coach fasts that
+ * don't run), "SUN ONLY", and on AC services "ON SAT & SUN NON AC" (a plain
+ * Rake works it at the weekend). A Ladies' Special "On Sun General" runs
+ * every day and is not a running-day mark.
+ */
+function runningDays(notes: string[], isAc: boolean): RunningDays | undefined {
+  const text = ` ${notes.join(' ').toUpperCase()} `
+  if (isAc && /\bSAT?\b/.test(text) && /\bSUN?\b/.test(text)) return { plainOn: ['saturday', 'sunday'] }
+  if (isAc && /SUN NON AC/.test(text)) return { plainOn: ['saturday', 'sunday'] }
+  const not = /\bNOT\b|\bNOS\b/.test(text)
+  const holiday = /HOLIDAY/.test(text)
+  if (not && (holiday || /\bSUN\b|\bONLY\b|\bNOS\b/.test(text))) return { notOn: holiday ? ['sunday', 'holiday'] : ['sunday'] }
+  if (/\bSUN\b/.test(text) && holiday) return { onlyOn: ['sunday', 'holiday'] }
+  if (/\bSUN ONLY\b/.test(text)) return { onlyOn: ['sunday'] }
+  return undefined
 }
 
 const stationByName = new Map(network.stations.map((s) => [s.name, s]))
@@ -357,7 +391,10 @@ function dedupeRawTrains(raw: RawTrain[]): RawTrain[] {
         })
       })
       if (!original) kept.push(train)
-      else original.cars ??= train.cars
+      else {
+        original.cars ??= train.cars
+        original.notes.push(...train.notes)   // its running-day marks, printed in either
+      }
     }
     out.push(...kept)
   }
@@ -407,6 +444,7 @@ function main() {
       train.trainNumber.startsWith('94') ||
       train.notes.some((n) => /AIR|CONDITION/i.test(n))
 
+    const days = runningDays(train.notes, isAc)
     const { runs: rawRuns, tooShortDropped } = splitIntoRuns(train.stops)
     runsDroppedTooShort += tooShortDropped
     if (rawRuns.length > 1) runsFromReversal += rawRuns.length - 1
@@ -435,6 +473,7 @@ function main() {
         direction,
         lineId: lineFor(serviceType, direction, repaired),
         cars: train.cars,
+        ...(days ? { days } : {}),
         // Sub-minute offsets are applied once every service is in (see
         // deRoundWithinMinute) — it needs to see them all to place them apart.
         stops: repaired.map((s) => ({

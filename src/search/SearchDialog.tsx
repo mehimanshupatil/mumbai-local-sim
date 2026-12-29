@@ -9,7 +9,8 @@ import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Dialog } from '@base-ui/react/dialog'
 import { useHotkeys } from '@mantine/hooks'
 import { MagnifyingGlassIcon, MapPinIcon, TrainIcon } from '@phosphor-icons/react'
-import { network, timetables, type Focus } from '../app-data'
+import { network, type Focus } from '../app-data'
+import { dayTimetables } from '../scene/day-timetables'
 import { simClock } from '../scene/sim-clock'
 import { trainStates } from '../sim/simulate'
 import { searchItems, type SearchItem, type SearchTrain } from './search-items'
@@ -27,8 +28,8 @@ function nearestStationName(chainageM: number): string {
 
 /** The trains out on the line now, read when the palette opens. */
 function runningTrains(): SearchTrain[] {
-  const terminus = new Map(timetables.map((tt) => [tt.def.id, tt.stops[tt.stops.length - 1].id]))
-  return trainStates(timetables, simClock.t)
+  const terminus = new Map(dayTimetables().map((tt) => [tt.def.id, tt.stops[tt.stops.length - 1].id]))
+  return trainStates(dayTimetables(), simClock.t)
     .filter((s) => !s.parkedYardId)
     .map((s) => ({
       id: s.id,

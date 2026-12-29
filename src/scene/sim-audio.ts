@@ -12,6 +12,8 @@ import { cueStream } from '../app-data'
 import { cuesBetween, type Cue } from '../sim/cues'
 import { audioGraph, sound } from './audio'
 import { simClock } from './sim-clock'
+import { dayTimetables } from './day-timetables'
+import type { Timetable } from '../sim/simulate'
 import { brakeBuffer, clackBuffer, hornBuffer } from './train-sound'
 import { playVoice, VOICE_BUDGET } from './voices'
 
@@ -55,7 +57,7 @@ export const simAudio = {
   /** Whether the stream has finished building (see below — it is deferred). */
   ready: () => stream !== null,
   /** Everything the service day calls for, built on demand. */
-  stream: () => cueStream(),
+  stream: () => cueStream(dayTimetables()),
 
   /** Sound on or off, same switch as the speaker button. */
   muted: () => sound.muted,
@@ -185,6 +187,8 @@ declare global {
 }
 
 let stream: Cue[] | null = null
+/** The day's Timetables the stream was built from: another day's, and it is built again. */
+let streamDay: Timetable[] | null = null
 let building = false
 
 /**
@@ -193,10 +197,14 @@ let building = false
  * asked for yet.
  */
 function ensureStream(): void {
+  const day = dayTimetables()
+  if (stream && streamDay !== day) stream = null
   if (stream || building) return
   building = true
   const build = () => {
-    stream = cueStream()
+    stream = cueStream(day)
+    streamDay = day
+    building = false
   }
   if (typeof requestIdleCallback === 'function') requestIdleCallback(build, { timeout: 4000 })
   else setTimeout(build, 0)

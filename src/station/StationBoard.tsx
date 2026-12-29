@@ -12,7 +12,8 @@
 import { useState } from 'react'
 import { useInterval } from '@mantine/hooks'
 import { XIcon } from '@phosphor-icons/react'
-import { network, timetables, type Focus } from '../app-data'
+import { network, type Focus } from '../app-data'
+import { dayTimetables } from '../scene/day-timetables'
 import { nextArrivals, type Arrival } from '../sim/arrivals'
 import { etaMinutes, formatSimTime, type SimTime } from '../sim/clock'
 import type { Direction } from '../sim/types'
@@ -25,12 +26,12 @@ const ARRIVALS_PER_DIRECTION = 4
 const stationName = (id: string) => network.stations.find((s) => s.id === id)?.name ?? id
 
 const readArrivals = (stationId: string, direction: Direction) =>
-  nextArrivals(timetables, stationId, simClock.t, ARRIVALS_PER_DIRECTION, direction)
+  nextArrivals(dayTimetables(), stationId, simClock.t, ARRIVALS_PER_DIRECTION, direction)
 
 /** The trains among these already out on the line, which can be followed. */
 function runningIds(arrivals: Arrival[], t: SimTime): Set<string> {
   const ids = new Set(arrivals.map((a) => a.serviceId))
-  return new Set(trainStates(timetables.filter((tt) => ids.has(tt.def.id)), t).map((s) => s.id))
+  return new Set(trainStates(dayTimetables().filter((tt) => ids.has(tt.def.id)), t).map((s) => s.id))
 }
 
 /** Time · service · destination · coaches · due: one grid for every row so the columns line up. */

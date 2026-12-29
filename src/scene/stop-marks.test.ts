@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { network, timetables, trackLayout } from '../app-data'
+import { allTimetables as timetables, network, trackLayout } from '../app-data'
 import { decodeContext } from '../data/context'
 import { RailIndex } from './platform-layout'
 import { createProjection } from './projection'

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { network, timetables, trackLayout } from '../app-data'
+import { network, timetablesFor, trackLayout } from '../app-data'
 import { trainStates } from './simulate'
 import { planTermini, type TerminusRoads } from './terminal-roads'
 import type { TurnbackRun } from './turnback'
 import type { ServiceType } from './types'
+
+/** Monday 28 December 2026: a weekday's trains. */
+const timetables = timetablesFor(20815)
 
 const H = 3600
 /** A run into or out of the made-up terminus 'end', on Line 1 in and Line 0 out. */

@@ -9,6 +9,7 @@
 import type { NetworkData } from '../data/network-types'
 import { DWELL_S, buildRealTimetable, linkTimetables, type Timetable } from './simulate'
 import type { Direction, ServiceType } from './types'
+import type { RunningDays } from './running-days'
 import { ROAD_ENTER_S, planTermini, type PlatformStand, type TerminusRoads } from './terminal-roads'
 
 /** The least time between a Rake's arrival and its departure the other way. */
@@ -59,6 +60,8 @@ export interface RealService {
   lineId: number
   cars?: number | null
   stops: { stationId: string; t: number }[]
+  /** The days it runs (running-days.ts); left out, every day. */
+  days?: RunningDays
 }
 
 /** The real day's Timetables, each terminating Rake turned round onto the run it works next, where the rails allow. */

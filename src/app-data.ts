@@ -14,6 +14,8 @@ import { buildTimetable, type Timetable } from './sim/simulate'
 import { buildRealDay, type RealService } from './sim/turnback'
 import { terminiOf } from './sim/terminal-roads'
 import { TERMINAL_ROADS } from './data/terminal-roads'
+import { isHoliday } from './data/holidays'
+import { dayKey, dayKind, servicesOn } from './sim/running-days'
 
 export const network = westernJson as NetworkData
 /** Where each Track really is along the Route (`pnpm bake:tracks`, #51). */
@@ -29,17 +31,35 @@ export const trackLayout = westernTracksJson as unknown as TrackLayout
 // Each terminating Rake turned round onto the run it works next (src/sim/turnback.ts),
 // where the real rails take it across: a turnback path was baked (pnpm bake:tracks).
 const turns = new Set((trackLayout.turnbacks ?? []).map((t) => `${t.station}:${t.from}:${t.to}:${t.cars}`))
-const realTimetables: Timetable[] = buildRealDay(
-  network,
-  (realTimetableJson as { services: RealService[] }).services,
-  (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`),
-  terminiOf(TERMINAL_ROADS, trackLayout.roads ?? []),
-)
+const realServices = (realTimetableJson as { services: RealService[] }).services
+const termini = terminiOf(TERMINAL_ROADS, trackLayout.roads ?? [])
+const buildDay = (services: RealService[]): Timetable[] =>
+  buildRealDay(network, services, (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini)
 const syntheticExpresses: Timetable[] = syntheticScheduler(network)
   .filter((def) => def.serviceType === 'express')
   .map((def) => buildTimetable(network, def))
 
-export const timetables: Timetable[] = [...realTimetables, ...syntheticExpresses]
+/**
+ * Every Service of every day at once: for what is the same whichever day it
+ * is (the platform faces, the stop marks), never for running trains, since a
+ * Sunday's stand-ins would run beside the trains they stand in for.
+ */
+export const allTimetables: Timetable[] = [...buildDay(realServices), ...syntheticExpresses]
+
+/**
+ * The Timetables of the day `epochDay` (days since 1970, IST): the Services
+ * WR runs that day (src/sim/running-days.ts, the PTT's marks and
+ * src/data/holidays.ts), each Rake turned round as it can. Built once per kind
+ * of day (weekday, Saturday, Sunday, holiday) and kept.
+ */
+const byKind = new Map<string, Timetable[]>()
+export function timetablesFor(epochDay: number): Timetable[] {
+  const kind = dayKind(epochDay, isHoliday)
+  const key = dayKey(kind)
+  let out = byKind.get(key)
+  if (!out) byKind.set(key, (out = [...buildDay(servicesOn(realServices, kind)), ...syntheticExpresses]))
+  return out
+}
 
 /**
  * Which Tracks each Station has a Platform Face beside, derived from the
@@ -48,7 +68,7 @@ export const timetables: Timetable[] = [...realTimetables, ...syntheticExpresses
  */
 export const faceTracks = faceTracksByStation(
   network,
-  timetables.map((tt) => ({
+  allTimetables.map((tt) => ({
     lineId: tt.def.lineId,
     stopIds: tt.stops.map((s) => s.id),
   })),
@@ -85,8 +105,9 @@ export type Focus =
  * 130 ms, and nothing needs it until there is a sound to play. Time to first
  * frame stays exactly as it was.
  */
-let cues: Cue[] | null = null
-export function cueStream(): Cue[] {
-  if (!cues) cues = buildCueStream(network, timetables)
-  return cues
+const cues = new Map<Timetable[], Cue[]>()
+export function cueStream(timetables: Timetable[]): Cue[] {
+  let out = cues.get(timetables)
+  if (!out) cues.set(timetables, (out = buildCueStream(network, timetables)))
+  return out
 }

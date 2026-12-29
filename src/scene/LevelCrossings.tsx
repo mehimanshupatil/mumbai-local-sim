@@ -11,7 +11,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { network, timetables } from '../app-data'
+import { network } from '../app-data'
+import { dayTimetables } from './day-timetables'
 import { trainStates } from '../sim/simulate'
 import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
@@ -212,7 +213,7 @@ export function LevelCrossings({
     const now = performance.now() / 1000
     if (now - s.asked > ASK_S) {
       s.asked = now
-      const trains = trainStates(timetables, simClock.t)
+      const trains = trainStates(dayTimetables(), simClock.t)
       s.closed = sites.map((site) => crossingClosed(site.chainageM, trains, rakeLengthM, kitset.kit.place))
     }
     // The booms swing at their own pace, whatever the sim's speed, and stand still while it is paused.
