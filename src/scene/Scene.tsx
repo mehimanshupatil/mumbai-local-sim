@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Sun } from './Sun'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
 import { City } from './City'
 import { TrackKit } from './TrackKit'
@@ -150,12 +151,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       <SkyDome daylight={daylight} radius={distance * 4} />
       {daylight.weather === 'rain' && <Rain brightness={1 - daylight.night} />}
       <ambientLight color={daylight.ambientColor} intensity={daylight.ambientIntensity} />
-      {/* Directional light aims at the origin — the projection is corridor-centred. */}
-      <directionalLight
-        position={[daylight.sunPos[0] * 600, daylight.sunPos[1] * 600, daylight.sunPos[2] * 600]}
-        color={daylight.sunColor}
-        intensity={daylight.sunIntensity}
-      />
+      <Sun daylight={daylight} />
       {heightfield && (
         <>
           <ReadyMark />
