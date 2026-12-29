@@ -829,18 +829,30 @@ function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRai
   for (const at of TERMINAL_ROADS) {
     const d = at.arriveDirection === 'down' ? 1 : -1
     const stationM = network.stations.find((s) => s.id === at.stationId)!.chainageM
+    // The Station's platforms near it, each with where it lies along and across the line.
+    const stationPlatforms = outlines.flatMap((p) => {
+      const spots = p.ring.map((q) => place(q, stationM))
+      const midM = spots.reduce((s, l) => s + l.chainageM, 0) / spots.length
+      if (spots.some((l) => Math.abs(l.lateralM) > ROAD_OFF_CORRIDOR_M) || Math.abs(midM - stationM) > ROAD_PLATFORM_REACH_M) return []
+      if (p.stationId !== at.stationId && p.stationId !== null) return []
+      return [{ p, midM, lateralM: spots.reduce((s, l) => s + l.lateralM, 0) / spots.length }]
+    })
+    // Where OSM numbers none, counted across the line from the lowest offset.
+    const byPlace = [...stationPlatforms].sort((a, b) => a.lateralM - b.lateralM)
     for (const road of at.roads) {
-      // Its platforms: an island's ref names both its roads.
-      const platforms = outlines.flatMap((p) => {
-        const refs = (p.ref ?? '').split(';')
-        if (!refs.includes(road)) return []
-        const spots = p.ring.map((q) => place(q, stationM))
-        const midM = spots.reduce((s, l) => s + l.chainageM, 0) / spots.length
-        if (spots.some((l) => Math.abs(l.lateralM) > ROAD_OFF_CORRIDOR_M) || Math.abs(midM - stationM) > ROAD_PLATFORM_REACH_M) return []
-        if (p.stationId !== at.stationId && p.stationId !== null) return []
-        const side = refs.length === 2 ? (refs[0] === road ? -1 : 1) : 0
-        return [{ ring: p.ring, midM, side }]
-      })
+      // Its platforms: an island's ref names both its roads; unnumbered, its place and side.
+      const platforms = at.unnumbered
+        ? (() => {
+            const m = /^(\d+)([+-])$/.exec(road)
+            const hit = m && byPlace[Number(m[1])]
+            return hit ? [{ ring: hit.p.ring, midM: hit.midM, side: m[2] === '-' ? -1 : 1 }] : []
+          })()
+        : stationPlatforms.flatMap(({ p, midM }) => {
+            const refs = (p.ref ?? '').split(';')
+            if (!refs.includes(road)) return []
+            const side = refs.length === 2 ? (refs[0] === road ? -1 : 1) : 0
+            return [{ ring: p.ring, midM, side }]
+          })
       if (!platforms.length) throw new Error(`no platform ${road} at ${at.stationId} in OSM`)
       const midK = kOf(platforms.reduce((s, p) => s + p.midM, 0) / platforms.length)
       // The track beside each platform there, on the side its ref says; for a

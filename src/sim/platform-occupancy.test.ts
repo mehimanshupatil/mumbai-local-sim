@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { timetables } from '../app-data'
-import { ROAD_ENTER_S } from './terminal-roads'
+import { ROAD_CLEAR_S, ROAD_ENTER_S, ROAD_READY_S } from './terminal-roads'
 
 // #205: a Rake turning round on its own Line's platform holds that platform
 // until its next run takes it over; no other train may run in or stand there
@@ -31,6 +31,37 @@ describe("a Line's platform where a Rake turns round", () => {
   })
 
   it('holds no other train while it stands there, anywhere', () => {
+    expect(clashes.slice(0, 8)).toEqual([])
+  })
+})
+
+// Virar's roads (#205): the trains from Churchgate that end there stand on
+// the tracks off the main lines, a train to a road at a time, so most of
+// them turn round there rather than going to the shed.
+describe("Virar's roads", () => {
+  const atVirar = (i: 0 | -1) => timetables.filter((tt) => tt.stops.at(i)!.id === 'virar')
+  const ending = atVirar(-1)
+  const hm = (s: number) => `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`
+
+  it('turn round most of the Rakes ending there', () => {
+    expect(ending.filter((tt) => tt.chain?.nextArriveT != null).length).toBeGreaterThan(ending.length / 2)
+  })
+
+  it('hold one train at a time, from running in until it leaves', () => {
+    const holds = [
+      ...ending.flatMap((tt) => {
+        const last = tt.stops.at(-1)!
+        return tt.roads?.to ? [{ id: tt.def.id, road: tt.roads.to, s: last.arriveT - ROAD_ENTER_S, e: tt.chain?.nextArriveT ?? last.arriveT + ROAD_CLEAR_S }] : []
+      }),
+      // A run out from the shed; a turned Rake's next run is held by its arrival above.
+      ...atVirar(0).flatMap((tt) =>
+        tt.roads?.from && tt.chain?.fromLineId == null ? [{ id: tt.def.id, road: tt.roads.from, s: tt.stops[0].departT - ROAD_READY_S, e: tt.stops[0].departT }] : [],
+      ),
+    ]
+    const clashes = holds.flatMap((a, i) =>
+      holds.slice(i + 1).filter((b) => a.road === b.road && a.s < b.e && b.s < a.e).map((b) => `${hm(a.s)} ${a.id} and ${b.id} on road ${a.road}`),
+    )
+    expect(holds.length).toBeGreaterThan(100)
     expect(clashes.slice(0, 8)).toEqual([])
   })
 })
