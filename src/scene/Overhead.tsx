@@ -5,7 +5,7 @@
  * of the camera.
  */
 import { sceneFlyover } from './scene-flyover'
-import { splitWhere } from './flyover-lift'
+import { oheWithFlyover } from './ohe-flyover'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Color,
@@ -30,7 +30,7 @@ import type { Heightfield } from './heightfield'
 import type { Pt } from './lineside-place'
 import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
 import { overheadWires } from './overhead-wires'
-import { oheLayout, type Ohe, type OhePlace, type OheWire, type WireSample, type OheAnchor } from './ohe-layout'
+import type { Ohe, OhePlace, OheWire, WireSample, OheAnchor } from './ohe-layout'
 import type { Projection } from './projection'
 import { corridorLocator, osmRails, type Crossing } from './railway-context'
 import type { BridgeDressing } from './fob-layout'
@@ -102,30 +102,24 @@ async function load(projection: Projection, track: TrainTrack, allRails: Pt[][],
     ...PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)),
   ])
   await new Promise((r) => setTimeout(r, 0))
-  const ohe = oheLayout(network, trackLayout, track, {
-    place: kit.place,
-    wire: kit.wire,
-    anchor: kit.anchor,
-    // The Harbour's rails over the flyover carry no wires of ours yet (#205): a mast
-    // and wires at deck height are still to come, and at the embankment's they
-    // would hang among the Western line's.
-    rails: osmRails(railway, projection, (p) => p.tunnel !== 'yes').flatMap((run) => {
-      const fly = sceneFlyover().run(run)
-      return fly ? splitWhere(run, (i) => fly[i] <= 0.05) : [run]
-    }),
-    allRails,
-    platforms,
-    crossings,
-    keepOut: withFlyover(keepOutOf(track, bridges)),
-  })
+  // The Harbour's rails up and over the flyover wired from their raised rail (#205).
+  const ohe = oheWithFlyover(
+    network,
+    trackLayout,
+    track,
+    {
+      place: kit.place,
+      wire: kit.wire,
+      anchor: kit.anchor,
+      rails: osmRails(railway, projection, (p) => p.tunnel !== 'yes'),
+      allRails,
+      platforms,
+      crossings,
+      keepOut: keepOutOf(track, bridges),
+    },
+    sceneFlyover(),
+  )
   return { kit, parts: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])), ohe }
-}
-
-/** No Western support stands under the Harbour flyover's deck where it crosses the line (#205). */
-function withFlyover(keepOut: { fromM: number; toM: number }[]): { fromM: number; toM: number }[] {
-  const f = sceneFlyover().flyover
-  if (!f) return keepOut
-  return [...keepOut, { fromM: f.fullFromM - BRIDGE_CLEAR_M, toM: f.fullToM + BRIDGE_CLEAR_M }].sort((a, b) => a.fromM - b.fromM)
 }
 
 /** The chainage each bridge's deck covers, from its two ends, widened by BRIDGE_CLEAR_M. */
@@ -171,12 +165,13 @@ interface TileItems {
 function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: LineMaterial): Group {
   const g = new Group()
   const { kit } = ld
-  const bed = (p: Pt) => hf.railY(p[0], p[1]) - kit.bed
+  // Each piece is set from its track's rail, raised by its lift where a flyover's deck carries it.
+  const bed = (p: Pt, lift = 0) => hf.railY(p[0], p[1]) + lift - kit.bed
   const H = kit.pieces.mast.height
-  // Masts reach from their foot to their track's bed level plus a mast's height.
+  // Masts reach from their foot to their track's bed level plus a mast's height; on a deck, from the deck.
   const mastPose = (m: Ohe['masts'][number]) => {
-    const foot = m.onBed ? hf.railY(m.x, m.z) - kit.bed : hf.groundY(m.x, m.z)
-    const sy = Math.max(1, (bed(m.ref) + H - foot) / H)
+    const foot = m.onBed || m.lift ? hf.railY(m.x, m.z) + (m.lift ?? 0) - kit.bed : hf.groundY(m.x, m.z)
+    const sy = Math.max(1, (bed(m.ref, m.lift) + H - foot) / H)
     return { foot, sy, matrix: pose(m.x, foot, m.z, m.away, 1, sy) }
   }
   /** The span from a to b in bays of the girder, each stretched a little to fit. */
@@ -186,29 +181,29 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
     const dir: Pt = [d[0] / l, d[1] / l]
     const bay = kit.pieces['portal-bay'].bay
     const n = Math.max(1, Math.round(l / bay))
-    return Array.from({ length: n }, (_, k) => pose(p.a[0] + d[0] * (k / n), bed(p.ref), p.a[1] + d[1] * (k / n), dir, l / n / bay))
+    return Array.from({ length: n }, (_, k) => pose(p.a[0] + d[0] * (k / n), bed(p.ref, p.lift), p.a[1] + d[1] * (k / n), dir, l / n / bay))
   }
   const pieces = [
     ...instanced(ld, 'mast', t.masts.filter((m) => m.kind !== 'i').map((m) => mastPose(m).matrix)),
     ...instanced(ld, 'mast-i', t.masts.filter((m) => m.kind === 'i').map((m) => mastPose(m).matrix)),
     // The arm's mast end and track end keep their size; only its tubes stretch between.
-    ...instanced(ld, 'cantilever', t.cantilevers.map((c) => pose(c.x, bed(c.ref), c.z, c.away))),
+    ...instanced(ld, 'cantilever', t.cantilevers.map((c) => pose(c.x, bed(c.ref, c.lift), c.z, c.away))),
     ...instanced(
       ld,
       'cantilever-arm',
       t.cantilevers.map((c) => {
         const st = kit.pieces.cantilever.start
-        return pose(c.x - c.away[0] * st, bed(c.ref), c.z - c.away[1] * st, c.away, Math.max(0.1, (c.reach - st) / kit.pieces['cantilever-arm'].length))
+        return pose(c.x - c.away[0] * st, bed(c.ref, c.lift), c.z - c.away[1] * st, c.away, Math.max(0.1, (c.reach - st) / kit.pieces['cantilever-arm'].length))
       }),
     ),
-    ...instanced(ld, 'cantilever-end', t.cantilevers.map((c) => pose(c.x - c.away[0] * c.reach, bed(c.ref), c.z - c.away[1] * c.reach, c.away))),
+    ...instanced(ld, 'cantilever-end', t.cantilevers.map((c) => pose(c.x - c.away[0] * c.reach, bed(c.ref, c.lift), c.z - c.away[1] * c.reach, c.away))),
     // The steady arm, at the contact wire's own point and height at this support.
     ...instanced(ld, 'steady', [
-      ...t.cantilevers.map((c) => pose(c.contact[0], bed(c.contact), c.contact[1], c.away)),
+      ...t.cantilevers.map((c) => pose(c.contact[0], bed(c.contact, c.lift), c.contact[1], c.away)),
       ...t.portals.flatMap((p) => {
         const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
         const l = Math.hypot(d[0], d[1]) || 1
-        return p.contacts.map((q) => pose(q[0], bed(q), q[1], [d[0] / l, d[1] / l]))
+        return p.contacts.map((q) => pose(q[0], bed(q, p.lift), q[1], [d[0] / l, d[1] / l]))
       }),
     ]),
     ...instanced(ld, 'portal-bay', t.portals.flatMap(bays)),
@@ -219,7 +214,7 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
       t.portals.flatMap((p) => {
         const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
         const l = Math.hypot(d[0], d[1]) || 1
-        return p.drops.map((at) => pose(at[0], bed(at), at[1], [d[0] / l, d[1] / l]))
+        return p.drops.map((at) => pose(at[0], bed(at, p.lift), at[1], [d[0] / l, d[1] / l]))
       }),
     ),
     ...instanced(
@@ -228,9 +223,9 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
       t.portals.flatMap((p) => {
         const d: Pt = [p.b[0] - p.a[0], p.b[1] - p.a[1]]
         const l = Math.hypot(d[0], d[1]) || 1
-        const girder = bed(p.ref) + kit.pieces.drop.girder
+        const girder = bed(p.ref, p.lift) + kit.pieces.drop.girder
         return p.drops.map((at) => {
-          const y = bed(at) + kit.pieces['drop-end'].top
+          const y = bed(at, p.lift) + kit.pieces['drop-end'].top
           return pose(at[0], y, at[1], [d[0] / l, d[1] / l], 1, Math.max(0.05, girder - y))
         })
       }),
@@ -239,8 +234,8 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
   // Anchor masts, set like any mast: from the foot to the track's bed plus a mast's height.
   const A = kit.pieces.anchor
   const anchorSpots = t.anchors.map((a) => {
-    const foot = a.onBed ? hf.railY(a.x, a.z) - kit.bed : hf.groundY(a.x, a.z)
-    return { a, foot, sy: Math.max(1, (bed(a.ref) + H - foot) / H) }
+    const foot = a.onBed || a.lift ? hf.railY(a.x, a.z) + (a.lift ?? 0) - kit.bed : hf.groundY(a.x, a.z)
+    return { a, foot, sy: Math.max(1, (bed(a.ref, a.lift) + H - foot) / H) }
   })
   pieces.push(...instanced(ld, 'anchor', anchorSpots.map(({ a, foot, sy }) => pose(a.x, foot, a.z, a.away, 1, sy))))
   // A tile with only wires in it has no pieces, and add() wants at least one.
@@ -250,8 +245,8 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
   const W = kit.wire
   for (const run of t.wires) {
     const ys = run.map((s) => ({
-      contact: hf.railY(s.contact[0], s.contact[1]) + W.CONTACT,
-      cat: hf.railY(s.cat[0], s.cat[1]) + W.CATENARY - s.sag,
+      contact: hf.railY(s.contact[0], s.contact[1]) + (s.lift ?? 0) + W.CONTACT,
+      cat: hf.railY(s.cat[0], s.cat[1]) + (s.lift ?? 0) + W.CATENARY - s.sag,
     }))
     for (let i = 0; i < run.length; i++) {
       const s = run[i]
@@ -268,8 +263,9 @@ function buildTile(ld: Loaded, t: TileItems, hf: Heightfield, wireMaterial: Line
     const ix = a.x - a.away[0] * A.insulator
     const iz = a.z - a.away[1] * A.insulator
     const base = foot + kit.bed * sy
-    v.push(a.contact[0], hf.railY(a.contact[0], a.contact[1]) + W.CONTACT, a.contact[1], ix, base + A.contact_at * sy, iz)
-    v.push(a.cat[0], hf.railY(a.cat[0], a.cat[1]) + W.CATENARY, a.cat[1], ix, base + A.catenary_at * sy, iz)
+    const lift = a.lift ?? 0
+    v.push(a.contact[0], hf.railY(a.contact[0], a.contact[1]) + lift + W.CONTACT, a.contact[1], ix, base + A.contact_at * sy, iz)
+    v.push(a.cat[0], hf.railY(a.cat[0], a.cat[1]) + lift + W.CATENARY, a.cat[1], ix, base + A.catenary_at * sy, iz)
   }
   if (v.length) {
     const geo = new LineSegmentsGeometry().setPositions(v)
