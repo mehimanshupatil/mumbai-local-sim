@@ -8,6 +8,8 @@ import { simClock } from '../scene/sim-clock'
 
 /** Dawn is this long before sunrise: the sky already pink, the sun not yet up. */
 const DAWN_BEFORE_S = 15 * 60
+/** Sunset is shown this long before the sun goes down: low and orange, still above the skyline. */
+const SUNSET_BEFORE_S = 12 * 60
 const MIDDAY_S = 12.5 * 3600
 const NIGHT_S = 21.5 * 3600
 const MINUTE = 60
@@ -25,7 +27,7 @@ function presets(epochDay: number): { label: string; at: number; icon: ReactNode
   return [
     { label: 'Dawn', at: sunrise - DAWN_BEFORE_S, icon: <SunHorizonIcon aria-hidden /> },
     { label: 'Midday', at: MIDDAY_S, icon: <SunIcon aria-hidden /> },
-    { label: 'Sunset', at: sunset, icon: <SunDimIcon aria-hidden /> },
+    { label: 'Sunset', at: sunset - SUNSET_BEFORE_S, icon: <SunDimIcon aria-hidden /> },
     { label: 'Night', at: NIGHT_S, icon: <MoonStarsIcon aria-hidden /> },
   ]
 }

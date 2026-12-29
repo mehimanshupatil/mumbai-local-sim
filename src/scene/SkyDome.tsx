@@ -104,7 +104,10 @@ const fragmentShader = /* glsl */ `
     // The sun: disc, and a glow in its colour, both above the horizon only.
     float mu = dot(dir, uSunDir);
     float ang = acos(clamp(mu, -1.0, 1.0));
-    float sunDisc = 1.0 - smoothstep(uSunR * 0.85, uSunR, ang);
+    // Near the horizon the sun looks bigger and deeper orange, as a setting sun does.
+    float low = 1.0 - smoothstep(0.0, 0.2, uSunDir.y);
+    float sunR = uSunR * (1.0 + 1.2 * low);
+    float sunDisc = 1.0 - smoothstep(sunR * 0.85, sunR, ang);
     float sunGlow = exp(-ang * 9.0) * 0.45 + exp(-ang * 2.2) * 0.18;
     col += uSunColor * sunGlow * uSunUp;
     // Dawn and dusk (#234): a wide warm band low along the horizon on the sun's
@@ -145,11 +148,12 @@ const fragmentShader = /* glsl */ `
     float halo = exp(-mAng * 60.0) * 0.12 * uDark * smoothstep(-0.01, 0.02, h);
     vec3 sky = col + star + moon * (1.0 - cloud * 0.8) + vec3(0.75, 0.8, 0.9) * halo;
     sky = mix(sky, cloudCol, cloud * 0.92);
-    sky += uSunColor * sunDisc * uSunUp * (1.0 - cloud * 0.85) * 2.5;
     // Haze: the last few degrees above the horizon fade into the fog colour.
     sky = mix(uHorizon, sky, smoothstep(-0.005, 0.06, h));
     // The twilight band lies over the haze too: orange right at the horizon.
     sky = mix(sky, uSunColor, clamp(band * 0.8, 0.0, 0.85));
+    // The disc last, over the haze and the band, so a setting sun shows right down to the horizon.
+    sky += uSunColor * sunDisc * uSunUp * (1.0 - cloud * 0.85) * mix(2.5, 1.25, low) * step(0.0, h);
     gl_FragColor = vec4(sky, 1.0);
     // Behind everything drawn (the depth test is less-or-equal, cleared to 1).
     gl_FragDepth = 1.0;
