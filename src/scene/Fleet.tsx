@@ -350,7 +350,9 @@ export function Fleet({
         })
         if (followed) publishFollowed(i, type, coach.turned, dummy.matrix)
       }
-      // The far view: a cab marker at the middle of the rake.
+      // The far view: a cab marker at the middle of the rake; while following a
+      // train, only its own, so the others' markers don't crowd the view.
+      if (followedRake.id !== null && !followed) continue
       const mid = poseAt(track, trackChainageM, refOffset - (dirSign * lengthM) / 2)
       const midLateral = yardTrack ? 0 : turn ? pathLateral(layout, state.lineId, turn, state.chainageM) : trackLateralAtChainage(layout, state.lineId, state.chainageM)
       const mx = mid.x + -Math.cos(mid.angleRad) * midLateral
