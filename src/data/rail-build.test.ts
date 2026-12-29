@@ -89,6 +89,21 @@ describe('rails built from the OSM centrelines', () => {
     expect(b.crossings.filter((c) => !c.acute)).toHaveLength(2)
   })
 
+  // Khar: the Harbour line's bridge (OSM layer 1) passes over the Western line
+  // at about 1 in 3; in plan their rails cross, but nothing is laid there.
+  it('a road on a bridge (another layer) passes over a road below it: no crossing, its rails run on unbroken', () => {
+    const below: Way = { points: line([0, 100], [0, -100]) }
+    const over = (layer?: number): Way[] => [
+      { points: line([-60, 180], [-20, 60]) },
+      { points: line([-20, 60], [20, -60]), ...(layer ? { layer } : {}) },
+      { points: line([20, -60], [60, -180]) },
+    ]
+    expect(buildRails([below, ...over()], profile).crossings).toHaveLength(4)
+    const b = buildRails([below, ...over(1)], profile)
+    expect(b.crossings).toHaveLength(0)
+    expect(b.rails).toHaveLength(4)
+  })
+
   it('a siding that stops gets a buffer stop; a running line cut by the map does not', () => {
     const b = buildRails([{ points: line([0, 0], [0, -80]), service: 'siding' }, { points: line([20, 0], [20, -80]) }], profile)
     expect(b.buffers.map((s) => Math.round(s.x))).toEqual([0, 0])

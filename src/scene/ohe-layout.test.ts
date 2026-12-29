@@ -5,7 +5,8 @@ import { network, trackLayout } from '../app-data'
 import { decodeContext } from '../data/context'
 import { LINE_FAST_DOWN, LINE_FAST_UP, LINE_SLOW_DOWN, LINE_SLOW_UP } from '../sim/types'
 import { AreaIndex, type Pt } from './lineside-place'
-import { oheLayout } from './ohe-layout'
+import { flyoverLiftFor } from './flyover-lift'
+import { oheWithFlyover } from './ohe-flyover'
 import { RailIndex } from './platform-layout'
 import { createProjection } from './projection'
 import { railPoint } from './rake-geometry'
@@ -21,15 +22,23 @@ const allRails = osmRails(railway, projection)
 const rails = osmRails(railway, projection, (p) => p.tunnel !== 'yes')
 const platforms = platformOutlines(railway, projection, locate, network).map((p) => p.ring)
 const kit = JSON.parse(readFileSync(join(__dirname, '../../public/models/ohe/kit.json'), 'utf8'))
-const ohe = oheLayout(network, trackLayout, track, {
-  place: kit.place,
-  wire: kit.wire,
-  anchor: kit.anchor,
-  rails,
-  allRails,
-  platforms,
-  crossings: crossings(railway, ctx('water'), projection, locate),
-})
+// As the scene lays it: with the Harbour's rails up and over the flyover (#205) wired from their raised rail.
+const fly = flyoverLiftFor(trackLayout, track, network.stations)
+const ohe = oheWithFlyover(
+  network,
+  trackLayout,
+  track,
+  {
+    place: kit.place,
+    wire: kit.wire,
+    anchor: kit.anchor,
+    rails,
+    allRails,
+    platforms,
+    crossings: crossings(railway, ctx('water'), projection, locate),
+  },
+  fly,
+)
 const end = Math.max(...network.stations.map((s) => s.chainageM))
 
 describe('overhead equipment', { timeout: 60_000 }, () => {
@@ -41,6 +50,8 @@ describe('overhead equipment', { timeout: 60_000 }, () => {
     const near = new RailIndex(allRails)
     const plat = new AreaIndex(platforms)
     for (const m of [...ohe.masts, ...ohe.anchors]) {
+      // A mast on the flyover's deck stands over the rails below it.
+      if ((m.lift ?? 0) > 3) continue
       expect(near.nearest([m.x, m.z])).toBeGreaterThanOrEqual(kit.place.MAST_CLEAR)
       expect(plat.contains([m.x, m.z])).toBe(false)
     }
@@ -115,5 +126,35 @@ describe('overhead equipment', { timeout: 60_000 }, () => {
     // Nearly every arm found its support, the wire a stagger off the centre.
     expect(off.filter((d) => Math.abs(d - kit.wire.STAGGER) < 0.05).length / ends.length).toBeGreaterThan(0.9)
     for (const d of off) expect(d).toBeLessThan(1.5)
+  })
+
+  it('wires the Harbour over the flyover at contact height above its raised rail, from masts on the deck', () => {
+    const f = fly.flyover!
+    // Every contact-wire point over the Harbour's raised rails, with the rail's own lift under it.
+    const raised = ohe.wires.flat().filter((s) => (s.lift ?? 0) > 0.05)
+    expect(raised.length).toBeGreaterThan(50)
+    for (const s of raised) {
+      const rail = fly.at(s.contact)
+      expect(rail.d).toBeLessThan(kit.wire.STAGGER + 1.5)
+      // Contact y = rail y + its lift + CONTACT, the rail raised by the flyover's own lift there.
+      expect(Math.abs(s.lift! - rail.lift)).toBeLessThan(0.15)
+    }
+    // Along every rail the flyover raises, up the ramps and over the deck: a wire over it all the way.
+    const wires = new RailIndex(ohe.wires.filter((w) => w.some((s) => (s.lift ?? 0) > 0.05)).map((w) => w.map((s) => s.contact)))
+    let checked = 0
+    for (const r of rails) {
+      const lift = fly.run(r)
+      if (!lift) continue
+      r.forEach((p, i) => {
+        if (lift[i] < 1) return
+        checked++
+        expect(wires.nearest(p), `rail at ${p.map(Math.round)}`).toBeLessThan(kit.wire.STAGGER + 1.5)
+      })
+    }
+    expect(checked).toBeGreaterThan(20)
+    // Its masts stand on the deck: set from the raised rail, full height over the crossing.
+    const deck = ohe.masts.filter((m) => (m.lift ?? 0) > 0.05)
+    expect(deck.length).toBeGreaterThan(6)
+    expect(deck.filter((m) => m.lift! > f.liftM - 0.5).length).toBeGreaterThan(0)
   })
 })

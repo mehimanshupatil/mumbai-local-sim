@@ -316,9 +316,17 @@ export function Bridges({
     ;(window as unknown as { bridges: unknown }).bridges = crossings.map((c) => {
       const w = measured(c.ways[0])
       const [x, z] = w.at(w.length / 2)
-      return { id: c.id, name: c.name, lengthM: Math.round(c.toM - c.fromM), kind: bridgeKind(c.name, c.toM - c.fromM), ways: c.ways.length, x, z }
+      return { id: c.id, name: c.name, lengthM: Math.round(c.toM - c.fromM), kind: bridgeKind(c.name, c.toM - c.fromM), ways: c.ways.length, harbour: !!c.harbour, x, z }
     })
   }, [crossings])
+  useEffect(() => {
+    if (!import.meta.env.DEV || !placed) return
+    // Dev affordance: every placed piece within r of (x, z), to tell one bridge's pieces from another's.
+    ;(window as unknown as { bridgePieces: unknown }).bridgePieces = (x: number, z: number, r = 30) =>
+      Object.entries(placed.out).flatMap(([piece, list]) =>
+        list.filter((p) => Math.hypot(p.x - x, p.z - z) < r).map((p) => ({ piece, x: Math.round(p.x), y: +p.y.toFixed(2), z: Math.round(p.z), along: +p.along.toFixed(2), down: +p.down.toFixed(2) })),
+      )
+  }, [placed])
 
   const group = useMemo(() => {
     const g = new Group()

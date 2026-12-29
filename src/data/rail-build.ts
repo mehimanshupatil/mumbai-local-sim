@@ -28,6 +28,8 @@ export interface Way {
   /** Vertices in scene metres (x, z), as OSM has them. */
   points: P[]
   service?: string
+  /** OSM's layer (a bridge 1 and up): rails on different layers pass over each other, and do not cross. */
+  layer?: number
 }
 
 export interface RailProfile {
@@ -367,6 +369,21 @@ export function withAddedRails(ways: Way[], added: { points: P[]; service: strin
   return out
 }
 
+/** A route's layer at X: its OSM segment's nearest X. */
+function layerAt(route: { points: P[]; layers: number[] }, X: P): number {
+  if (!route.layers.some((l) => l !== 0)) return 0
+  let best = Infinity
+  let layer = 0
+  for (let i = 1; i < route.points.length; i++) {
+    const a = route.points[i - 1]
+    const ab = sub(route.points[i], a)
+    const t = Math.max(0, Math.min(1, dot(sub(X, a), ab) / (dot(ab, ab) || 1)))
+    const d = dist(X, [a[0] + ab[0] * t, a[1] + ab[1] * t])
+    if (d < best) [best, layer] = [d, route.layers[i - 1]]
+  }
+  return layer
+}
+
 export function buildRails(ways: Way[], profile: RailProfile, ends: Ends = {}): Built {
   const G = profile.gauge
   const key = (p: P) => `${Math.round(p[0] * NODE_CM)},${Math.round(p[1] * NODE_CM)}`
@@ -437,9 +454,11 @@ export function buildRails(ways: Way[], profile: RailProfile, ends: Ends = {}): 
 
   // Routes: walk from every branch with no pair, then round whatever loops remain.
   const used = new Set<string>()
-  const routes: { points: P[]; service?: string; nodes: Map<string, number>; startKey: string; endKey: string }[] = []
+  const routes: { points: P[]; layers: number[]; service?: string; nodes: Map<string, number>; startKey: string; endKey: string }[] = []
   const walkRoute = (b0: Branch) => {
     const points: P[] = []
+    // Each segment's layer: layers[i] for points[i] to points[i + 1].
+    const layers: number[] = []
     const nodes = new Map<string, number>()
     let b: Branch | undefined = b0
     const startKey = key(ways[b0.way].points[b0.at])
@@ -454,11 +473,12 @@ export function buildRails(ways: Way[], profile: RailProfile, ends: Ends = {}): 
       const back: Branch = { way: b.way, at: toAt, step: (-b.step) as 1 | -1 }
       used.add(bid(back))
       points.push(to)
+      layers.push(ways[b.way].layer ?? 0)
       endKey = key(to)
       if ((branches.get(endKey)?.length ?? 0) > 2) nodes.set(endKey, points.length - 1)
       b = pair.get(bid(back))
     }
-    if (points.length > 1) routes.push({ points, service: ways[b0.way].service, nodes, startKey, endKey })
+    if (points.length > 1) routes.push({ points, layers, service: ways[b0.way].service, nodes, startKey, endKey })
   }
   for (const bs of branches.values()) for (const b of bs) if (!pair.has(bid(b)) && !used.has(bid(b))) walkRoute(b)
   for (const bs of branches.values()) for (const b of bs) if (!used.has(bid(b))) walkRoute(b)
@@ -565,6 +585,7 @@ export function buildRails(ways: Way[], profile: RailProfile, ends: Ends = {}): 
     if (sin < MIN_CROSSING_SIN) continue
     const { p: X, t: ti } = at(rails[i].path, rails[i].cum, si)
     if (atToe(X, rails[i].route, rails[j].route)) continue
+    if (layerAt(routes[rails[i].route], X) !== layerAt(routes[rails[j].route], X)) continue // one passes over the other
     const { t: tj } = at(rails[j].path, rails[j].cum, sj)
     const gi = right(ti).map((v) => v * rails[i].gauge) as P
     const gj = right(tj).map((v) => v * rails[j].gauge) as P

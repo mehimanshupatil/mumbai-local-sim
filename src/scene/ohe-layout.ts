@@ -67,6 +67,8 @@ export interface Mast {
   ref: Pt
   /** Lattice (most, and every portal's) or a rolled I-beam. */
   kind?: 'lattice' | 'i'
+  /** How far its track is raised above the embankment at `ref` (OheInput.lift): a flyover's deck. */
+  lift?: number
 }
 /** A cantilever from its mast at (x, z), reaching `reach` toward its track (against `away`). */
 export interface Cantilever {
@@ -77,6 +79,7 @@ export interface Cantilever {
   ref: Pt
   /** Where the contact wire is at this support (staggered off the track's centre): the steady arm's end. */
   contact: Pt
+  lift?: number
 }
 /** A portal's boom from `a` to `b`, and a drop over each of its tracks. */
 export interface Portal {
@@ -86,6 +89,7 @@ export interface Portal {
   ref: Pt
   /** Where the contact wire is under each drop: the steady arm's end. */
   contacts: Pt[]
+  lift?: number
 }
 /**
  * An anchor mast where a wire run ends: `away` points from the wire's end to
@@ -102,6 +106,8 @@ export interface WireSample {
   sag: number
   /** At a support: no dropper. */
   support: boolean
+  /** How far the rail under it is raised (OheInput.lift): both wires ride that much higher. */
+  lift?: number
 }
 
 export interface Ohe {
@@ -127,6 +133,14 @@ export interface OheInput {
   crossings: { fromM: number; toM: number }[]
   /** Chainage kept clear of supports: under the foot-over-bridges (#148), whose decks a mast or portal would run into. */
   keepOut?: { fromM: number; toM: number }[]
+  /**
+   * How far the rails are raised above the embankment at a point (a flyover's
+   * deck, #205): every piece and wire is set from the raised rail, and carries
+   * its lift. Absent, none is.
+   */
+  lift?: (p: Pt) => number
+  /** The chainage cut across, if not the whole Route. */
+  range?: { fromM: number; toM: number }
 }
 
 /** A single mast's cantilever reaches no further than this; further out, the track goes unsupported here. */
@@ -174,7 +188,7 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
     return (P.SPANS.find(([r]) => radius >= r) ?? P.SPANS[P.SPANS.length - 1])[1]
   }
   let prev = -Infinity
-  for (let c = 0; c <= end; c += spanAt(c)) {
+  for (let c = input.range?.fromM ?? 0; c <= Math.min(end, input.range?.toM ?? end); c += spanAt(c)) {
     // A cut under a foot-over-bridge stands short of it, or past it if that would leave too short a span.
     const ko = input.keepOut?.find((r) => c > r.fromM && c < r.toM)
     if (ko) c = ko.fromM > prev + 20 ? ko.fromM : ko.toM
@@ -416,5 +430,10 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
       out.anchors.push({ x: spot.at[0], z: spot.at[1], away: [ax / al, az / al], onBed: spot.onBed, ref: end.cat, contact: end.contact, cat: end.cat })
     }
   })
+  const lift = input.lift
+  if (lift) {
+    for (const m of [...out.masts, ...out.cantilevers, ...out.portals, ...out.anchors]) m.lift = lift(m.ref)
+    for (const run of out.wires) for (const s of run) s.lift = lift(s.cat)
+  }
   return out
 }
