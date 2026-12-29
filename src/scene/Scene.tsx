@@ -93,7 +93,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   )
   useEffect(() => {
     let cancelled = false
-    loadHeightfield(projection)
+    loadHeightfield(projection, network.corridor)
       .then((hf) => {
         if (!cancelled) setHeightfield(hf)
       })
