@@ -34,5 +34,5 @@ export function PerfProbe() {
     while (frameInfo.slow.length && frameInfo.slow[0] < now - SLOW_WINDOW_MS) frameInfo.slow.shift()
   })
 
-  return <StatsGl className="pointer-events-none fixed right-3 bottom-3 z-20 flex gap-1" trackGPU />
+  return <StatsGl className="pointer-events-none fixed left-1/2 bottom-3 z-20 flex -translate-x-1/2 gap-1" trackGPU />
 }

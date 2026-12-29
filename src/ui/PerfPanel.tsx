@@ -44,7 +44,7 @@ export function PerfPanel() {
   return (
     <div
       aria-label="Performance stats"
-      className="pointer-events-none fixed right-3 bottom-[3.5rem] z-20 w-64 rounded-key bg-black/75 px-2.5 py-2 font-mono text-[11px] leading-5 text-white"
+      className="pointer-events-none fixed left-1/2 bottom-[3.5rem] z-20 w-64 -translate-x-1/2 rounded-key bg-black/75 px-2.5 py-2 font-mono text-[11px] leading-5 text-white"
     >
       {rows.map(([k, v, warn]) => (
         <div key={k} className="flex justify-between gap-2">
