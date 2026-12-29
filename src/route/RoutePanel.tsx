@@ -103,6 +103,7 @@ export function RoutePanel({ focus, onFocus }: { focus: Focus; onFocus: (f: Focu
       <button
         type="button"
         onClick={() => setOpen(true)}
+        data-tour="route"
         className={`focus-ring press pointer-events-auto absolute left-3 z-10 flex h-10 items-center gap-2 rounded-board bg-sign px-3 font-sans text-row font-extrabold tracking-wide text-sign-ink uppercase shadow-board pointer-coarse:h-12 pointer-coarse:px-4 ${panelTop}`}
       >
         <PathIcon aria-hidden className="text-icon" />
@@ -121,6 +122,7 @@ export function RoutePanel({ focus, onFocus }: { focus: Focus; onFocus: (f: Focu
   return (
     <aside
       aria-label="Route"
+      data-tour="route"
       className={`pointer-events-auto absolute bottom-3 left-3 z-10 flex w-[268px] flex-col overflow-hidden rounded-board bg-surface font-sans text-ink shadow-board ring-1 ring-line transition-[opacity,translate] duration-200 ease-(--ease-out-strong) starting:-translate-x-3 starting:opacity-0 motion-reduce:transition-none narrow:w-[calc(100%-24px)] ${panelTop}`}
     >
       <header className="flex items-center gap-2 bg-sign py-2 pr-1.5 pl-3 text-sign-ink">

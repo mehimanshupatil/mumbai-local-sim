@@ -63,6 +63,7 @@ export function SettingsMenu() {
       <Menu.Trigger
         aria-label="Settings"
         title="Settings"
+        data-tour="settings"
         className="focus-ring press grid size-11 place-items-center rounded-board bg-surface text-title text-ink shadow-board ring-1 ring-line data-popup-open:bg-ink data-popup-open:text-surface"
       >
         <GearSixIcon aria-hidden />

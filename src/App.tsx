@@ -16,6 +16,7 @@ import { RoutePanel } from './route/RoutePanel'
 import { StationBoard } from './station/StationBoard'
 import { Scene } from './scene/Scene'
 import { useApplyTheme } from './ui/theme'
+import { Tour } from './tour/Tour'
 
 /** Riding a train, there is always more to build ahead: the loading board (#225) gives up after this. */
 const FOLLOW_LOADING_MS = 8000
@@ -74,6 +75,7 @@ export function App() {
       )}
       <PerfPanel />
       <LoadingOverlay />
+      <Tour />
     </div>
   )
 }

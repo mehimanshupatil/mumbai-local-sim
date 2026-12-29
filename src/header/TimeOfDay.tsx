@@ -51,6 +51,7 @@ export function TimeOfDay({ t, children }: { t: number; children: ReactNode }) {
       <Popover.Trigger
         aria-label={`Time ${formatSimTime(t)}: set the time of day`}
         title="Set the time of day"
+        data-tour="clock"
         className="focus-ring flex items-center gap-3 rounded-key text-left outline-none"
       >
         {children}

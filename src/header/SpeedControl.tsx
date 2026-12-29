@@ -17,7 +17,7 @@ const key =
 /** Pause, 1×, 10×, 60×, and IST to jump to Mumbai's time now. */
 export function SpeedControl({ speed }: { speed: number }) {
   return (
-    <div className="flex gap-0.5">
+    <div className="flex gap-0.5" data-tour="speed">
       <ToggleGroup
         aria-label="Speed"
         value={[String(speed)]}
