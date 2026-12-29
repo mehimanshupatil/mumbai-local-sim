@@ -4,7 +4,7 @@ A real-time 3D simulation of the Mumbai suburban railway — Western Route v1,
 Churchgate → Dahanu Road — running the real Western Railway timetable over
 real geography.
 
-**Live:** https://mehimanshupatil.github.io/mumbai-local-sim/
+**Live:** https://mumbai-sim.himanshupatil.dev/
 
 ![Morning peak at Dadar](docs/screenshots/dadar-peak.png)
 
