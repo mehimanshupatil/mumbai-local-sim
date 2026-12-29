@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { FOLLOW_VIEWS, network, timetables, type FollowView } from './app-data'
+import { FOLLOW_VIEWS, network, type FollowView } from './app-data'
+import { dayTimetables } from './scene/day-timetables'
 import { SERVICE_TYPE_LABEL } from './service-labels'
 import { etaMinutes, formatSimTime } from './sim/clock'
 import { simClock } from './scene/sim-clock'
@@ -42,7 +43,7 @@ const SERVICE_WORD = { slow: 'SLOW', fast: 'FAST', ac: 'AC', express: 'EXPRESS' 
 
 /** The ticket's lines for the followed train, now; null if it has no timetable. */
 function ticketLines(trainId: string): TicketLine[] | null {
-  const tt = timetables.find((t) => t.def.id === trainId)
+  const tt = dayTimetables().find((t) => t.def.id === trainId)
   if (!tt) return null
   const first = station(tt.stops[0].id)
   const last = station(tt.stops[tt.stops.length - 1].id)
@@ -86,7 +87,7 @@ function ticketLines(trainId: string): TicketLine[] | null {
 
 /** The machine's display: the next stop and the minutes to it, as an LED board says it. */
 function nextStopLed(trainId: string): string {
-  const tt = timetables.find((t) => t.def.id === trainId)
+  const tt = dayTimetables().find((t) => t.def.id === trainId)
   if (!tt) return ''
   const t = simClock.t
   const next = tt.stops.find((s) => s.arriveT > t)
@@ -166,7 +167,7 @@ export function FollowTicket({
               {/* Our own emblem (emblem.ts), static markup. */}
               <span className="ticket-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: BAND_EMBLEM }} />
             </div>
-            <span className="ticket-series">{SERVICE_TYPE_LABEL[timetables.find((t) => t.def.id === trainId)?.def.serviceType ?? 'slow'][0]}</span>
+            <span className="ticket-series">{SERVICE_TYPE_LABEL[dayTimetables().find((t) => t.def.id === trainId)?.def.serviceType ?? 'slow'][0]}</span>
             <span className="ticket-stock">{stockNumber(trainId, simClock.epochDay)}</span>
           </div>
           <div className="ticket-print" ref={printRef} />

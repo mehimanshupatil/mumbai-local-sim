@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { timetables } from '../app-data'
+import { timetablesFor } from '../app-data'
 import { ROAD_CLEAR_S, ROAD_ENTER_S, ROAD_READY_S } from './terminal-roads'
+
+/** Monday 28 December 2026: a weekday's trains. */
+const timetables = timetablesFor(20815)
 
 // #205: a Rake turning round on its own Line's platform holds that platform
 // until its next run takes it over; no other train may run in or stand there

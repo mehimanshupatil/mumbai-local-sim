@@ -14,6 +14,7 @@ const timetable = realTimetableJson as {
     lineId: number
     cars: number | null
     stops: { stationId: string; t: number }[]
+    days?: { notOn?: string[]; onlyOn?: string[]; plainOn?: string[] }
   }[]
 }
 
@@ -116,6 +117,21 @@ describe('baked real timetable (WR Public Time Tables)', () => {
         else at.set(key, stop.t)
       })
     expect(twice.slice(0, 5)).toEqual([])
+  })
+
+  it('carries the running days the PTT marks, and only marks it prints', () => {
+    // "NOT ON SUN", "NOT ON SUN & HOLIDAY", "SUN & HOLIDAY", "SUN ONLY", and
+    // on AC services "ON SAT & SUN NON AC" (scripts/bake-real-timetable.ts).
+    const marked = timetable.services.filter((s) => s.days)
+    const notSunday = marked.filter((s) => s.days!.notOn?.includes('sunday'))
+    const plain = marked.filter((s) => s.days!.plainOn)
+    const only = marked.filter((s) => s.days!.onlyOn)
+    expect(notSunday.length).toBeGreaterThan(150)
+    expect(plain.length).toBeGreaterThan(20)
+    expect(plain.every((s) => s.serviceType === 'ac')).toBe(true)
+    expect(only.length).toBeGreaterThan(0)
+    expect(only.length).toBeLessThan(10)
+    expect(only.every((s) => s.days!.onlyOn!.includes('sunday'))).toBe(true)
   })
 
   it('has no service crawling the corridor on an impossible leg', () => {

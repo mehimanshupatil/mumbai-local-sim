@@ -13,7 +13,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useInterval } from '@mantine/hooks'
 import { CaretLeftIcon, PathIcon } from '@phosphor-icons/react'
-import { network, timetables, type Focus } from '../app-data'
+import { network, type Focus } from '../app-data'
+import { dayTimetables } from '../scene/day-timetables'
 import { isNarrowViewport, useIsNarrow } from '../viewport'
 import { simClock } from '../scene/sim-clock'
 import { trainStates } from '../sim/simulate'
@@ -64,7 +65,7 @@ function pctOf(chainageM: number): number {
 }
 
 const readMarkers = (): Marker[] =>
-  trainStates(timetables, simClock.t)
+  trainStates(dayTimetables(), simClock.t)
     .filter((s) => !s.parkedYardId)
     .map((s) => ({
       id: s.id,
