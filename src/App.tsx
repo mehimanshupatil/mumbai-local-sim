@@ -15,6 +15,9 @@ import { StationBoard } from './station/StationBoard'
 import { Scene } from './scene/Scene'
 import { useApplyTheme } from './ui/theme'
 
+/** Riding a train, there is always more to build ahead: the loading board (#225) gives up after this. */
+const FOLLOW_LOADING_MS = 8000
+
 export function App() {
   const [focus, setFocus] = useState<Focus>({ mode: 'free' })
   useApplyTheme()
@@ -22,7 +25,7 @@ export function App() {
   const arriveAt = focus.mode === 'station' ? focus.stationId : focus.mode === 'follow' ? focus.trainId : null
   useEffect(() => {
     if (focus.mode === 'station') loading.arrive(network.stations.find((s) => s.id === focus.stationId)?.name ?? 'the station')
-    else if (focus.mode === 'follow') loading.arrive(`around ${focus.trainId}`)
+    else if (focus.mode === 'follow') loading.arrive(`around ${focus.trainId}`, FOLLOW_LOADING_MS)
   }, [arriveAt])
 
   useEffect(() => {

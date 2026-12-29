@@ -21,6 +21,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { useFrame, useThree } from '@react-three/fiber'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
@@ -47,9 +48,23 @@ const NEAR_M = 1500
  * where in the reference footage the wires read as a web even far off; grey, as the weathered copper is against the sky and ground both.
  */
 const WIRE_PX = 1.4
-/** The wires' grey by day, and by night, when only the station lights catch them. */
-const WIRE_DAY = new Color('#80848a')
-const WIRE_NIGHT = new Color('#24272b')
+/**
+ * The wires' grey by day, and by night, when only the station lights catch
+ * them: a dark weathered grey, nearer the ballast and the ground behind than
+ * the sky, so they sit in the scene rather than drawing it over.
+ */
+const WIRE_DAY = new Color('#55585c')
+const WIRE_NIGHT = new Color('#1c1e21')
+/**
+ * How much the wires show, by the camera's height over the line: near full at
+ * the track, where each wire is seen against the sky, fading as it rises,
+ * where a dozen of them at a fixed pixel width add up to a pale band over the
+ * whole track bed.
+ */
+const WIRE_OPACITY_NEAR = 0.85
+const WIRE_OPACITY_FAR = 0.3
+const WIRE_FADE_FROM_M = 40
+const WIRE_FADE_TO_M = 400
 
 interface Kit {
   place: OhePlace
@@ -311,7 +326,17 @@ export function Overhead({
   }, [projection, track, rails, platforms, crossings, bridges])
 
   const root = useMemo(() => new Group(), [])
-  const wireMaterial = useMemo(() => new LineMaterial({ color: WIRE_DAY, linewidth: WIRE_PX, worldUnits: false }), [])
+  const wireMaterial = useMemo(
+    () => new LineMaterial({ color: WIRE_DAY, linewidth: WIRE_PX, worldUnits: false, transparent: true, opacity: WIRE_OPACITY_NEAR, depthWrite: false }),
+    [],
+  )
+  const camera = useThree((s) => s.camera)
+  useFrame(() => {
+    const { x, y, z } = camera.position
+    const h = (y - heightfield.railY(x, z) - WIRE_FADE_FROM_M) / (WIRE_FADE_TO_M - WIRE_FADE_FROM_M)
+    const f = Math.max(0, Math.min(1, h))
+    wireMaterial.opacity = WIRE_OPACITY_NEAR + (WIRE_OPACITY_FAR - WIRE_OPACITY_NEAR) * f * f * (3 - 2 * f)
+  })
   // The wires are drawn unlit, a fixed width on screen: darken them with the night,
   // or they hang pale against the night sky as if lit.
   useEffect(() => {
