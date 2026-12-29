@@ -48,7 +48,7 @@ export interface TrainState {
   /** The Line this Service is booked on. */
   bookedLineId: number
   /** Where it runs on the other Line of its direction (src/sim/line-switch.ts, #205); null if nowhere. */
-  switches: readonly { fromM: number; toM: number; lineId: number }[] | null
+  switches: readonly { fromM: number; toM: number; lineId: number; out: number; back: number }[] | null
   /** Position along the corridor, metres from Churchgate. */
   chainageM: number
   /** Stopped at a station with doors open. */

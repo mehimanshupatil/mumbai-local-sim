@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { decodeContext } from '../src/data/context'
 import { decodeBlock, type RailsIndex } from '../src/data/rails-blocks'
 import type { NetworkData } from '../src/data/network-types'
-import type { ShedRecord, TerminalRoad, TrackLayout, TrackLayoutSection, TurnbackPath } from '../src/data/track-layout'
+import type { ShedRecord, TerminalRoad, TrackLayout, TrackLayoutSection, TransferPath, TurnbackPath } from '../src/data/track-layout'
 import { createProjection } from '../src/scene/projection'
 import { PLATFORM_NOSE_OFFSET_M, trackLateralAtChainage } from '../src/scene/rake-geometry'
 import { rakeLengthM } from '../src/scene/rake-coaches'
@@ -610,6 +610,7 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
   const outlines = platformOutlines(decodeContext(readFileSync(RAILWAY)), projection, corridorLocator(centre), network)
   layout.turnbacks = turnbackPaths(network, centre, bakedRails, layout, outlines)
   layout.roads = terminalRoads(network, centre, bakedRails, layout, outlines)
+  layout.transfers = transferPaths(network, centre, bakedRails, layout)
   return { layout, report }
 }
 
@@ -672,6 +673,105 @@ function harbourPaths(network: NetworkData, centre: TrainTrack, projection: Retu
     return p.map((v, k) => Math.round((v ?? p[k < first ? first : last]!) * 100) / 100)
   }
   return [held(down), held(up)]
+}
+
+/** A transfer leaves the Line it is on this far past its Station (beyond the platform), or reaches the other this far short of it. */
+const TRANSFER_CLEAR_M = -100 // reaching back 100 m: crossovers start at the platform's end
+/** ...within this far. */
+const TRANSFER_REACH_M = 1700
+/** It holds each Line for this far at each end. */
+const TRANSFER_HOLD_M = 10
+/** A path off both Lines' rails for longer than this runs on another Line's: no crossover here. */
+const TRANSFER_MOST_M = 600
+/** Off a Line by more than this is off it. */
+const TRANSFER_OFF_M = 0.3
+/** The path kept runs this far past each end of where it is off both Lines. */
+const TRANSFER_MARGIN_M = 50
+
+/**
+ * Where a train can cross over between the two Lines of one direction at each
+ * Station (TrackLayout.transfers, #205): leaving one Line beyond the platform
+ * or arriving on the other before it, along the baked rails as turnbackPaths
+ * finds them, moving only as a train through a turnout can. Left out where
+ * the Lines share a Track there, or no crossover joins them within reach.
+ */
+function transferPaths(network: NetworkData, centre: TrainTrack, baked: BakedRails, layout: TrackLayout): TransferPath[] {
+  const kOf = cutIndex(network)
+  const out: TransferPath[] = []
+  let none = 0
+  const pairs = [
+    [2, 0],
+    [0, 2],
+    [3, 1],
+    [1, 3],
+  ] as const
+  for (const station of network.stations) {
+    // Each Station's eight searches cut across the same rails.
+    const seen = new Map<number, number[]>()
+    const rails = (k: number) => seen.get(k) ?? seen.set(k, railsAt(centre, baked, k)).get(k)!
+    for (const [from, to] of pairs) {
+      const d = from % 2 === 0 ? 1 : -1
+      for (const side of ['leave', 'arrive'] as const) {
+        const near = side === 'leave' ? TRANSFER_CLEAR_M : -TRANSFER_CLEAR_M - TRANSFER_REACH_M
+        const k0 = kOf(station.chainageM + d * near)
+        const k1 = kOf(station.chainageM + d * (near + TRANSFER_REACH_M))
+        const ks = cuts(k0, k1)
+        if (ks.length < 10) continue
+        const lat = (line: number, k: number) => trackLateralAtChainage(layout, line, k * LINE_DETAIL_STEP_M)
+        const path = railPath(
+          centre,
+          baked,
+          ks,
+          (k, left) => {
+            if (Math.abs(k - k0) * LINE_DETAIL_STEP_M <= TRANSFER_HOLD_M) return lat(from, k)
+            return left <= TRANSFER_HOLD_M ? lat(to, k) : null
+          },
+          (k) => lat(to, k),
+          rails,
+        )
+        if (!path) {
+          none++
+          continue
+        }
+        // Decode it, up the chainage, and find where it is off both Lines.
+        let o = 0
+        const at = path.cm.map((c) => (o += c) / 100)
+        const kAt = (i: number) => path.fromK + i
+        const offFrom = at.map((v, i) => Math.abs(v - lat(from, kAt(i))) > TRANSFER_OFF_M)
+        const offTo = at.map((v, i) => Math.abs(v - lat(to, kAt(i))) > TRANSFER_OFF_M)
+        // In travel: it leaves `from` at the first sample off it, reaches `to` after the last off it.
+        const order = d > 0 ? at.map((_, i) => i) : at.map((_, i) => at.length - 1 - i)
+        const first = order.find((i) => offFrom[i])
+        const last = [...order].reverse().find((i) => offTo[i])
+        if (first === undefined || last === undefined) continue
+        const lo = Math.min(first, last), hi = Math.max(first, last)
+        if ((hi - lo) * LINE_DETAIL_STEP_M > TRANSFER_MOST_M) {
+          none++
+          continue
+        }
+        const m = Math.round(TRANSFER_MARGIN_M / LINE_DETAIL_STEP_M)
+        const a = Math.max(0, lo - m), b = Math.min(at.length - 1, hi + m)
+        let prev = 0
+        out.push({
+          station: station.id,
+          side,
+          from,
+          to,
+          startM: kAt(lo) * LINE_DETAIL_STEP_M,
+          endM: kAt(hi) * LINE_DETAIL_STEP_M,
+          fromK: kAt(a),
+          cm: at.slice(a, b + 1).map((v) => {
+            const cm = Math.round(v * 100)
+            const step = cm - prev
+            prev = cm
+            return step
+          }),
+        })
+      }
+    }
+  }
+  console.log(`transfers: ${out.length} paths; no crossover within ${TRANSFER_REACH_M} m for ${none}`)
+  return out
 }
 
 /** A turnback's path holds its arrival Line this far behind the standing Rake and in front of it. */
@@ -778,12 +878,13 @@ function railPath(
   ks: number[],
   fixed: (k: number, left: number) => number | null,
   target: (k: number) => number,
+  rails: (k: number) => number[] = (k) => railsAt(centre, baked, k),
 ): { fromK: number; cm: number[] } | null {
   const states = ks.map((k, i) => {
     const held = fixed(k, (ks.length - 1 - i) * LINE_DETAIL_STEP_M)
     if (held !== null) return [{ o: held, cost: 0 }]
     const want = target(k)
-    return [...railsAt(centre, baked, k).map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - want) ** 2, TARGET_CAP_M ** 2) })), { o: want, cost: OFF_RAIL_COST }]
+    return [...rails(k).map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - want) ** 2, TARGET_CAP_M ** 2) })), { o: want, cost: OFF_RAIL_COST }]
   })
   let cost = states[0].map((s) => s.cost)
   const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]

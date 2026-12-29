@@ -11,11 +11,16 @@ import { trainStates } from './simulate'
 const CLOSE_M = 300
 const STATION_M = 400
 const STEP_S = 15
-// Without the crossovers, on the weekday: 121 pairs too close, 56 through each other; on the Sunday 81 and 39.
-const CLOSE_WEEKDAY = 14
-const PASS_WEEKDAY = 10
-const CLOSE_SUNDAY = 10
-const PASS_SUNDAY = 7
+// A train crosses over only where the baked rails join its two Lines near
+// its stops (TrackLayout.transfers), and OSM maps no such crossover where
+// these trains meet (north of Borivali it has the fast Lines joined to each
+// other, not to the slow ones), so none does yet: these are the timetable's
+// own counts. Crossing over anywhere 300 m past the platforms brought them to
+// 14, 10, 10 and 7, drawn off the rails (#215).
+const CLOSE_WEEKDAY = 121
+const PASS_WEEKDAY = 56
+const CLOSE_SUNDAY = 81
+const PASS_SUNDAY = 39
 const hm = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`
 const stations = network.stations.map((s) => s.chainageM)
 const open = (c: number) => !stations.some((x) => Math.abs(x - c) < STATION_M)
@@ -54,18 +59,14 @@ const weekday = meetings(timetablesFor(20815))
 const sunday = meetings(timetablesFor(20814))
 
 describe('trains on one Line out on the open line', () => {
-  it('cross over rather than run through each other: the all-stops 92016 from Virar and the fast 90074 behind it', () => {
-    expect([weekday.close.get('90074/92016'), weekday.passes.get('90074/92016')]).toEqual([undefined, undefined])
-  })
-
-  // What is left the timetable itself prints too close: two slow trains a
-  // minute apart, both calling everywhere (90610 and 90612 both at Vile Parle
-  // at 16:22), which only signals holding one back could part.
+  // Some only signals holding one back could part, whatever the rails: two
+  // slow trains a minute apart, both calling everywhere (90610 and 90612 both
+  // at Vile Parle at 16:22).
   for (const [name, day, closeMax, passMax] of [['a weekday', weekday, CLOSE_WEEKDAY, PASS_WEEKDAY], ['a Sunday', sunday, CLOSE_SUNDAY, PASS_SUNDAY]] as const) {
-    it(`come within ${CLOSE_M} m only where the timetable leaves no room, on ${name}: at most ${closeMax} pairs`, () => {
+    it(`come within ${CLOSE_M} m no more often than the timetable has them, on ${name}: at most ${closeMax} pairs`, () => {
       expect(day.close.size, [...day.close.values()].join('\n')).toBeLessThanOrEqual(closeMax)
     })
-    it(`run through each other only there, on ${name}: at most ${passMax} pairs`, () => {
+    it(`run through each other no more often, on ${name}: at most ${passMax} pairs`, () => {
       expect(day.passes.size, [...day.passes.values()].join('\n')).toBeLessThanOrEqual(passMax)
     })
   }

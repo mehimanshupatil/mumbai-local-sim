@@ -5,9 +5,11 @@
  * Up fast is caught by a later fast. WR crosses one over; so does the sim:
  * the train being caught on a fast Line runs on the slow Line from its stop
  * before the meeting to its stop after it, and a train catching another on a
- * slow Line runs one non-stop leg on the fast Line. A move is taken only
- * where the two Lines are on different Tracks all the way and the other Line
- * stays clear of every train on it. Every train keeps its timetabled times.
+ * slow Line runs one non-stop leg on the fast Line. Only where the rails take
+ * it across and back (TrackLayout.transfers): over at its nearest stop before
+ * the meeting with a crossover out, back at its nearest stop after it with one
+ * back, otherwise not at all; and only where the two Lines are on different
+ * Tracks all the way and the other Line stays clear of every train on it. Every train keeps its timetabled times.
  * Pure and deterministic.
  */
 import type { NetworkData } from '../data/network-types'
@@ -15,19 +17,38 @@ import { trackForLineAt } from './lines'
 import type { Timetable } from './simulate'
 import { LINE_FAST_DOWN, LINE_FAST_UP, LINE_SLOW_DOWN, LINE_SLOW_UP } from './types'
 
-/** A stretch a train runs on another Line: chainage from `fromM` to `toM` (fromM < toM). */
+/**
+ * A stretch a train runs on another Line: chainage from `fromM` to `toM`
+ * (fromM < toM), crossing over along transfer `out` and back along `back`
+ * (indices into the transfers the planner was given).
+ */
 export interface LineSwitch {
   fromM: number
   toM: number
   lineId: number
+  out: number
+  back: number
+}
+
+/**
+ * Where the rails let a train cross over between the two Lines of one
+ * direction at a Station (TrackLayout.transfers, `pnpm bake:tracks`): leaving
+ * it beyond the platform or arriving before it, off both Lines' rails from
+ * `startM` to `endM`.
+ */
+export interface Transfer {
+  station: string
+  side: 'leave' | 'arrive'
+  from: number
+  to: number
+  startM: number
+  endM: number
 }
 
 /** Closer than this on one Line, out on the open line, is too close. */
 export const CLOSE_M = 300
 /** Within this of a Station is not the open line: trains there queue at its platforms. */
 export const STATION_M = 400
-/** Where a train crosses over: this far past its stop's Station, beyond the platform. */
-export const SWITCH_AT_M = 300
 const STEP_S = 10
 
 const OTHER: Record<number, number> = {
@@ -63,11 +84,10 @@ interface Track {
   at: Float64Array
 }
 
-/** For each Timetable that crosses over somewhere, its stretches on the other Line, by id. */
-/** How long the scene draws a crossover, centred on where the Line changes. */
-export const CROSSOVER_M = 160
-
-export function planLineSwitches(network: NetworkData, timetables: Timetable[]): Map<string, LineSwitch[]> {
+/** For each Timetable that crosses over somewhere, its stretches on the other Line, by id: only where `transfers` take it across. */
+export function planLineSwitches(network: NetworkData, timetables: Timetable[], transfers: readonly Transfer[]): Map<string, LineSwitch[]> {
+  const transferAt = new Map<string, number>()
+  transfers.forEach((x, i) => transferAt.set(`${x.station}:${x.side}:${x.from}:${x.to}`, i))
   const stations = network.stations.map((s) => s.chainageM).sort((a, b) => a - b)
   const open = (c: number) => {
     let lo = 0, hi = stations.length
@@ -145,18 +165,33 @@ export function planLineSwitches(network: NetworkData, timetables: Timetable[]):
       const tryMove = (tr: Track): boolean => {
         const from = pos(tr, t0), to = pos(tr, t1)
         const stops = tr.tt.stops
-        // Its stops before and after the meeting, in travel.
-        const before = [...stops].reverse().find((s) => tr.sign * (s.chainageM - from) <= 0)
-        const after = stops.find((s) => tr.sign * (s.chainageM - to) >= 0)
-        if (!before || !after || before === after) return false
-        const between = stops.filter((s) => tr.sign * (s.chainageM - before.chainageM) > 0 && tr.sign * (s.chainageM - after.chainageM) < 0)
-        const target = OTHER[lineOf(tr, from)]
+        const own = lineOf(tr, from)
+        const target = OTHER[own]
         if (target === undefined) return false
+        // Its stops before and after the meeting, in travel, nearest first.
+        const before = stops.filter((s) => tr.sign * (s.chainageM - from) <= 0).reverse()
+        const after = stops.filter((s) => tr.sign * (s.chainageM - to) >= 0)
         // Onto a fast Line only for a leg it runs without stopping: most stations have no platform on it.
-        if ((target === LINE_FAST_DOWN || target === LINE_FAST_UP) && between.length) return false
-        const lo = Math.min(before.chainageM, after.chainageM) + SWITCH_AT_M
-        const hi = Math.max(before.chainageM, after.chainageM) - SWITCH_AT_M
-        if (hi - lo < CLOSE_M) return false
+        const fast = target === LINE_FAST_DOWN || target === LINE_FAST_UP
+        let move: { out: number; back: number; lo: number; hi: number } | null = null
+        for (const s0 of fast ? before.slice(0, 1) : before) {
+          const out = transferAt.get(`${s0.id}:leave:${own}:${target}`)
+          if (out === undefined) continue
+          for (const s1 of fast ? after.slice(0, 1) : after) {
+            const back = transferAt.get(`${s1.id}:arrive:${target}:${own}`)
+            if (back === undefined) continue
+            const o = transfers[out], k = transfers[back]
+            // Back over only once it is across, and across before it meets the other.
+            const outEnd = tr.sign > 0 ? o.endM : o.startM
+            const backStart = tr.sign > 0 ? k.startM : k.endM
+            if (tr.sign * (backStart - outEnd) <= 0 || tr.sign * (from - outEnd) <= 0 || tr.sign * (backStart - to) <= 0) continue
+            move = { out, back, lo: Math.min(o.startM, k.startM), hi: Math.max(o.endM, k.endM) }
+            break
+          }
+          if (move) break
+        }
+        if (!move) return false
+        const { lo, hi } = move
         // The two Lines on different Tracks all the way, or crossing over gains nothing.
         for (let c = lo; c <= hi; c += 100)
           if (trackForLineAt(sections, target, c) === trackForLineAt(sections, lineOf(tr, c), c)) return false
@@ -164,7 +199,7 @@ export function planLineSwitches(network: NetworkData, timetables: Timetable[]):
         const had = switches.get(id)
         // Taken only if it then meets fewer trains over its run, on either Line, than it did.
         const was = meetings(group, tr, tr.t0, end(tr)).length
-        switches.set(id, [...(had ?? []), { fromM: lo, toM: hi, lineId: target }])
+        switches.set(id, [...(had ?? []), { fromM: lo, toM: hi, lineId: target, out: move.out, back: move.back }])
         const met = meetings(group, tr, tr.t0, end(tr))
         const onTarget = met.some((m) => {
           const c = pos(tr, m.t)

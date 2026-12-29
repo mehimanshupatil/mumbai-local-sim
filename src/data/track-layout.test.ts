@@ -41,7 +41,7 @@ const offsetsAt = (c: number) => {
 describe('baked track layout', () => {
   it('is what a fresh bake gives', () => {
     expect(JSON.stringify(bake().layout) + '\n').toBe(readFileSync(new URL('./western-tracks.json', import.meta.url), 'utf8'))
-  }, 60_000)
+  }, 180_000)
 
   it('has the network’s Sections, with samples past both ends of each', () => {
     expect(layout.sections.map(({ fromM, toM, tracks }) => ({ fromM, toM, tracks }))).toEqual(network.sections)
