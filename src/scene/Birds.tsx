@@ -8,7 +8,7 @@
  * waits for (`overheadWires`).
  */
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   DoubleSide,
   DynamicDrawUsage,
@@ -139,7 +139,25 @@ class Flight {
   }
 }
 
-export function Birds({ track, heightfield }: { track: TrainTrack; heightfield: Heightfield }) {
+/**
+ * Birds keep the sun's hours. Kites soar on thermals, which the sun raises
+ * only once it is well up; crows and pigeons leave the wires for their roosts
+ * at dusk and are back at dawn. Sun elevations in degrees.
+ */
+const KITES_FROM_DEG = 8
+const PERCHED_FROM_DEG = -4
+
+export function Birds({
+  track,
+  heightfield,
+  sunElevationDeg,
+}: {
+  track: TrainTrack
+  heightfield: Heightfield
+  sunElevationDeg: number
+}) {
+  const sunRef = useRef(sunElevationDeg)
+  sunRef.current = sunElevationDeg
   const camera = useThree((s) => s.camera)
   const group = useMemo(() => new Group(), [])
   const state = useMemo(
@@ -196,7 +214,7 @@ export function Birds({ track, heightfield }: { track: TrainTrack; heightfield: 
     const cx = camera.position.x
     const cz = camera.position.z
     f.begin()
-    if (state.cells && overheadWires.runs && overheadWires.catenaryY) {
+    if (sunRef.current >= PERCHED_FROM_DEG && state.cells && overheadWires.runs && overheadWires.catenaryY) {
       const runs = overheadWires.runs
       const y = overheadWires.catenaryY
       const reach = Math.ceil(PERCH_M / CELL_M)
@@ -232,8 +250,8 @@ export function Birds({ track, heightfield }: { track: TrainTrack; heightfield: 
         }
       }
     }
-    // Kites over the tiles near the camera.
-    const kr = Math.ceil(KITE_M / KITE_TILE_M)
+    // Kites over the tiles near the camera, by day.
+    const kr = sunRef.current >= KITES_FROM_DEG ? Math.ceil(KITE_M / KITE_TILE_M) : -1
     const tx = Math.floor(cx / KITE_TILE_M)
     const tz = Math.floor(cz / KITE_TILE_M)
     for (let gx = tx - kr; gx <= tx + kr; gx++) {

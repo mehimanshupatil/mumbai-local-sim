@@ -247,7 +247,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           {/* After Fleet: the followed Rake's leading cab's live controls, posed where Fleet drew it. */}
           <CabControls />
           {/* After Fleet: the birds on the wires take off from where it drew the trains this frame. */}
-          {railwayContext && <Birds track={centerTrack} heightfield={heightfield} />}
+          {railwayContext && <Birds track={centerTrack} heightfield={heightfield} sunElevationDeg={daylight.sun.elevationDeg} />}
           {/* After Fleet: the signals show aspects from where it drew the trains this frame. */}
           {railwayContext && marks && (
             <Signals track={centerTrack} marks={marks} rails={railwayContext.rails} platforms={platformRings} heightfield={heightfield} />
