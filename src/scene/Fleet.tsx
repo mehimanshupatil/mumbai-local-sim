@@ -35,6 +35,7 @@ import { MARKER_PX, RakeMarkers } from './rake-markers'
 import { simClock } from './sim-clock'
 import { stopKey } from './stop-marks'
 import { buildTrainTrack, poseAt, type TrainTrack } from './track-geometry'
+import { sceneFlyover } from './scene-flyover'
 
 /** Instance capacity — plenty above the ~70 concurrent rakes at peak. */
 const MAX_RAKES = 176
@@ -138,6 +139,7 @@ export function Fleet({
   const dummy = useMemo(() => new Object3D(), [])
 
   const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [network, projection])
+  const flyover = useMemo(() => sceneFlyover(), [])
   const yardRoads = useMemo(
     () => buildYardRoadTracks(network, projection, centerTrack, layout),
     [network, projection, centerTrack, layout],
@@ -320,11 +322,17 @@ export function Fleet({
         const front = railPoint(layout, track, trackChainageM, alongOffset + BOGIE_HALF_M, yardTrack ? null : state.lineId, bogieB, turn)
         const px = (rear.x + front.x) / 2
         const pz = (rear.z + front.z) / 2
-        dummy.position.set(px, heightfield.railY(px, pz), pz)
+        // On the Harbour flyover (#205) each bogie rides its own height on the ramp.
+        const lineId = yardTrack ? null : state.lineId
+        const liftR = flyover.line(lineId, trackChainageM + alongOffset - BOGIE_HALF_M)
+        const liftF = flyover.line(lineId, trackChainageM + alongOffset + BOGIE_HALF_M)
+        dummy.position.set(px, heightfield.railY(px, pz) + (liftR + liftF) / 2, pz)
         // A model's +Z (its cab end) faces Churchgate unless the coach is turned;
         // facing up the chainage, toward Virar, is atan2 of rear-to-front.
         const angle = Math.atan2(front.x - rear.x, front.z - rear.z)
-        dummy.rotation.set(0, angle + (coach.turned ? 0 : Math.PI), 0)
+        // Pitched along the ramp: its +Z end (the rear bogie's, unless turned) dips as the front climbs.
+        const pitch = liftF === liftR ? 0 : Math.atan2(liftF - liftR, 2 * BOGIE_HALF_M) * (coach.turned ? -1 : 1)
+        dummy.rotation.set(pitch, angle + (coach.turned ? 0 : Math.PI), 0, 'YXZ')
         dummy.updateMatrix()
         // The cab at the nose shows its headlights, the one at the tail its red lamps.
         const leads = !yardTrack && (i === 0 ? dirSign === -1 : i === coaches.length - 1 && dirSign === 1)
@@ -345,7 +353,7 @@ export function Fleet({
       const midLateral = yardTrack ? 0 : turn ? pathLateral(layout, state.lineId, turn, state.chainageM) : trackLateralAtChainage(layout, state.lineId, state.chainageM)
       const mx = mid.x + -Math.cos(mid.angleRad) * midLateral
       const mz = mid.z + Math.sin(mid.angleRad) * midLateral
-      const my = heightfield.railY(mx, mz) + MARKER_Y
+      const my = heightfield.railY(mx, mz) + MARKER_Y + flyover.line(yardTrack ? null : state.lineId, trackChainageM + refOffset - (dirSign * lengthM) / 2)
       if (camera.position.distanceTo(dummy.position.set(mx, my, mz)) > MARKER_FROM_M) {
         const c = MARKER_COLOR[state.serviceType]
         markers.setMarker(markerN, mx, my, mz, c.r, c.g, c.b)

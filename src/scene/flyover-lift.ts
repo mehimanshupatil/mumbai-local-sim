@@ -1,0 +1,102 @@
+/*
+ * The Harbour flyover in the scene (#205): its profile (src/data/harbour-flyover.ts)
+ * laid along the Harbour Lines' paths, so a train on a Harbour Line, and a rail
+ * that runs along one of their paths, is lifted over the Western line. A Western
+ * rail passing under it meets a Harbour path at one point only, so a run is
+ * lifted only when most of it lies on a Harbour path.
+ */
+import type { TrackLayout } from '../data/track-layout'
+import type { TrainTrack } from './track-geometry'
+import { flyoverLift, planFlyover, type Flyover } from '../data/harbour-flyover'
+import { LINE_HARBOUR_DOWN, LINE_HARBOUR_UP, isHarbourLine } from '../sim/types'
+import { railPoint } from './rake-geometry'
+
+type P = [number, number]
+
+/** A rail point this close to a Harbour path is on it (half the gauge and the path's own error). */
+const ON_PATH_M = 1.4
+/** A run lies on a Harbour path where at least this share of its points within the flyover do. */
+const ON_SHARE = 0.6
+/** How finely the paths are sampled, metres of chainage. */
+const STEP_M = 5
+
+export interface FlyoverLift {
+  flyover: Flyover | null
+  /** How far a train on this Line is lifted at this chainage (0 off the Harbour Lines). */
+  line: (lineId: number | null, chainageM: number) => number
+  /** Each point's lift, for a run of rail: null where the run is not a Harbour rail on the flyover. */
+  run: (pts: P[]) => number[] | null
+  /** The Harbour paths over the lifted stretch: scene x, z, chainage and lift, every STEP_M. */
+  paths: { lineId: number; points: { x: number; z: number; m: number; lift: number }[] }[]
+}
+
+export function flyoverLiftFor(layout: TrackLayout, track: TrainTrack, stations: { id: string; chainageM: number }[]): FlyoverLift {
+  const flyover = planFlyover(layout, stations)
+  const line = (lineId: number | null, m: number) => (lineId !== null && isHarbourLine(lineId) ? flyoverLift(flyover, m) : 0)
+  if (!flyover) return { flyover, line, run: () => null, paths: [] }
+  const paths = [LINE_HARBOUR_DOWN, LINE_HARBOUR_UP].map((lineId) => {
+    const points: FlyoverLift['paths'][number]['points'] = []
+    const out = { x: 0, z: 0 }
+    for (let m = flyover.riseFromM - STEP_M; m <= flyover.landM + STEP_M; m += STEP_M) {
+      railPoint(layout, track, m, 0, lineId, out)
+      points.push({ x: out.x, z: out.z, m, lift: flyoverLift(flyover, m) })
+    }
+    return { lineId, points }
+  })
+  const all = paths.flatMap((p) => p.points)
+  let minX = Infinity
+  let maxX = -Infinity
+  let minZ = Infinity
+  let maxZ = -Infinity
+  for (const p of all) {
+    minX = Math.min(minX, p.x)
+    maxX = Math.max(maxX, p.x)
+    minZ = Math.min(minZ, p.z)
+    maxZ = Math.max(maxZ, p.z)
+  }
+  const inBox = ([x, z]: P) => x > minX - ON_PATH_M && x < maxX + ON_PATH_M && z > minZ - ON_PATH_M && z < maxZ + ON_PATH_M
+  // The nearest point along either path: its distance and the lift there.
+  const nearest = ([x, z]: P): { d: number; lift: number } => {
+    let best = { d: Infinity, lift: 0 }
+    for (const { points } of paths)
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1]
+        const b = points[i]
+        const sx = b.x - a.x
+        const sz = b.z - a.z
+        const t = Math.max(0, Math.min(1, ((x - a.x) * sx + (z - a.z) * sz) / (sx * sx + sz * sz || 1)))
+        const d = Math.hypot(x - (a.x + t * sx), z - (a.z + t * sz))
+        if (d < best.d) best = { d, lift: a.lift + (b.lift - a.lift) * t }
+      }
+    return best
+  }
+  const run = (pts: P[]): number[] | null => {
+    const inside = pts.map(inBox)
+    if (!inside.some(Boolean)) return null
+    const near = pts.map((p, i) => (inside[i] ? nearest(p) : null))
+    const within = near.filter((n): n is { d: number; lift: number } => n !== null)
+    const on = within.filter((n) => n.d < ON_PATH_M).length
+    if (on < Math.max(2, within.length * ON_SHARE)) return null
+    return near.map((n) => (n && n.d < ON_PATH_M * 3 ? n.lift : 0))
+  }
+  return { flyover, line, run, paths }
+}
+
+
+/** Ballast is laid under a lifted rail up to this height (its ramp on fill); higher, the girders carry it. */
+export const FLYOVER_BALLAST_M = 0.5
+
+/** The runs of consecutive points where `keep` holds. */
+export function splitWhere<T>(pts: T[], keep: (i: number) => boolean): T[][] {
+  const out: T[][] = []
+  let cur: T[] = []
+  for (let i = 0; i < pts.length; i++) {
+    if (keep(i)) cur.push(pts[i])
+    else if (cur.length) {
+      if (cur.length > 1) out.push(cur)
+      cur = []
+    }
+  }
+  if (cur.length > 1) out.push(cur)
+  return out
+}

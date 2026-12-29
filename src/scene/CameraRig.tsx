@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { sceneFlyover } from './scene-flyover'
 import type { TrackLayout } from '../data/track-layout'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Matrix4, MOUSE, type PerspectiveCamera, TOUCH, Vector3 } from 'three'
@@ -273,7 +274,8 @@ export function CameraRig({
       const chaseTrack = yardTrack ?? track
       const chaseChainageM = yardTrack ? parkedNoseM(yardTrack) : state.chainageM
       const pose = poseAt(chaseTrack, chaseChainageM)
-      const y = heightfield.railY(pose.x, pose.z)
+      // Up on the Harbour flyover (#205) with its train.
+      const y = heightfield.railY(pose.x, pose.z) + (yardTrack ? 0 : sceneFlyover().line(state.lineId, chaseChainageM))
       // Chase from behind the direction of travel.
       const dirSign = yardTrack ? 1 : state.direction === 'down' ? 1 : -1
       // The Rake is drawn on its own Track, not the centreline the chase cam

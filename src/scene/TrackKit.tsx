@@ -11,6 +11,7 @@
  * CELL_M square at a time, at most a couple of cells a frame, so moving the
  * camera never stalls a frame; cells left far behind are let go.
  */
+import { sceneFlyover } from './scene-flyover'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
@@ -187,7 +188,7 @@ export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
     const [cx, cz] = key.split(',').map(Number)
     const block = s.blocks.get(blockOf(cx, cz, ks.index.blockM))
     const raw = block && block !== 'loading' ? block.get(key) : undefined
-    const track = buildCell(raw?.rails ?? [], raw?.routes ?? [], ks.index, ks.kit, heightfield.railY, onBridge)
+    const track = buildCell(raw?.rails ?? [], raw?.routes ?? [], ks.index, ks.kit, heightfield.railY, onBridge, sceneFlyover().run)
     const group = new Group()
     const owned: { dispose(): void }[] = []
     for (const [strip, m] of [

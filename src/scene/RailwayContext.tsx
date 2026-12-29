@@ -36,6 +36,8 @@ import { densify, refine } from './slab-mesh'
 import { withTubeLight } from './tube-light'
 import { holedForNearTrack } from './near-track-disc'
 import { buildTrainTrack } from './track-geometry'
+import { sceneFlyover } from './scene-flyover'
+import { FLYOVER_BALLAST_M, splitWhere } from './flyover-lift'
 import { stationBridges, type BridgeDressing, type BridgeLine, type FobKitInfo } from './fob-layout'
 import type { StationKitInfo } from './platform-layout'
 
@@ -214,20 +216,29 @@ export function RailwayContext({
       if (!t) byTile.set(key, (t = { rails: [], ballast: [], platforms: [] }))
       return t
     }
-    const lifted = (run: [number, number][], lift: number) =>
-      run.map(([x, z]) => [x, heightfield.railY(x, z) + lift, z] as [number, number, number])
+    // A Harbour rail on the flyover rides its height (#205).
+    const flyover = sceneFlyover()
+    const lifted = (run: [number, number][], lift: number, fly: number[] | null = null, from = 0) =>
+      run.map(([x, z], i) => [x, heightfield.railY(x, z) + lift + (fly ? fly[from + i] : 0), z] as [number, number, number])
     // Long rails are cut at tile edges, overlapping a sample so the pieces meet.
-    for (const run of context.rails)
+    for (const run of context.rails) {
+      const fly = flyover.run(run)
       for (let a = 0; a < run.length - 1; a += TILE_SAMPLES) {
         const piece = run.slice(a, Math.min(run.length, a + TILE_SAMPLES + 1))
-        tile(piece[0]).rails.push(trackRibbonGeometry(lifted(piece, TRACK_LIFT)))
+        tile(piece[0]).rails.push(trackRibbonGeometry(lifted(piece, TRACK_LIFT, fly, a)))
       }
-    // The ballast only where the rails are on the ground: a bridge's deck is open over the water.
-    for (const run of context.groundRails)
-      for (let a = 0; a < run.length - 1; a += TILE_SAMPLES) {
-        const piece = run.slice(a, Math.min(run.length, a + TILE_SAMPLES + 1))
-        tile(piece[0]).ballast.push(trackRibbonGeometry(lifted(piece, -BALLAST_DEPTH_M), BALLAST_STRIP_W))
-      }
+    }
+    // The ballast only where the rails are on the ground: a bridge's deck is open over the water,
+    // and the flyover's girders carry the Harbour's rails over the Western line.
+    for (const whole of context.groundRails) {
+      const fly = flyover.run(whole)
+      const idx = whole.map((_, i) => i)
+      for (const run of fly ? splitWhere(idx, (i) => fly[i] <= FLYOVER_BALLAST_M) : [idx])
+        for (let a = 0; a < run.length - 1; a += TILE_SAMPLES) {
+          const piece = run.slice(a, Math.min(run.length, a + TILE_SAMPLES + 1))
+          tile(whole[piece[0]]).ballast.push(trackRibbonGeometry(lifted(piece.map((i) => whole[i]), -BALLAST_DEPTH_M, fly, piece[0]), BALLAST_STRIP_W))
+        }
+    }
     for (const p of context.platforms) tile(p.ring[0]).platforms.push(platformSlab(p.ring, heightfield, faceIsPainted(p.stationId) ? FACE : TOP))
     const merge = (parts: BufferGeometry[]) => {
       if (!parts.length) return null
