@@ -61,7 +61,7 @@ M = {
     'steel': mat('steel', srgb('7a7a78'), 0.4, 0.9),
     'under': mat('under', srgb('2b2a28'), 0.85),
     'rubber': mat('rubber', srgb('2c2d2f'), 0.9),
-    'bellows': mat('bellows', srgb('a9adb0'), 0.85),   # the AC coach's pale grey bellows
+    'bellows': mat('bellows', srgb('44474a'), 0.85),   # the AC coach's dark grey bellows (the maintainer's AC clips)
 }
 # The end walls are painted grey (the maintainer's shot from between two coaches), a plain
 # material of their own so the livery's atlas stays the sides'.
@@ -267,7 +267,7 @@ for sx in (1, -1):
 # Ends (the maintainer's shots from between two coaches). The non-AC coach has no gangway:
 # high on its grey end wall a black junction box with a drip ledge under it, and below that a
 # socket whose jumper cables hang in a U to the next coach's, each coach drawing its half down
-# to the bottom of the U, midway. The AC coach is closed right across by a pale grey bellows,
+# to the bottom of the U, midway. The AC coach is closed right across by a dark grey bellows,
 # its deep folds standing proud as ribs, out to midway, where the next coach's half meets it.
 # Both have the headstock across the bottom of the end; a cab coach only at its coupled end.
 GAP = 0.32   # from the end wall to midway to the next coach
