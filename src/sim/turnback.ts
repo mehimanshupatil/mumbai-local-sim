@@ -92,6 +92,45 @@ export function buildRealDay(network: NetworkData, services: RealService[], canT
   })
 }
 
+/**
+ * Plan again which Rake works which run, and on which terminal road, on the
+ * day's times as run (src/sim/block-working.ts, #223): as buildRealDay plans
+ * them on the booked times. Each run's stops and legs are kept as they are;
+ * only `chain` and `roads` are set afresh. The synthetic expresses are left as
+ * they were.
+ */
+export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => true, termini: TerminusRoads[] = []): Timetable[] {
+  const real = timetables.filter((tt) => tt.def.serviceType !== 'express')
+  const services: RealService[] = real.map((tt) => ({
+    id: tt.def.id,
+    serviceType: tt.def.serviceType,
+    direction: tt.def.direction,
+    lineId: tt.def.lineId,
+    cars: tt.def.cars,
+    stops: tt.stops.map((s, i) => ({ stationId: s.id, t: i === 0 ? s.departT : s.arriveT })),
+  }))
+  const ends = new Set(services.map((s) => s.stops[s.stops.length - 1].stationId))
+  const stands: PlatformStand[] = real.flatMap((tt) =>
+    tt.stops.flatMap((stop) => (ends.has(stop.id) ? [{ id: tt.def.id, stationId: stop.id, lineId: tt.def.lineId, s: stop.arriveT - ROAD_ENTER_S, e: stop.departT }] : [])),
+  )
+  const plan = planTermini(
+    services.map((s) => ({ ...s, first: s.stops[0], last: s.stops[s.stops.length - 1] })),
+    canTurn,
+    termini,
+    stands,
+  )
+  const relinked = linkTimetables(
+    real.map(({ chain: _c, roads: _r, ...tt }) => tt),
+    plan.next,
+  ).map((tt) => {
+    const from = plan.fromRoad.get(tt.def.id) ?? null
+    const to = plan.toRoad.get(tt.def.id) ?? null
+    return from || to ? { ...tt, roads: { from, to } } : tt
+  })
+  const byId = new Map(relinked.map((tt) => [tt.def.id, tt]))
+  return timetables.map((tt) => byId.get(tt.def.id) ?? tt)
+}
+
 /** Every turn the timetable could ask for: at each Station where runs end and others start, each Line they arrive on to each they leave on, the other way. */
 export function possibleTurns(services: RealService[]): { stationId: string; from: number; to: number; cars: 12 | 15 }[] {
   const arrive = new Map<string, Set<number>>()

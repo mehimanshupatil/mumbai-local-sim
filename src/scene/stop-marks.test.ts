@@ -1,3 +1,4 @@
+import { lineAt } from '../sim/line-switch'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -19,7 +20,8 @@ const edges = new RailIndex(rings.map((r) => [...r, r[0]]))
 
 describe('where a motorman stops', () => {
   it('has one stop mark for every Station, Line and direction the timetable halts at', () => {
-    const halts = new Set(timetables.flatMap((tt) => tt.stops.map((s) => stopKey(s.id, tt.def.lineId, tt.def.direction))))
+    // The Line it is on at the halt: on a stretch, the slow one (src/sim/stretch-lines.ts).
+    const halts = new Set(timetables.flatMap((tt) => tt.stops.map((s) => stopKey(s.id, lineAt(tt.def.lineId, tt.switches, s.chainageM), tt.def.direction))))
     expect(new Set(marks.map((m) => stopKey(m.stationId, m.lineId, m.direction)))).toEqual(halts)
     expect(marks).toHaveLength(halts.size)
   })

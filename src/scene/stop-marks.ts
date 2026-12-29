@@ -14,6 +14,7 @@
  * Station's chainage the cab stops, signed like chainage (+ toward Virar), in
  * scene metres, as Fleet's offsets are.
  */
+import { lineAt } from '../sim/line-switch'
 import type { NetworkData } from '../data/network-types'
 import type { TrackLayout } from '../data/track-layout'
 import type { Timetable } from '../sim/simulate'
@@ -95,9 +96,11 @@ export function stopMarks(
   const p = { x: 0, z: 0 }
   const q = { x: 0, z: 0 }
   for (const tt of timetables) {
-    const { lineId, direction } = tt.def
+    const { direction } = tt.def
     const sign = direction === 'down' ? 1 : -1
     for (const stop of tt.stops) {
+      // The Line it is on at this halt: its own, but on a stretch it runs on another (src/sim/stretch-lines.ts).
+      const lineId = lineAt(tt.def.lineId, tt.switches, stop.chainageM)
       const key = stopKey(stop.id, lineId, direction)
       if (seen.has(key) || !at.has(stop.id)) continue
       seen.add(key)

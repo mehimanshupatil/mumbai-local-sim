@@ -108,7 +108,8 @@ export function planLineSwitches(network: NetworkData, timetables: Timetable[], 
     for (let k = 0; k < n; k++) at[k] = chainageAt(tt, t0 + k * STEP_S) ?? NaN
     return [{ tt, sign: tt.def.direction === 'down' ? 1 : -1, t0, at }]
   })
-  const switches = new Map<string, LineSwitch[]>()
+  // Seeded with the stretches each train already runs on another Line (src/sim/stretch-lines.ts).
+  const switches = new Map<string, LineSwitch[]>(timetables.flatMap((tt) => (tt.switches?.length ? [[tt.def.id, tt.switches] as [string, LineSwitch[]]] : [])))
   const lineOf = (tr: Track, c: number) => lineAt(tr.tt.def.lineId, switches.get(tr.tt.def.id), c)
   const pos = (tr: Track, t: number) => {
     const k = (t - tr.t0) / STEP_S

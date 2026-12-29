@@ -12,13 +12,14 @@ const CLOSE_M = 300
 const STATION_M = 400
 const STEP_S = 15
 // A train crosses over only where the baked rails join its two Lines near
-// its stops (TrackLayout.transfers): OSM's, and between Borivali and Virar our
-// own (src/data/added-rails.ts). Without any crossing over, on the weekday
-// 121 pairs too close and 56 through each other; on the Sunday 81 and 39.
-const CLOSE_WEEKDAY = 107
-const PASS_WEEKDAY = 47
-const CLOSE_SUNDAY = 72
-const PASS_SUNDAY = 33
+// its stops (TrackLayout.transfers), and where that is not enough the signals
+// hold the one behind (src/sim/block-working.ts, #223). Without either, on the
+// weekday 121 pairs too close and 56 through each other; on the Sunday 81 and
+// 39; with crossing over alone, 107 and 47, 72 and 33.
+const CLOSE_WEEKDAY = 0
+const PASS_WEEKDAY = 0
+const CLOSE_SUNDAY = 0
+const PASS_SUNDAY = 0
 const hm = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`
 const stations = network.stations.map((s) => s.chainageM)
 const open = (c: number) => !stations.some((x) => Math.abs(x - c) < STATION_M)
@@ -61,14 +62,13 @@ describe('trains on one Line out on the open line', () => {
     expect([weekday.close.get('90074/92016'), weekday.passes.get('90074/92016')]).toEqual([undefined, undefined])
   })
 
-  // Some only signals holding one back could part, whatever the rails: two
-  // slow trains a minute apart, both calling everywhere (90610 and 90612 both
-  // at Vile Parle at 16:22).
+  // Those no crossover could part (two slow trains a minute apart, both calling
+  // everywhere, as 90610 and 90612 at Vile Parle at 16:22) the signals keep apart.
   for (const [name, day, closeMax, passMax] of [['a weekday', weekday, CLOSE_WEEKDAY, PASS_WEEKDAY], ['a Sunday', sunday, CLOSE_SUNDAY, PASS_SUNDAY]] as const) {
-    it(`come within ${CLOSE_M} m no more often than the timetable has them, on ${name}: at most ${closeMax} pairs`, () => {
+    it(`come within ${CLOSE_M} m on ${name}: at most ${closeMax} pairs`, () => {
       expect(day.close.size, [...day.close.values()].join('\n')).toBeLessThanOrEqual(closeMax)
     })
-    it(`run through each other no more often, on ${name}: at most ${passMax} pairs`, () => {
+    it(`run through each other on ${name}: at most ${passMax} pairs`, () => {
       expect(day.passes.size, [...day.passes.values()].join('\n')).toBeLessThanOrEqual(passMax)
     })
   }
