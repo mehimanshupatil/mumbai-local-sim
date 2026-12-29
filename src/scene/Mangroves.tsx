@@ -17,6 +17,7 @@ import type { Projection } from './projection'
 import { loadTreeKit, TreeMeshes } from './TreeMeshes'
 import { TREE_KINDS, type Tree } from './tree-layout'
 import { loadWaterLookup } from './water-mask'
+import { weatherSurface } from './surface-weather'
 
 type XZ = [number, number]
 /** The fringe's trees: leaf cards within NEAR_M, blobs out to FAR_M (further than the city's: a creek is open ground). */
@@ -40,13 +41,13 @@ const CELL_M = 500
  */
 function canopyMaterial(colour: Color): MeshStandardMaterial {
   const t = canopyTextures()
-  return new MeshStandardMaterial({
+  return weatherSurface(new MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.95,
     color: colour.clone().multiplyScalar(0.68 / t.mean),
     map: t.shade,
     normalMap: t.normal,
-  })
+  }), 'leaf')
 }
 
 export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid; ground: (x: number, z: number) => number; projection: Projection }) {

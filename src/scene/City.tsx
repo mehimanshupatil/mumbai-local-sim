@@ -37,6 +37,7 @@ import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { SEA_LEVEL_Y } from './config'
 import { network, trackLayout } from '../app-data'
+import { weatherSurface } from './surface-weather'
 
 /** The car sheds' buildings, which CarSheds.tsx draws (#128). */
 const SHEDS: ReadonlySet<string> = new Set(Object.values(trackLayout.sheds ?? {}).flatMap((s) => [s.building, ...s.covers]))
@@ -122,10 +123,10 @@ export function City({
   const ground = useMemo(() => (x: number, z: number) => Math.max(heightfield.groundY(x, z), SHORE_Y), [heightfield])
   const materials = useMemo(
     () => ({
-      buildings: litWindows(new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })),
+      buildings: litWindows(weatherSurface(new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 'wall')),
       // Two-sided: a bridge deck's sides are seen from either side.
-      roads: roadSurface(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
-      green: new MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+      roads: roadSurface(weatherSurface(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'road')),
+      green: weatherSurface(new MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'ground'),
     }),
     [],
   )

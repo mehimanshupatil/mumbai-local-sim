@@ -18,6 +18,22 @@ export function seasonalWeather(epochDay: number): Weather {
   return d >= MONSOON.from && d <= MONSOON.to ? 'rain' : 'sunny'
 }
 
+/**
+ * Mumbai's four seasons, as they look: winter's dry, hazy months (smog and
+ * dust low over the city), the hot bright summer before the rains, the
+ * monsoon, and the clear green weeks after it.
+ */
+export type Season = 'winter' | 'summer' | 'monsoon' | 'postMonsoon'
+
+/** By day of the year: March to May summer, June to September the monsoon, October and November after it. */
+export function seasonOf(epochDay: number): Season {
+  const d = dayOfYear(epochDay)
+  if (d >= MONSOON.from && d <= MONSOON.to) return 'monsoon'
+  if (d >= 60 && d < MONSOON.from) return 'summer'
+  if (d > MONSOON.to && d < 335) return 'postMonsoon'
+  return 'winter'
+}
+
 export function resolveWeather(choice: WeatherChoice, epochDay: number): Weather {
   return choice === 'auto' ? seasonalWeather(epochDay) : choice
 }

@@ -6,6 +6,7 @@ import { smooth } from './daylight'
 import { TERRAIN_STRIDE, type Heightfield } from './heightfield'
 import type { Projection } from './projection'
 import { WaterMaterial } from './WaterMaterial'
+import { weatherSurface } from './surface-weather'
 import { loadWaterMask, WATER_GLSL, type WaterMask } from './water-mask'
 
 const STRIDE = TERRAIN_STRIDE
@@ -354,7 +355,7 @@ export function Terrain({
         {/* Smooth-shaded: computeVertexNormals() above already produces the
             normals, and flatShading discarded them, rendering the STRIDE=2
             grid's ~290 m triangles as hard-edged low-poly facets. */}
-        <meshStandardMaterial vertexColors roughness={0.95} onBeforeCompile={landOnly} />
+        <meshStandardMaterial ref={(m) => void (m && weatherSurface(m, 'ground'))} vertexColors roughness={0.95} onBeforeCompile={landOnly} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[sea.cx, SEA_LEVEL_Y, sea.cz]}>
         <planeGeometry args={[sea.w, sea.h]} />

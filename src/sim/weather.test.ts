@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveWeather, seasonalWeather } from './weather'
+import { resolveWeather, seasonalWeather, seasonOf } from './weather'
 
 const day = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / 86_400_000
 
@@ -17,5 +17,13 @@ describe('the weather', () => {
     expect(resolveWeather('auto', day(2026, 7, 20))).toBe('rain')
     expect(resolveWeather('sunny', day(2026, 7, 20))).toBe('sunny')
     expect(resolveWeather('rain', day(2026, 1, 15))).toBe('rain')
+  })
+
+  it('names the season by month: winter Dec–Feb, summer Mar–May, the monsoon Jun–Sep, after it Oct–Nov', () => {
+    expect([1, 2, 3, 5, 6, 9, 10, 11, 12].map((m) => seasonOf(day(2026, m, 15)))).toEqual([
+      'winter', 'winter', 'summer', 'summer', 'monsoon', 'monsoon', 'postMonsoon', 'postMonsoon', 'winter',
+    ])
+    expect(seasonOf(day(2026, 3, 1))).toBe('summer')
+    expect(seasonOf(day(2026, 12, 1))).toBe('winter')
   })
 })

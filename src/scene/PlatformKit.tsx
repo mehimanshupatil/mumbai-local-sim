@@ -44,6 +44,7 @@ import { simClock } from './sim-clock'
 import { boardLines, boardTrains, entranceTrains, stationTrains, type BoardTrain } from './board-rows'
 import { drawClock, drawEntrance, drawIndicator, drawTrainBoard, LiveAtlas, type BoardField } from './live-boards'
 import { bindTubeLightMaps, LIT_MAPS, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withTubeLight } from './tube-light'
+import { weatherSurface } from './surface-weather'
 
 const base = `${import.meta.env.BASE_URL}models/platform/`
 /** Built and shown within this of the camera, and only below SHOW_BELOW_M. */
@@ -286,14 +287,17 @@ async function loadKitset(): Promise<Kitset> {
   const floorTex = tex.get('floor-edge')!
   floorTex.wrapT = RepeatWrapping
   const floor = withTubeLight(
-    new MeshStandardMaterial({
-      map: floorTex,
-      roughness: 0.9,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-      side: DoubleSide,
-    }),
+    weatherSurface(
+      new MeshStandardMaterial({
+        map: floorTex,
+        roughness: 0.9,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        side: DoubleSide,
+      }),
+      'paving',
+    ),
   )
   return {
     kit,

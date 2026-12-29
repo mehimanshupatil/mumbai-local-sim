@@ -40,6 +40,7 @@ import { sceneFlyover } from './scene-flyover'
 import { FLYOVER_BALLAST_M, splitWhere } from './flyover-lift'
 import { stationBridges, type BridgeDressing, type BridgeLine, type FobKitInfo } from './fob-layout'
 import type { StationKitInfo } from './platform-layout'
+import { weatherSurface } from './surface-weather'
 
 /** Side of a culling tile. */
 const TILE_M = 2000
@@ -263,11 +264,11 @@ export function RailwayContext({
   )
   const materials = useMemo(
     () => ({
-      ballast: new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }),
+      ballast: weatherSurface(new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }), 'ballast'),
       // Hidden near the camera, where the track kit lays real rails (TrackKit.tsx).
       rails: holedForNearTrack(new MeshStandardMaterial({ map: texture, roughness: 0.95 })),
       // Lit by the nearest Stations' tubes after dark, and glowing faintly from afar where none is built (tube-light.ts).
-      platforms: withTubeLight(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide }), { farGlow: true }),
+      platforms: withTubeLight(weatherSurface(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide }), 'paving'), { farGlow: true }),
     }),
     [texture],
   )
