@@ -32,8 +32,12 @@ export interface TrainState {
   /** Coaches in the Rake working this Service. */
   cars: RakeLength
   direction: Direction
-  /** The Line this Service is booked on — one of the LINE_* constants. */
+  /** The Line it is on here — one of the LINE_* constants: the one it is booked on, but where it crosses over (`switches`). */
   lineId: number
+  /** The Line this Service is booked on. */
+  bookedLineId: number
+  /** Where it runs on the other Line of its direction (src/sim/line-switch.ts, #205); null if nowhere. */
+  switches: readonly { fromM: number; toM: number; lineId: number }[] | null
   /** Position along the corridor, metres from Churchgate. */
   chainageM: number
   /** Stopped at a station with doors open. */

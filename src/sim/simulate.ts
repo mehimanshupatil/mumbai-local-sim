@@ -7,6 +7,7 @@
  * simTime from it. Same inputs always give the same states.
  */
 import { haversineM } from '../data/geo'
+import { lineAt, type LineSwitch } from './line-switch'
 import type { NetworkData } from '../data/network-types'
 import type { SimTime } from './clock'
 import { easedLegProfile, legProfile, type LegProfile } from './kinematics'
@@ -104,6 +105,8 @@ export interface Timetable {
   chain?: TurnbackChain
   /** The roads it leaves from and arrives at, at termini that have them (src/sim/terminal-roads.ts). */
   roads?: { from: string | null; to: string | null }
+  /** Where it runs on the other Line of its direction (src/sim/line-switch.ts, #205). */
+  switches?: LineSwitch[]
 }
 
 /** How a Timetable's Rake links to the runs before and after it (src/sim/turnback.ts). */
@@ -287,6 +290,8 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
     cars: def.cars,
     direction: def.direction,
     lineId: def.lineId,
+    bookedLineId: def.lineId,
+    switches: tt.switches ?? null,
     rakeId: chain?.rakeId ?? def.id,
     turning: false,
     turnedFrom: chain && chain.fromLineId !== null ? { stationId: stops[0].id, lineId: chain.fromLineId } : null,
@@ -346,6 +351,7 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
       // Dwelling (or waiting to depart the origin) at stop i.
       return {
         ...base,
+        lineId: lineAt(def.lineId, tt.switches, stop.chainageM),
         chainageM: stop.chainageM,
         dwelling: simTime >= stop.arriveT,
         nextStopId: stop.id,
@@ -359,9 +365,11 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
     if (!isLast && simTime < stops[i + 1].arriveT) {
       // On the leg between stop i and stop i+1.
       const { distanceM, speedMps } = legs[i].at(simTime - stop.departT)
+      const chainageM = stop.chainageM + sign * distanceM
       return {
         ...base,
-        chainageM: stop.chainageM + sign * distanceM,
+        lineId: lineAt(def.lineId, tt.switches, chainageM),
+        chainageM,
         dwelling: false,
         nextStopId: stops[i + 1].id,
         speedMps,

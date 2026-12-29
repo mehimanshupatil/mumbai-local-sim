@@ -25,6 +25,7 @@ import {
   railPoint,
   pathLateral,
   roadNoseM,
+  switchPieces,
   roadPiece,
   turnbackPiece,
   type PathPiece,
@@ -191,10 +192,12 @@ export function Fleet({
       // the Line it came in on, across to its own (TrackLayout.turnbacks); and
       // into the terminal road it arrives at (TrackLayout.roads).
       const turned = state.turnedFrom
-      const out = parked || !ends || !state.fromRoad ? null : roadPiece(layout, ends.first, state.fromRoad, 'out', state.lineId, state.cars)
-      const turnPiece = parked || out || !turned ? null : turnbackPiece(layout, turned.stationId, turned.lineId, state.lineId, state.cars)
-      const into = parked || !ends || !state.toRoad ? null : roadPiece(layout, ends.last, state.toRoad, 'in', state.lineId, state.cars)
+      const out = parked || !ends || !state.fromRoad ? null : roadPiece(layout, ends.first, state.fromRoad, 'out', state.bookedLineId, state.cars)
+      const turnPiece = parked || out || !turned ? null : turnbackPiece(layout, turned.stationId, turned.lineId, state.bookedLineId, state.cars)
+      const into = parked || !ends || !state.toRoad ? null : roadPiece(layout, ends.last, state.toRoad, 'in', state.bookedLineId, state.cars)
       const own = [out, turnPiece, into].filter((p): p is PathPiece => p !== null)
+      // Crossing over to the other Line of its direction for a stretch (#205).
+      if (!parked) own.push(...switchPieces(layout, state.id, state.bookedLineId, state.switches))
       const turn = own.length ? own : null
       const fromNose = out && ends && state.fromRoad ? roadNoseM(layout, ends.first, state.fromRoad) : null
       const toNose = into && ends && state.toRoad ? roadNoseM(layout, ends.last, state.toRoad) : null

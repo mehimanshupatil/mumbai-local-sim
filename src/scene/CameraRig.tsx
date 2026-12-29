@@ -11,10 +11,11 @@ import { type FollowedCoach, followedRake } from './followed-rake'
 import {
   stationCentre,
   buildYardRoadTracks,
-  trackLateralAtChainage,
   parkedNoseM,
   RAKE_LEN,
   roadForSlot,
+  pathLateral,
+  switchPieces,
 } from './rake-geometry'
 import { baseOf } from './coach-model'
 import { simClock } from './sim-clock'
@@ -280,7 +281,7 @@ export function CameraRig({
       // sits between tracks (see Fleet's lateral).
       const lateral = yardTrack
         ? 0
-        : trackLateralAtChainage(layout, state.lineId, state.chainageM)
+        : pathLateral(layout, state.bookedLineId, switchPieces(layout, state.id, state.bookedLineId, state.switches), state.chainageM)
       const offsetOf = (p: { x: number; z: number; angleRad: number }, m: number) => ({
         x: p.x + -Math.cos(p.angleRad) * m,
         z: p.z + Math.sin(p.angleRad) * m,
