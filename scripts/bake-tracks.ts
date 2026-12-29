@@ -604,13 +604,74 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
   }
   const baked = bakedCentrelines()
   const paths = linePaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout)
-  layout.lines = paths.lines
+  layout.lines = [...paths.lines, ...harbourPaths(network, centre, projection, paths.lines)]
   layout.lineDetail = paths.detail
   const bakedRails = { segments: baked, near: indexSegments(baked, 50) }
   const outlines = platformOutlines(decodeContext(readFileSync(RAILWAY)), projection, corridorLocator(centre), network)
   layout.turnbacks = turnbackPaths(network, centre, bakedRails, layout, outlines)
   layout.roads = terminalRoads(network, centre, bakedRails, layout, outlines)
   return { layout, report }
+}
+
+/** The Harbour's paths run this far past its first and last Stations on our Route. */
+const HARBOUR_REACH_M = 300
+/** How far apart the two rails of the Harbour's running pair are (centres): wider round an island platform. */
+const HARBOUR_PAIR_M = [3.4, 18]
+
+/**
+ * The Harbour Lines' paths (LINE_HARBOUR_DOWN, LINE_HARBOUR_UP; #205): OSM's
+ * Harbour rails, cut across every STEP_M from Mahim to Goregaon, its Down the
+ * rail on the side the Western Down runs of its Up (the left of travel), over
+ * the flyover too, where the pair crosses the Western line as a pair. Held at
+ * their ends beyond, where no Harbour train runs.
+ */
+function harbourPaths(network: NetworkData, centre: TrainTrack, projection: ReturnType<typeof createProjection>, western: number[][]): number[][] {
+  const fc = decodeContext(readFileSync(RAILWAY))
+  const segments: Segment[] = []
+  for (const f of fc.features) {
+    const t = f.properties
+    if (t.railway !== 'rail' || t.service || !/harbour/i.test(String(t.name ?? ''))) continue
+    const g = f.geometry
+    const ls = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []
+    for (const l of ls) for (let i = 1; i < l.length; i++) segments.push({ a: projection.toScene(l[i - 1] as [number, number]), b: projection.toScene(l[i] as [number, number]) })
+  }
+  const near = indexSegments(segments, 200)
+  const at = (id: string) => network.stations.find((st) => st.id === id)!.chainageM
+  const from = at('mahimjunction') - HARBOUR_REACH_M
+  const to = at('goregaon') + HARBOUR_REACH_M
+  const n = western[0].length
+  const down: (number | null)[] = new Array(n).fill(null)
+  const up: (number | null)[] = new Array(n).fill(null)
+  let prev: [number, number] | null = null
+  for (let k = 0; k < n; k++) {
+    const m = k * STEP_M
+    if (m < from || m > to) continue
+    const pose = poseAt(centre, m)
+    const cut = crossings(segments, near, [pose.x, pose.z], [-Math.cos(pose.angleRad), Math.sin(pose.angleRad)], LINE_CUT_HALF_M)
+    const side = Math.sign(western[0][k] - western[1][k]) || 1
+    // The pair of rails spaced as a running pair is, nearest where the pair
+    // was: a cut also meets the Harbour's sidings, loops and crossovers.
+    let pair: [number, number] | null = prev
+    let best = Infinity
+    for (let i = 0; i < cut.length; i++)
+      for (let j = i + 1; j < cut.length; j++) {
+        const gap = cut[j] - cut[i]
+        if (gap < HARBOUR_PAIR_M[0] || gap > HARBOUR_PAIR_M[1]) continue
+        const p: [number, number] = side > 0 ? [cut[j], cut[i]] : [cut[i], cut[j]]
+        const cost: number = prev ? Math.abs(p[0] - prev[0]) + Math.abs(p[1] - prev[1]) : Math.abs(gap - 4.6)
+        if (cost < best) [best, pair] = [cost, p]
+      }
+    if (!pair) continue
+    ;[down[k], up[k]] = pair
+    prev = pair
+  }
+  const held = (p: (number | null)[]) => {
+    const first = p.findIndex((v) => v !== null)
+    let last = p.length - 1
+    while (p[last] === null) last--
+    return p.map((v, k) => Math.round((v ?? p[k < first ? first : last]!) * 100) / 100)
+  }
+  return [held(down), held(up)]
 }
 
 /** A turnback's path holds its arrival Line this far behind the standing Rake and in front of it. */

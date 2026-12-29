@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { WESTERN_LINES } from '../sim/types'
 import {
   bake,
   LINE_CUT_HALF_M,
@@ -117,19 +118,22 @@ describe('baked track layout', () => {
   describe('each Line’s path', () => {
     const lineCrossingsAt = railCrossingsAt(LINE_CUT_HALF_M)
     const cuts = layout.lines[0].length
+    // The Western Lines' paths: the Harbour's run on its own rails, from Mahim
+    // to Goregaon only (src/sim/harbour.test.ts).
+    const western = layout.lines.slice(0, WESTERN_LINES)
 
     it('runs the whole Route for every Line', () => {
-      expect(layout.lines).toHaveLength(6)
-      for (const path of layout.lines) expect((path.length - 1) * layout.stepM).toBeGreaterThan(network.lengthM - layout.stepM)
+      expect(western).toHaveLength(6)
+      for (const path of western) expect((path.length - 1) * layout.stepM).toBeGreaterThan(network.lengthM - layout.stepM)
     })
 
     it('is on a real rail, within 1 m, on 99% of the Route', () => {
       let off = 0
       for (let i = 0; i < cuts; i++) {
         const rails = lineCrossingsAt(i * layout.stepM)
-        for (const path of layout.lines) if (Math.min(99, ...rails.map((r) => Math.abs(r - path[i]))) > 1) off++
+        for (const path of western) if (Math.min(99, ...rails.map((r) => Math.abs(r - path[i]))) > 1) off++
       }
-      expect(off / (cuts * layout.lines.length)).toBeLessThan(0.01)
+      expect(off / (cuts * western.length)).toBeLessThan(0.01)
     }, 60_000)
 
     // Drawn between the samples too: through a turnout's lead and round a
@@ -140,7 +144,7 @@ describe('baked track layout', () => {
       let n = 0
       for (let m = 0; m <= network.lengthM; m += 5) {
         const rails = bakedAt(m)
-        for (let line = 0; line < layout.lines.length; line++, n++) {
+        for (let line = 0; line < WESTERN_LINES; line++, n++) {
           const o = trackLateralAtChainage(layout, line, m)
           if (Math.min(99, ...rails.map((r) => Math.abs(r - o))) > 0.3) off++
         }
@@ -152,7 +156,7 @@ describe('baked track layout', () => {
     // sideways, no kink (#74). The path used to snap from one rail to the next,
     // or cut across the open ground between them, a metre at a time.
     it('changes rails smoothly, drawn every 5 m: no sideways step over 1 m, no kink over 30 cm', () => {
-      for (let line = 0; line < layout.lines.length; line++) {
+      for (let line = 0; line < WESTERN_LINES; line++) {
         let prev = trackLateralAtChainage(layout, line, 0)
         let prevStep = 0
         for (let m = 5; m <= network.lengthM; m += 5) {
@@ -208,7 +212,7 @@ describe('baked track layout', () => {
     })
 
     it('moves sideways no faster than a crossover', () => {
-      for (const path of layout.lines)
+      for (const path of western)
         for (let i = 1; i < path.length; i++) expect(Math.abs(path[i] - path[i - 1])).toBeLessThan(MAX_LINE_STEP_M + 0.01)
     })
 

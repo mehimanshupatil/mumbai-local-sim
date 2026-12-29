@@ -8,7 +8,7 @@
  * count, so only this layer can say so.
  */
 import type { TrackSection } from '../data/network-types'
-import { LINE_FAST_DOWN, LINE_FAST_UP, LINE_THROUGH_DOWN, LINE_THROUGH_UP } from './types'
+import { LINE_FAST_DOWN, LINE_FAST_UP, LINE_THROUGH_DOWN, LINE_THROUGH_UP, isHarbourLine } from './types'
 
 /** The track section containing a baked chainage. */
 export function sectionAtChainage(sections: TrackSection[], chainageM: number): TrackSection {
@@ -24,6 +24,9 @@ export function sectionAtChainage(sections: TrackSection[], chainageM: number): 
  */
 export function trackForLine(lineId: number, sectionTracks: number): number {
   const isUp = lineId % 2 === 1 // every *_UP constant is odd by construction
+  // The Harbour's rails are its own, never one of the Section's Tracks: its
+  // Line is its own "Track", so it never shares a block or a stand with ours.
+  if (isHarbourLine(lineId)) return lineId
   if (sectionTracks >= 6) return lineId
   if (lineId === LINE_THROUGH_DOWN || lineId === LINE_THROUGH_UP) {
     // A lone 5th Track hosts Down Through Services; Up ones join the Fast pair.

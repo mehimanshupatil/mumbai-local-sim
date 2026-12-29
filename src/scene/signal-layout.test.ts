@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { WESTERN_LINES, isHarbourLine } from '../sim/types'
 import { allTimetables as timetables, network, trackLayout } from '../app-data'
 import { decodeContext } from '../data/context'
 import { trackForLineAt } from '../sim/lines'
@@ -34,7 +35,8 @@ const sections = network.sections
 
 describe('signal placement', () => {
   it('signals every Line, no block section longer than a block', () => {
-    for (let line = 0; line < trackLayout.lines.length; line++) {
+    // The Western Lines: the Harbour's signals are its own Route's (#205).
+    for (let line = 0; line < WESTERN_LINES; line++) {
       const mine = signals.filter((s) => s.lines.includes(line)).map((s) => s.chainageM)
       expect(mine.length).toBeGreaterThan(20)
       // Gaps are short except where a gantry or post could not be placed.
@@ -47,7 +49,7 @@ describe('signal placement', () => {
   it('puts a starter beyond the stop mark of every real platform a Line stops at', () => {
     let found = 0
     let real = 0
-    for (const m of marks.filter((m) => m.real)) {
+    for (const m of marks.filter((m) => m.real && !isHarbourLine(m.lineId))) {
       const dir = m.direction === 'down' ? 1 : -1
       const want = network.stations.find((s) => s.id === m.stationId)!.chainageM + m.nose + dir * P.STARTER
       if (want <= 0 || want >= Math.max(...network.stations.map((s) => s.chainageM))) continue

@@ -17,6 +17,7 @@
 import type { NetworkData } from '../data/network-types'
 import { type TrackLayout, spanAt } from '../data/track-layout'
 import { trackForLineAt } from '../sim/lines'
+import { WESTERN_LINES } from '../sim/types'
 import { AreaIndex, type Pt } from './lineside-place'
 import { RailIndex } from './platform-layout'
 import { railPoint, trackLateralAtChainage } from './rake-geometry'
@@ -107,7 +108,8 @@ export function signalLayout(
 
   // 1. Each Line's signals along its own run.
   const candidates: Candidate[] = []
-  for (let line = 0; line < layout.lines.length; line++) {
+  // The Western Lines only: the Harbour's signals are its own Route's (#205).
+  for (let line = 0; line < Math.min(WESTERN_LINES, layout.lines.length); line++) {
     const dir: 1 | -1 = line % 2 === 0 ? 1 : -1
     const fixed: Candidate[] = []
     for (const m of marks) {
@@ -254,7 +256,7 @@ function gantryLegs(
   // Every Line's own lateral too: where the rails run wider than the Tracks.
   let min = lo
   let max = hi
-  for (let l = 0; l < layout.lines.length; l++) {
+  for (let l = 0; l < Math.min(WESTERN_LINES, layout.lines.length); l++) {
     const lat = trackLateralAtChainage(layout, l, c)
     min = Math.min(min, lat)
     max = Math.max(max, lat)
