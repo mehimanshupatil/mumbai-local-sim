@@ -8,7 +8,7 @@
  */
 import type { NetworkData } from '../data/network-types'
 import { DWELL_S, buildRealTimetable, linkTimetables, type Timetable } from './simulate'
-import type { Direction, ServiceType } from './types'
+import { isHarbourLine, type Direction, type ServiceType } from './types'
 import type { RunningDays } from './running-days'
 import { ROAD_ENTER_S, planTermini, type PlatformStand, type TerminusRoads } from './terminal-roads'
 
@@ -106,6 +106,7 @@ export function possibleTurns(services: RealService[]): { stationId: string; fro
   for (const [stationId, froms] of [...arrive].sort((a, b) => a[0].localeCompare(b[0])))
     for (const from of [...froms].sort())
       for (const to of [...(leave.get(stationId) ?? [])].sort())
-        if (from % 2 !== to % 2) for (const cars of [12, 15] as const) out.push({ stationId, from, to, cars })
+        // The other way, and on the same Route's rails: a Harbour Rake never works a Western run.
+        if (from % 2 !== to % 2 && isHarbourLine(from) === isHarbourLine(to)) for (const cars of [12, 15] as const) out.push({ stationId, from, to, cars })
   return out
 }

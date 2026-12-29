@@ -11,7 +11,7 @@ import { lineAt, type LineSwitch } from './line-switch'
 import type { NetworkData } from '../data/network-types'
 import type { SimTime } from './clock'
 import { easedLegProfile, legProfile, type LegProfile } from './kinematics'
-import type { Direction, RakeLength, ServiceDef, ServiceType, TrainState } from './types'
+import { isHarbourLine, type Direction, type RakeLength, type ServiceDef, type ServiceType, type TrainState } from './types'
 
 /**
  * EMU performance — one profile for all v1 service types. Calibrated against
@@ -228,8 +228,10 @@ export function buildRealTimetable(
     ...identity,
     // The PTT books 12 or 15; a Service it is silent on runs 12.
     cars: identity.cars === 15 ? 15 : 12,
-    homeYardId: nearestYardId(network, realStops[realStops.length - 1].stationId),
-    originYardId: nearestYardId(network, realStops[0].stationId),
+    // A Harbour Rake comes from and goes back to its own Route, beyond ours: it
+    // appears at its first stop and leaves after its last, never in our sheds.
+    homeYardId: isHarbourLine(identity.lineId) ? null : nearestYardId(network, realStops[realStops.length - 1].stationId),
+    originYardId: isHarbourLine(identity.lineId) ? null : nearestYardId(network, realStops[0].stationId),
   }
   return { def, stops, legs, endT: stops[stops.length - 1].departT }
 }

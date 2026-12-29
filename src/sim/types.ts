@@ -22,6 +22,17 @@ export const LINE_FAST_DOWN = 2
 export const LINE_FAST_UP = 3
 export const LINE_THROUGH_DOWN = 4
 export const LINE_THROUGH_UP = 5
+/**
+ * The Harbour line's own pair (#205): Central Railway's Harbour trains share
+ * the corridor from Mahim to Goregaon on rails of their own, which cross over
+ * the Western line on a flyover between Bandra and Khar Road. Never a Western
+ * Track (trackForLine), and no Western signals.
+ */
+export const LINE_HARBOUR_DOWN = 6
+export const LINE_HARBOUR_UP = 7
+/** The Western Route's own Lines are below this; the Harbour's from it. */
+export const WESTERN_LINES = 6
+export const isHarbourLine = (lineId: number) => lineId >= WESTERN_LINES
 
 /** How many Coaches a Rake has: the real timetable books each Service's. */
 export type RakeLength = 12 | 15

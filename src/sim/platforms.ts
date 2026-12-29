@@ -20,6 +20,7 @@
  */
 import type { NetworkData } from '../data/network-types'
 import { sectionAtChainage, trackForLine } from './lines'
+import { isHarbourLine } from './types'
 
 /**
  * The Face a Service Halts at: the one beside the Track its Line runs on at
@@ -59,6 +60,8 @@ export function faceTracksByStation(
   const chainageOf = new Map(network.stations.map((s) => [s.id, s.chainageM]))
   const faces = new Map<string, Set<number>>()
   for (const service of services) {
+    // The Harbour's platforms are its own Route's, beside its own rails (#205).
+    if (isHarbourLine(service.lineId)) continue
     for (const stationId of service.stopIds) {
       const chainageM = chainageOf.get(stationId)
       if (chainageM === undefined) continue

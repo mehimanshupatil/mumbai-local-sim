@@ -330,6 +330,18 @@ const LINE_SLOW_DOWN = 0
 const LINE_SLOW_UP = 1
 const LINE_FAST_DOWN = 2
 const LINE_FAST_UP = 3
+const LINE_HARBOUR_DOWN = 6
+const LINE_HARBOUR_UP = 7
+
+/**
+ * Central Railway's Harbour trains (#205): WR's PTT prints those sharing the
+ * corridor from Mahim to Goregaon, their route starting "C.R." (to CSMT, to
+ * Panvel, from CSMT to Goregaon). On our Route they call only at the Harbour's
+ * own platforms there, on rails of their own; their other column (toward
+ * CSMT, off our Route) reads as Prabhadevi or Mumbai Central and is dropped.
+ */
+const HARBOUR_STATIONS = new Set(['mahimjunction', 'bandra', 'kharroad', 'santacruz', 'vileparle', 'andheri', 'jogeshwari', 'rammandir', 'goregaon'])
+const isHarbourTrain = (train: RawTrain) => /^C\.R\./.test(train.route ?? '')
 
 /**
  * Which pair of lines a service runs on. Taken from the calling pattern, not
@@ -445,7 +457,9 @@ function main() {
       train.notes.some((n) => /AIR|CONDITION/i.test(n))
 
     const days = runningDays(train.notes, isAc)
-    const { runs: rawRuns, tooShortDropped } = splitIntoRuns(train.stops)
+    const harbour = isHarbourTrain(train)
+    const stops = harbour ? train.stops.filter((s) => HARBOUR_STATIONS.has(stationOf(s.stationId).id)) : train.stops
+    const { runs: rawRuns, tooShortDropped } = splitIntoRuns(stops)
     runsDroppedTooShort += tooShortDropped
     if (rawRuns.length > 1) runsFromReversal += rawRuns.length - 1
 
@@ -465,13 +479,13 @@ function main() {
       const firstChain = chainageOf(repaired[0].stationId)
       const lastChain = chainageOf(repaired[repaired.length - 1].stationId)
       const direction: Direction = lastChain >= firstChain ? 'down' : 'up'
-      const serviceType = classifyServiceType(repaired, isAc)
+      const serviceType = harbour ? 'slow' : classifyServiceType(repaired, isAc)
 
       services.push({
         id: rawRuns.length > 1 ? `${train.trainNumber}-${i}` : train.trainNumber,
         serviceType,
         direction,
-        lineId: lineFor(serviceType, direction, repaired),
+        lineId: harbour ? (direction === 'down' ? LINE_HARBOUR_DOWN : LINE_HARBOUR_UP) : lineFor(serviceType, direction, repaired),
         cars: train.cars,
         ...(days ? { days } : {}),
         // Sub-minute offsets are applied once every service is in (see
