@@ -127,7 +127,7 @@ M['fan_black'] = mat('fan_guard', srgb('b4b8ba'), 0.4, 0.7)   # pale grey guard 
 M['vent'] = mat('roof_vent', srgb('2b2d2f'), 0.6)
 M['alarm'] = mat('alarm_red', srgb('b3161a'), 0.45)
 M['switch'] = mat('switch_box', srgb('8e9295'), 0.5, 0.4)
-M['vinyl'] = mat('floor_vinyl', srgb('6c7d8e'), 0.7)         # the AC saloon's blue-grey floor between the vestibules
+M['vinyl'] = mat('floor_vinyl', srgb('aeb2b4'), 0.45)        # the AC saloon's light grey floor, end to end (the maintainer's AC clips)
 M['yellow'] = mat('pole_yellow', srgb('e2b51c'), 0.4)        # the AC coach's door poles
 M['extinguisher'] = mat('extinguisher', srgb('a8141b'), 0.35, 0.2)
 M['led_box'] = mat('led_box', srgb('141414'), 0.4)
@@ -188,9 +188,8 @@ AISLE = 0.36                    # half-width of the aisle between benches
 SEAT_H, SEAT_D, BACK_H = FLOOR + 0.45, 0.45, FLOOR + 0.98
 X_IN, X_OUT = AISLE, IW - 0.03  # bench from the aisle to the wall
 BX = (X_IN + X_OUT) / 2; BW = X_OUT - X_IN
-if AC:
-    for y0, y1 in BAYS:
-        box('floor_vinyl', (0, (y0 + y1) / 2, FLOOR + 0.0095), (2 * IW, y1 - y0, 0.003), 'vinyl')
+if AC:   # one floor through bays and doorways alike; chequer plate only on the gangway's walkway
+    box('floor_vinyl', (0, (SALOON0 + L / 2 - END_WALL) / 2, FLOOR + 0.0095), (2 * IW, L / 2 - END_WALL - SALOON0, 0.003), 'vinyl')
 
 def bent(name, pts, r=0.016, fillet=0.1, material='stainless'):
     """A tube bent through pts, each corner rounded to the fillet radius (as the
@@ -315,6 +314,16 @@ def seats(ya, yb, kind, sx, back_a=True, back_b=True):
     if back_a: bench(ya, 1, sx, seat)
     if back_b: bench(yb, -1, sx, seat)
 
+def two_seater(y_back, facing, sx, kind):
+    """A bench two seats wide, from the wall in (TWO_W), for beside the AC gangway."""
+    global X_IN, BX, BW
+    saved = X_IN, BX, BW
+    X_IN = X_OUT - TWO_W; BX = (X_IN + X_OUT) / 2; BW = X_OUT - X_IN
+    bench(y_back, facing, sx, 'first' if kind in CUSHIONED else 'second')
+    X_IN, BX, BW = saved
+
+TWO_W = 0.95                    # two seats
+
 def divider(y, wall):
     """Across the whole saloon at y: a steel wall, or a grille (a steel panel to bench-back
     height, vertical bars above it up to the ceiling), its edges trimmed. None in the AC
@@ -345,7 +354,14 @@ for i, (y0, y1) in enumerate(BAYS):
             ya, yb = y0, y1
             if kA != 'luggage': partition(y1 if i == 0 else y0, sx)
             short = y1 - y0 <= 2.2   # a short end bay: one bench, its back to the end wall
-            seats(ya, yb, kA, sx, back_a=(i == 0 or not short), back_b=(i == last or not short))
+            end_sy = -1 if i == 0 else 1
+            if AC and end_sy in OPEN_ENDS:
+                # The AC coach's bench against an open end is a two-seater, the walkway
+                # widening to the gangway's doorway beside it (the maintainer's AC clips).
+                seats(ya, yb, kA, sx, back_a=(i != 0 and not short), back_b=(i != last and not short))
+                two_seater(ya if i == 0 else yb, 1 if i == 0 else -1, sx, kA)
+            else:
+                seats(ya, yb, kA, sx, back_a=(i == 0 or not short), back_b=(i == last or not short))
         continue
     yc = (y0 + y1) / 2
     if (kA in SHORT or kB in SHORT) and kA != kB:
@@ -470,21 +486,37 @@ for i, d in enumerate(DOORS):
     for dx in (-0.22, 0.22):
         tube('led_hanger', (xb + dx, d, zc + 0.065), (xb + dx, d, ceiling_z(abs(xb + dx))), 0.008, 'stainless', 6)
 
-# The AC coach's closed doorways from inside (the maintainer's AC clip): a yellow strip down
-# each side and across the top, round the leaves.
+# The AC coach's closed doorways from inside (the maintainer's AC clips): a strip down
+# each side of the leaves, striped red and yellow.
+STRIPE = 0.1
 if AC:
     for d in DOORS:
         for sx in (1, -1):
             for dy in (-1, 1):
-                box('door_edge', (sx * (IW - 0.004), d + dy * (DOOR_W / 2 + 0.025), (FLOOR + DOOR_TOP) / 2), (0.012, 0.05, DOOR_TOP - FLOOR), 'yellow')
-            box('door_edge', (sx * (IW - 0.004), d, DOOR_TOP + 0.025), (0.012, DOOR_W + 0.1, 0.05), 'yellow')
+                for k in range(int((DOOR_TOP - FLOOR) / STRIPE)):
+                    box('door_edge', (sx * (IW - 0.004), d + dy * (DOOR_W / 2 + 0.025), FLOOR + (k + 0.5) * STRIPE),
+                        (0.012, 0.05, STRIPE), 'alarm' if k % 2 else 'yellow')
 
-# In each doorway, the pole people hold to hang out of the door; and a rail across
-# the vestibule ceiling.
+# In each doorway, the pole people hold to hang out of the door (the AC coach's closed
+# doors have none: the maintainer's AC clips); and a rail across the vestibule ceiling.
 for d in DOORS:
-    for sx in (1, -1):
-        tube('door_pole', (sx * (IW - 0.42), d, FLOOR), (sx * (IW - 0.42), d, ceiling_z(IW - 0.42)), 0.019, 'yellow' if AC else 'stainless')
+    for sx in ([] if AC else (1, -1)):
+        tube('door_pole', (sx * (IW - 0.42), d, FLOOR), (sx * (IW - 0.42), d, ceiling_z(IW - 0.42)), 0.019, 'stainless')
     tube('vestibule_rail', (-(IW - 0.42), d, RAIL_Z + 0.05), (IW - 0.42, d, RAIL_Z + 0.05), 0.016)
+
+# Each side of the AC coach's end doorway, the electrical cabinets: two mustard doors
+# floor to near the ceiling, a dark line between, a lock each (the maintainer's AC clips).
+M['cabinet'] = mat('cabinet', srgb('c9a23a'), 0.5)
+CAB_H = 1.95
+for sy in OPEN_ENDS:
+    yw = sy * (L / 2 - END_WALL - 0.012)
+    for sx in (1, -1):
+        x0, x1 = AC_END[0] / 2 + 0.1, IW - 0.12
+        xm = sx * (x0 + x1) / 2
+        box('end_cabinet', (xm, yw, FLOOR + 0.05 + CAB_H / 2), (x1 - x0, 0.02, CAB_H), 'cabinet')
+        box('cabinet_split', (xm, yw - sy * 0.011, FLOOR + 0.05 + CAB_H / 2), (0.008, 0.004, CAB_H - 0.04), 'dark')
+        for dx in (-0.05, 0.05):
+            box('cabinet_lock', (xm + dx, yw - sy * 0.013, FLOOR + 1.1), (0.025, 0.006, 0.05), 'dark')
 
 # Beside each vestibule, above the windows: the switch box for the fans and lights on one
 # side, the passenger alarm (a red box, its handle hanging below) on the other; in the AC
