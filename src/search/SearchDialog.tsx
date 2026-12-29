@@ -121,6 +121,7 @@ export function SearchDialog({ onFocus }: { onFocus: (f: Focus) => void }) {
       <Dialog.Trigger
         aria-label="Go to a station or train"
         aria-keyshortcuts="/"
+        data-tour="search"
         className="focus-ring press flex h-11 w-[min(340px,30vw)] items-center gap-2.5 rounded-board bg-surface px-3.5 text-left text-body text-muted shadow-board ring-1 ring-line hover:text-ink narrow:w-11 narrow:justify-center narrow:px-0 narrow:text-ink"
       >
         <MagnifyingGlassIcon aria-hidden className="shrink-0 text-icon" />

@@ -1,6 +1,7 @@
 import type { Focus } from '../app-data'
 import { SearchDialog } from '../search/SearchDialog'
 import { formatSimTime } from '../sim/clock'
+import { ControlsCard } from './ControlsCard'
 import { SettingsMenu } from './SettingsMenu'
 import { SpeedControl } from './SpeedControl'
 import { StationClock } from './StationClock'
@@ -38,6 +39,7 @@ export function Header({ onFocus }: { onFocus: (f: Focus) => void }) {
       </div>
       <div className="pointer-events-auto ml-auto flex gap-2">
         <SearchDialog onFocus={onFocus} />
+        <ControlsCard />
         <SettingsMenu />
       </div>
     </header>
