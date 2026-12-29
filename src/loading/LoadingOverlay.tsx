@@ -39,16 +39,16 @@ export function LoadingOverlay() {
   const arrival = s.arrival
   if (arrival && peak.current.seq !== arrival.seq) peak.current = { seq: arrival.seq, owed: 0, done: 0 }
   const since = arrival ? now - arrival.at : Infinity
-  if (arrival && since >= MEASURE_FROM_MS) peak.current.owed = Math.max(peak.current.owed, owed)
+  if (arrival && !arrival.flying && since >= MEASURE_FROM_MS) peak.current.owed = Math.max(peak.current.owed, owed)
   const settled = owed === 0 ? (clearSince.current ??= now) : (clearSince.current = null)
   const pillUp =
     !screenUp &&
     arrival !== null &&
     // Somewhere already built shows nothing.
-    (since < MEASURE_FROM_MS ? owed > 0 : peak.current.owed > 0) &&
+    (arrival.flying || (since < MEASURE_FROM_MS ? owed > 0 : peak.current.owed > 0)) &&
     pillDone !== arrival.seq &&
     since < ARRIVE_MAX_MS &&
-    !(since > ARRIVE_MIN_MS && settled !== null && now - settled > SETTLED_MS)
+    (arrival.flying || !(since > ARRIVE_MIN_MS && settled !== null && now - settled > SETTLED_MS))
 
   useEffect(() => {
     if (!screenUp && !pillUp) return
@@ -61,7 +61,7 @@ export function LoadingOverlay() {
     return () => clearTimeout(id)
   }, [screenUp])
   useEffect(() => {
-    if (arrival && !pillUp && since >= ARRIVE_MIN_MS) setPillDone(arrival.seq)
+    if (arrival && !arrival.flying && !pillUp && since >= ARRIVE_MIN_MS) setPillDone(arrival.seq)
   }, [arrival, pillUp, since])
 
   const fraction = s.started ? s.finished / s.started : 0
@@ -102,7 +102,7 @@ export function LoadingOverlay() {
           <div className="flex items-center gap-3 rounded-board bg-board px-4 py-2 font-mono text-row text-led shadow-board tabular-nums">
             <span>Loading {arrival.label}</span>
             <div className="h-1 w-24 overflow-hidden rounded-full bg-led/20">
-              {peak.current.owed ? (
+              {peak.current.owed && !arrival.flying ? (
                 <div className="h-full origin-left rounded-full bg-led transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${Math.max(0.05, nearDone)})` }} />
               ) : (
                 <div className="boot-slide h-full w-1/3 rounded-full bg-led" />
