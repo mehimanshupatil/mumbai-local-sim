@@ -46,7 +46,51 @@ export const TERRAIN_STRIDE = 2
  */
 const EMBANKMENT_M = 3.5
 
-export async function loadHeightfield(projection: Projection): Promise<Heightfield> {
+/**
+ * Cells this near the line (one cell is ~144 m) take the lowest height round
+ * them. The tiles' heights carry spikes beside the railway (a flyover, a block
+ * of buildings: about 6 m at Mahim), and the terrain mesh, a triangle to every
+ * two cells, spreads such a spike over the rails, which follow the full grid:
+ * the ground stood up to 2.8 m over the formation at Mahim, 1.9 m near Malad.
+ */
+const LINE_BAND_CELLS = 2
+
+/** `heights` with every cell within `band` cells of the line set to the lowest of its 3 × 3 neighbours. */
+export function erodeAlongLine(heights: Int16Array, meta: TerrainMeta, line: readonly [number, number][], band: number): Int16Array {
+  const near = new Uint8Array(heights.length)
+  const cellOf = ([lon, lat]: readonly [number, number]) => [
+    Math.round(((lon - meta.west) / (meta.east - meta.west)) * (meta.width - 1)),
+    Math.round(((meta.north - lat) / (meta.north - meta.south)) * (meta.height - 1)),
+  ]
+  for (let i = 0; i < line.length; i++) {
+    // Every cell along each segment, a cell at a time.
+    const [ax, ay] = cellOf(line[i])
+    const [bx, by] = cellOf(line[Math.min(i + 1, line.length - 1)])
+    const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1)
+    for (let t = 0; t <= n; t++) {
+      const cx = Math.round(ax + ((bx - ax) * t) / n)
+      const cy = Math.round(ay + ((by - ay) * t) / n)
+      for (let y = cy - band; y <= cy + band; y++)
+        for (let x = cx - band; x <= cx + band; x++)
+          if (x >= 0 && y >= 0 && x < meta.width && y < meta.height) near[y * meta.width + x] = 1
+    }
+  }
+  const out = heights.slice()
+  for (let y = 0; y < meta.height; y++)
+    for (let x = 0; x < meta.width; x++) {
+      if (!near[y * meta.width + x]) continue
+      let low = heights[y * meta.width + x]
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy
+          if (xx >= 0 && yy >= 0 && xx < meta.width && yy < meta.height) low = Math.min(low, heights[yy * meta.width + xx])
+        }
+      out[y * meta.width + x] = low
+    }
+  return out
+}
+
+export async function loadHeightfield(projection: Projection, line: readonly [number, number][] = []): Promise<Heightfield> {
   const base = import.meta.env.BASE_URL
   const [meta, bin] = await Promise.all([
     fetch(`${base}terrain/meta.json`).then((r) => {
@@ -58,7 +102,12 @@ export async function loadHeightfield(projection: Projection): Promise<Heightfie
       return r.arrayBuffer()
     }),
   ])
-  const heights = new Int16Array(bin)
+  return heightfieldFrom(meta, bin, projection, line)
+}
+
+/** The heightfield from the baked files' contents (what loadHeightfield fetches), eroded along `line`. */
+export function heightfieldFrom(meta: TerrainMeta, bin: ArrayBuffer, projection: Projection, line: readonly [number, number][] = []): Heightfield {
+  const heights = erodeAlongLine(new Int16Array(bin), meta, line, LINE_BAND_CELLS)
 
   const sampleGeo = (lon: number, lat: number): number => {
     const fx = ((lon - meta.west) / (meta.east - meta.west)) * (meta.width - 1)
