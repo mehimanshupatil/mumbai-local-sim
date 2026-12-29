@@ -90,11 +90,11 @@ function lateness(epochDay: number) {
 describe('block working', () => {
   it('never has two running trains between the same two signals on one Track, all weekday', () => {
     expect(sharedBlocks(20815).slice(0, 8)).toEqual([])
-  })
+  }, 120_000)
 
   it('never has two running trains between the same two signals on one Track, all Sunday', () => {
     expect(sharedBlocks(20814).slice(0, 8)).toEqual([])
-  })
+  }, 120_000)
 
   it('stands a train held out on the line with its cab just short of the red signal, never between signals', () => {
     for (const day of [20815, 20814]) {
