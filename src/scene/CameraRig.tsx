@@ -21,6 +21,8 @@ import {
 import { baseOf } from './coach-model'
 import { simClock } from './sim-clock'
 import { poseAt, type TrainTrack } from './track-geometry'
+import { FLIGHT_MIN_M, planFlight } from './station-flight'
+import { loading } from '../loading/progress'
 
 /** Chase-cam geometry: behind and above the rake, whole train in frame. */
 const CHASE_BACK_M = 380
@@ -157,6 +159,8 @@ export function CameraRig({
   /** Where the lineside camera is planted, and for which service. */
   const linesideAnchor = useRef({ trainId: '', chainageM: 0 })
   const lastFocusRef = useRef<Focus>(focus)
+  /** The flight to a picked Station (station-flight.ts), and when it set off (the clock's elapsed seconds). */
+  const flight = useRef<{ plan: ReturnType<typeof planFlight>; startS: number } | null>(null)
   const yardRoads = useMemo(
     () => buildYardRoadTracks(network, projection, track, layout),
     [network, projection, track, layout],
@@ -225,12 +229,13 @@ export function CameraRig({
     [focus, timetables],
   )
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, clock }, delta) => {
     // Focus-change bookkeeping lives here, not in render — a discarded
     // concurrent render must not replay the station fly-in.
     if (lastFocusRef.current !== focus) {
       lastFocusRef.current = focus
       landed.current = false
+      flight.current = null
     }
     const ctl = controls.current
     if (!ctl) return
@@ -405,6 +410,31 @@ export function CameraRig({
       lookTarget.set(x, y, z)
       if (!landed.current) {
         ctl.enabled = false
+        // Far off, a flight: up and out, along the line, down onto the Station.
+        if (!flight.current && Math.hypot(ctl.target.x - x, ctl.target.z - z) > FLIGHT_MIN_M && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const plan = planFlight(
+            track,
+            { position: camera.position.toArray(), target: ctl.target.toArray() },
+            { position: desired.toArray(), target: lookTarget.toArray() },
+          )
+          flight.current = { plan, startS: clock.elapsedTime }
+          loading.fly()
+        }
+        const f = flight.current
+        if (f) {
+          const u = (clock.elapsedTime - f.startS) / f.plan.seconds
+          const p = f.plan.at(u)
+          camera.position.fromArray(p.position)
+          ctl.target.fromArray(p.target)
+          camera.lookAt(ctl.target)
+          if (u >= 1) {
+            flight.current = null
+            landed.current = true
+            ctl.enabled = true
+            loading.settle()
+          }
+          return
+        }
         camera.position.lerp(desired, damp)
         ctl.target.lerp(lookTarget, damp)
         camera.lookAt(ctl.target)
