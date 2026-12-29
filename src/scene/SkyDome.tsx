@@ -58,6 +58,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uMoonDir;
   uniform vec3 uAmbient;
   uniform float uSunUp;      // 0 sun below the horizon … 1 above
+  uniform float uTwilight;   // 0 … 1 through dawn and dusk: the band along the horizon toward the sun
   uniform float uDark;       // 0 day … 1 night dark enough for stars
   uniform float uCover;
   uniform float uGrey;
@@ -103,9 +104,19 @@ const fragmentShader = /* glsl */ `
     // The sun: disc, and a glow in its colour, both above the horizon only.
     float mu = dot(dir, uSunDir);
     float ang = acos(clamp(mu, -1.0, 1.0));
-    float sunDisc = 1.0 - smoothstep(uSunR * 0.85, uSunR, ang);
+    // Near the horizon the sun looks bigger and deeper orange, as a setting sun does.
+    float low = 1.0 - smoothstep(0.0, 0.2, uSunDir.y);
+    float sunR = uSunR * (1.0 + 1.2 * low);
+    float sunDisc = 1.0 - smoothstep(sunR * 0.85, sunR, ang);
     float sunGlow = exp(-ang * 9.0) * 0.45 + exp(-ang * 2.2) * 0.18;
     col += uSunColor * sunGlow * uSunUp;
+    // Dawn and dusk (#234): a wide warm band low along the horizon on the sun's
+    // side, there before it rises and after it sets, rosier higher up.
+    vec2 viewFlat = normalize(dir.xz + vec2(1e-5));
+    vec2 sunFlat = normalize(uSunDir.xz + vec2(1e-5));
+    float toward = max(dot(viewFlat, sunFlat), 0.0);
+    float band = uTwilight * (0.35 + 0.65 * toward * toward) * exp(-max(h, 0.0) * 7.0);
+    col += vec3(0.30, 0.14, 0.12) * uTwilight * toward * exp(-max(h, 0.0) * 3.0) * 0.25;
 
     // The moon: a lit sphere, its terminator from the sun's direction.
     float mAng = acos(clamp(dot(dir, uMoonDir), -1.0, 1.0));
@@ -137,9 +148,12 @@ const fragmentShader = /* glsl */ `
     float halo = exp(-mAng * 60.0) * 0.12 * uDark * smoothstep(-0.01, 0.02, h);
     vec3 sky = col + star + moon * (1.0 - cloud * 0.8) + vec3(0.75, 0.8, 0.9) * halo;
     sky = mix(sky, cloudCol, cloud * 0.92);
-    sky += uSunColor * sunDisc * uSunUp * (1.0 - cloud * 0.85) * 2.5;
     // Haze: the last few degrees above the horizon fade into the fog colour.
     sky = mix(uHorizon, sky, smoothstep(-0.005, 0.06, h));
+    // The twilight band lies over the haze too: orange right at the horizon.
+    sky = mix(sky, uSunColor, clamp(band * 0.8, 0.0, 0.85));
+    // The disc last, over the haze and the band, so a setting sun shows right down to the horizon.
+    sky += uSunColor * sunDisc * uSunUp * (1.0 - cloud * 0.85) * mix(2.5, 1.25, low) * step(0.0, h);
     gl_FragColor = vec4(sky, 1.0);
     // Behind everything drawn (the depth test is less-or-equal, cleared to 1).
     gl_FragDepth = 1.0;
@@ -162,6 +176,7 @@ export function SkyDome({ daylight, radius }: { daylight: Daylight; radius: numb
           uHorizon: { value: new Color() },
           uZenith: { value: new Color() },
           uSunDir: { value: new Vector3(0, 1, 0) },
+          uTwilight: { value: 0 },
           uSunColor: { value: new Color() },
           uMoonDir: { value: new Vector3(0, 1, 0) },
           uAmbient: { value: new Color() },
@@ -188,6 +203,7 @@ export function SkyDome({ daylight, radius }: { daylight: Daylight; radius: numb
   const e = daylight.sun.elevationDeg
   u.uSunUp.value = MathUtils.clamp((e + 1.5) / 3, 0, 1)
   u.uDark.value = MathUtils.clamp((-e - 6) / 8, 0, 1)
+  u.uTwilight.value = MathUtils.smoothstep(e, -11, -5) * (1 - MathUtils.smoothstep(e, 3, 9)) * (daylight.weather === 'rain' ? 0.3 : 1)
 
   const weather = daylight.weather
   const mesh = useRef<Mesh>(null)

@@ -4,6 +4,7 @@ import { formatSimTime } from '../sim/clock'
 import { SettingsMenu } from './SettingsMenu'
 import { SpeedControl } from './SpeedControl'
 import { StationClock } from './StationClock'
+import { TimeOfDay } from './TimeOfDay'
 import { useSimClock } from './use-sim-clock'
 
 /**
@@ -16,9 +17,11 @@ export function Header({ onFocus }: { onFocus: (f: Focus) => void }) {
     <header className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start gap-3 font-sans text-ink">
       <div className="pointer-events-auto flex items-stretch overflow-hidden rounded-board bg-surface shadow-board ring-1 ring-line">
         <div className="flex items-center gap-3 px-3 py-2">
-          <StationClock t={t} className="size-[52px] narrow:size-11" />
+          <TimeOfDay t={t}>
+            <StationClock t={t} className="size-[52px] narrow:size-11" />
+          </TimeOfDay>
           <div className="leading-none">
-            <div className="text-clock font-bold tracking-tight tabular-nums narrow:text-clock-sm" aria-label={`Time ${formatSimTime(t)}`}>
+            <div className="text-clock font-bold tracking-tight tabular-nums narrow:text-clock-sm" aria-hidden>
               {formatSimTime(t)}
             </div>
             <div className="mt-1.5">

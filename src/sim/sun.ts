@@ -6,7 +6,8 @@
  */
 
 import { clamp } from 'es-toolkit'
-import { dateOf } from './days'
+import * as SunCalc from 'suncalc'
+import { dateOf, IST_OFFSET_MIN, istSecondsAt } from './days'
 
 /** Churchgate–Dahanu's middle, near enough for the whole Route. */
 export const MUMBAI = { latDeg: 19.25, lonDeg: 72.85, utcOffsetH: 5.5 }
@@ -96,4 +97,13 @@ export function solarNoon(epochDay: number): number {
   let h = 12.5
   for (let i = 0; i < 3; i++) h -= solar(epochDay, h).hourAngle / RAD / 15
   return h
+}
+
+/** That day's sunrise and sunset over Mumbai, IST seconds since midnight (suncalc). */
+export function sunTimes(epochDay: number): { sunrise: number; sunset: number } {
+  // Noon IST that day: suncalc reads the calendar day from the instant given.
+  const noon = dateOf(epochDay).add(12 * 60 - IST_OFFSET_MIN, 'minute').toDate()
+  const times = SunCalc.getTimes(noon, MUMBAI.latDeg, MUMBAI.lonDeg)
+  // At 19° N the sun rises and sets every day of the year.
+  return { sunrise: istSecondsAt(times.sunrise!.getTime()), sunset: istSecondsAt(times.sunset!.getTime()) }
 }

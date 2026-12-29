@@ -8,7 +8,8 @@
  * day, near-white and hard at noon. The sim clock is the only time source,
  * so a 60× run sweeps the whole day visibly.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useInterval } from '@mantine/hooks'
 import { Color, MathUtils } from 'three'
 import { moonAt, sunAt, type SkyBody } from '../sim/sun'
 import type { Weather } from '../sim/weather'
@@ -43,6 +44,14 @@ export interface Daylight {
   weather: Weather
   /** How much thicker the haze is than on a clear day: the monsoon's short view. */
   hazeScale: number
+  /** The final colour grade over the frame (#234): each -1 to 1, 0 leaving it as drawn. */
+  grade: Grade
+}
+
+export interface Grade {
+  saturation: number
+  contrast: number
+  brightness: number
 }
 
 /** Cubic-Hermite smoothstep from a to b (three's), shared with Terrain's urban-tint falloff. */
@@ -65,11 +74,11 @@ function ramp(stops: [number, string][], e: number): Color {
 const SKY: [number, string][] = [
   [-18, '#050d1a'],
   [-12, '#0a1830'],
-  [-8, '#1b2b4f'],
-  [-4, '#3d4a78'],
-  [-1, '#7f6a88'],
-  [1.5, '#c48f80'],
-  [5, '#d6b49c'],
+  [-8, '#22325a'],
+  [-4, '#5a5f92'],
+  [-1, '#c48a86'],
+  [1.5, '#e8956a'],
+  [5, '#e4b493'],
   [12, '#b9cfdc'],
   [30, '#8fc0de'],
   [60, '#7db6dc'],
@@ -87,22 +96,62 @@ const SUN: [number, string][] = [
 /** Light from the whole sky: cool at night, violet in the blue hour, peach at sunrise, warm white by day. */
 const AMBIENT: [number, string][] = [
   [-18, '#4a5f88'],
-  [-8, '#5d6a9a'],
-  [-2, '#9a86a8'],
-  [3, '#e8c2a6'],
+  [-8, '#6470a2'],
+  [-2, '#c4a2a4'],
+  [3, '#f4bc8c'],
   [15, '#f4ead9'],
   [40, '#fff3e2'],
 ]
 /** The sky overhead: near black at night, deep blue through twilight, the day's blue. */
 const ZENITH: [number, string][] = [
   [-18, '#02060f'],
-  [-10, '#061230'],
-  [-4, '#1a2a5c'],
-  [0, '#2f4a86'],
+  [-10, '#0a1838'],
+  [-4, '#2f4a86'],
+  [0, '#4a6fae'],
   [8, '#3a6fb2'],
   [30, '#2c6cc0'],
 ]
 const MOONLIGHT = '#a9c4e6'
+
+/** A number along stops keyed by the sun's elevation, eased between them like `ramp`. */
+function rampN(stops: [number, number][], e: number): number {
+  if (e <= stops[0][0]) return stops[0][1]
+  for (let i = 1; i < stops.length; i++) {
+    const [e1, v1] = stops[i]
+    if (e <= e1) {
+      const [e0, v0] = stops[i - 1]
+      return MathUtils.lerp(v0, v1, smooth(e0, e1, e))
+    }
+  }
+  return stops[stops.length - 1][1]
+}
+
+/**
+ * The look of each part of the day (#234), as a grade over the frame: night
+ * cool and a touch flat, the blue hour clear, sunrise and sunset rich, the
+ * golden hours warm, midday crisp. The colours themselves come from the
+ * ramps above; this only sets how much they sing.
+ */
+const SATURATION: [number, number][] = [
+  [-14, 0.02],
+  [-6, 0.1],
+  [0, 0.22],
+  [6, 0.22],
+  [18, 0.16],
+  [40, 0.1],
+]
+const CONTRAST: [number, number][] = [
+  [-14, 0.06],
+  [-6, 0.05],
+  [0, 0.1],
+  [18, 0.12],
+  [40, 0.14],
+]
+const BRIGHTNESS: [number, number][] = [
+  [-14, 0],
+  [0, 0.02],
+  [40, 0.01],
+]
 
 /** A unit direction (scene: +x east, +y up, +z south) toward a body, times `r`. */
 function toward(b: SkyBody, r: number, minElevationDeg = -90): [number, number, number] {
@@ -156,9 +205,12 @@ export function computeDaylight(hour: number, epochDay: number, weather: Weather
   } else {
     sky.lerp(new Color(WINTER_HAZE), 0.25 * smooth(3, 25, e))
   }
-  const sunIntensity = 1.8 * smooth(-1, 35, e) + moonStrength * (1 - w)
+  const sunIntensity = 2.3 * smooth(-1, 35, e) + moonStrength * (1 - w)
   // Night is lifted well above black: a city's sky glow, so the streets and the railway read without a lamp.
-  const ambientIntensity = 0.58 + 0.06 * smooth(-10, 15, e)
+  // By day less of it, so the sun models the buildings: light and shade, not one even wash.
+  const ambientIntensity = 0.58 - 0.1 * smooth(5, 40, e)
+    // Twilight: the sun is down but the whole sky is lit, brighter than the night's glow.
+    + 0.3 * smooth(-10, -3, e) * (1 - smooth(2, 12, e))
 
   return {
     night,
@@ -178,13 +230,21 @@ export function computeDaylight(hour: number, epochDay: number, weather: Weather
     moonPos: toward(moon, 100),
     weather,
     hazeScale: rain ? 3.5 : 1,
+    // Under rain every look is muted: greyer, flatter.
+    grade: {
+      saturation: rampN(SATURATION, e) - (rain ? 0.22 : 0),
+      contrast: rampN(CONTRAST, e) * (rain ? 0.4 : 1),
+      brightness: rampN(BRIGHTNESS, e),
+    },
   }
 }
 
 /** The calendar day and hour the sim clock stands at (it runs on past midnight). */
 export function simDayAndHour(): { epochDay: number; hour: number } {
-  const days = Math.floor(simClock.t / 86_400)
-  return { epochDay: simClock.epochDay + days, hour: (simClock.t - days * 86_400) / 3600 }
+  // Mid-drag on the time of day, the light goes ahead of the trains (#234).
+  const t = simClock.preview ?? simClock.t
+  const days = Math.floor(t / 86_400)
+  return { epochDay: simClock.epochDay + days, hour: (t - days * 86_400) / 3600 }
 }
 
 /** Daylight for the current sim time, polled a few times a second. */
@@ -193,19 +253,19 @@ export function useSimDaylight(): Daylight {
     const { epochDay, hour } = simDayAndHour()
     return computeDaylight(hour, epochDay, weatherNow(epochDay))
   })
+  const last = useRef(-1)
+  // Often enough that a drag through the day looks fluid; nothing re-renders unless the light changed.
+  const poll = useInterval(() => {
+    const { epochDay, hour } = simDayAndHour()
+    const weather = weatherNow(epochDay)
+    const at = epochDay * 24 + hour + (weather === 'rain' ? 1e6 : 0)
+    if (Math.abs(at - last.current) < 0.001) return
+    last.current = at
+    setLight(computeDaylight(hour, epochDay, weather))
+  }, 100)
   useEffect(() => {
-    let last = -1
-    const id = setInterval(() => {
-      // Skip re-rendering the whole Canvas subtree while the clock is paused
-      // or barely moved (sub-second at 1x changes nothing visible).
-      const { epochDay, hour } = simDayAndHour()
-      const weather = weatherNow(epochDay)
-      const at = epochDay * 24 + hour + (weather === 'rain' ? 1e6 : 0)
-      if (Math.abs(at - last) < 0.001) return
-      last = at
-      setLight(computeDaylight(hour, epochDay, weather))
-    }, 250)
-    return () => clearInterval(id)
+    poll.start()
+    return poll.stop
   }, [])
   return light
 }

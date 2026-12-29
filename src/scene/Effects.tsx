@@ -1,5 +1,6 @@
 /**
- * Post-processing: anti-aliasing, bloom after dark, and a vignette.
+ * Post-processing: anti-aliasing, bloom after dark, the part of the day's
+ * colour grade (#234) and a vignette.
  *
  * No effect may sample scene depth. The Canvas runs a logarithmic depth
  * buffer (see Scene) because 124 km of coastal plain viewed from 190 km
@@ -9,7 +10,7 @@
  * There was a tilt-shift blur for a model-railway look; it blurred the top and
  * bottom of every close view, and the scene is meant to read clearly.
  */
-import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, Vignette } from '@react-three/postprocessing'
 import type { Daylight } from './daylight'
 
 /** Lights drawn unlit by tone mapping (headlights, a lit saloon) sit well
@@ -43,6 +44,9 @@ export function Effects({ daylight }: { daylight: Daylight }) {
       ) : (
         <></>
       )}
+      {/* The part of the day's look (#234): daylight.ts' grade. */}
+      <HueSaturation saturation={daylight.grade.saturation} />
+      <BrightnessContrast brightness={daylight.grade.brightness} contrast={daylight.grade.contrast} />
       <Vignette offset={0.32} darkness={0.34} />
     </EffectComposer>
   )
