@@ -98,6 +98,26 @@ describe('baked real timetable (WR Public Time Tables)', () => {
   // extraction reading a time out of an adjacent train's column. 66 such
   // services were shipping before #21, one of them covering 1.5 km in twelve
   // hours, and they were the largest single source of same-line overlap.
+  it('runs each train once: no train number has two runs through one stop within 2 minutes', () => {
+    // The same train printed in two PTTs (the main one and the Dahanu Road one)
+    // a minute apart at a stop or two must bake as one run, not two Rakes
+    // running on top of each other (#205).
+    const base = (id: string) => id.replace(/-\d+$/, '')
+    // A run carried on in another sheet meets its first piece only at the
+    // Station where one ends and the other starts (93033 at Virar): not twice.
+    const at = new Map<string, number>()
+    const twice: string[] = []
+    for (const svc of timetable.services)
+      svc.stops.forEach((stop, i) => {
+        if (i === 0 || i === svc.stops.length - 1) return
+        const key = `${base(svc.id)}|${svc.direction}|${stop.stationId}`
+        const seen = at.get(key)
+        if (seen !== undefined && Math.abs(seen - stop.t) <= 120) twice.push(`${svc.id} at ${stop.stationId}`)
+        else at.set(key, stop.t)
+      })
+    expect(twice.slice(0, 5)).toEqual([])
+  })
+
   it('has no service crawling the corridor on an impossible leg', () => {
     const offenders: string[] = []
     for (const svc of timetable.services) {
