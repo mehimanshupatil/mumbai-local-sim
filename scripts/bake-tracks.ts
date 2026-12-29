@@ -34,6 +34,7 @@ import { PLATFORM_NOSE_OFFSET_M, trackLateralAtChainage } from '../src/scene/rak
 import { rakeLengthM } from '../src/scene/rake-coaches'
 import { corridorLocator, platformOutlines, type PlatformOutline } from '../src/scene/railway-context'
 import { TERMINAL_ROADS } from '../src/data/terminal-roads'
+import { ADDED_RAILS } from '../src/data/added-rails'
 import { stopKey, stopMarks } from '../src/scene/stop-marks'
 import { buildRealDay, possibleTurns, type RealService } from '../src/sim/turnback'
 import { buildTrainTrack, poseAt, type TrainTrack } from '../src/scene/track-geometry'
@@ -602,7 +603,16 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
     lines: [],
     ...yardRoads(network, projection),
   }
-  const baked = bakedCentrelines()
+  const all = bakedCentrelines()
+  // Our own crossovers for crossing over (src/data/added-rails.ts) carry no Line's own path: only transferPaths takes them.
+  const ours = ADDED_RAILS.filter((r) => r.transfersOnly).map((r) => r.points.map((q) => projection.toScene(q)) as [Point, Point])
+  const alongOurs = (p: Point) =>
+    ours.some(([a, b]) => {
+      const ab = [b[0] - a[0], b[1] - a[1]]
+      const t = ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (ab[0] ** 2 + ab[1] ** 2)
+      return t > 0.05 && t < 0.95 && Math.hypot(a[0] + ab[0] * t - p[0], a[1] + ab[1] * t - p[1]) < 0.6
+    })
+  const baked = all.filter((sg) => !(alongOurs(sg.a) && alongOurs(sg.b)))
   const paths = linePaths(network, centre, { segments: baked, near: indexSegments(baked, 50) }, layout)
   layout.lines = [...paths.lines, ...harbourPaths(network, centre, projection, paths.lines)]
   layout.lineDetail = paths.detail
@@ -610,7 +620,7 @@ export function bake(): { layout: TrackLayout; report: SectionReport[] } {
   const outlines = platformOutlines(decodeContext(readFileSync(RAILWAY)), projection, corridorLocator(centre), network)
   layout.turnbacks = turnbackPaths(network, centre, bakedRails, layout, outlines)
   layout.roads = terminalRoads(network, centre, bakedRails, layout, outlines)
-  layout.transfers = transferPaths(network, centre, bakedRails, layout)
+  layout.transfers = transferPaths(network, centre, { segments: all, near: indexSegments(all, 50) }, layout)
   return { layout, report }
 }
 
