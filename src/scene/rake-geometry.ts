@@ -7,6 +7,7 @@
 import type { NetworkData } from '../data/network-types'
 import { offsetInSection, sectionIndexAt, spanAt, type TrackLayout } from '../data/track-layout'
 import { trackForLine } from '../sim/lines'
+import { CROSSOVER_M } from '../sim/line-switch'
 import { PLATFORM_LENGTH_M } from './config'
 import type { Projection } from './projection'
 import { rakeLengthM } from './rake-coaches'
@@ -217,6 +218,45 @@ export function turnbackPiece(layout: TrackLayout, stationId: string, from: numb
 /** A train running into a terminal road from Line `line`, or out of it onto `line` (TrackLayout.roads). */
 export function roadPiece(layout: TrackLayout, stationId: string, road: string, way: 'in' | 'out', line: number, cars: number): PathPiece | null {
   return pieces(layout).get(`road:${stationId}:${road}:${way}:${line}:${cars}`) ?? null
+}
+
+const switchIndex = new WeakMap<TrackLayout, Map<string, PathPiece[]>>()
+/**
+ * A train crossing over to the other Line of its direction for a stretch
+ * (src/sim/line-switch.ts, #205): a piece per stretch, out of its own Line's
+ * lateral into the other's over CROSSOVER_M at each end, eased; its own Line
+ * either side. Cached per Service.
+ */
+export function switchPieces(
+  layout: TrackLayout,
+  id: string,
+  booked: number,
+  switches: readonly { fromM: number; toM: number; lineId: number }[] | null,
+): PathPiece[] {
+  if (!switches || !switches.length) return []
+  let index = switchIndex.get(layout)
+  if (!index) switchIndex.set(layout, (index = new Map()))
+  let out = index.get(id)
+  if (out) return out
+  const stepM = layout.lineDetail?.stepM ?? 5
+  const ease = (x: number) => {
+    const t = Math.max(0, Math.min(1, x))
+    return t * t * (3 - 2 * t)
+  }
+  out = switches.map((sw) => {
+    const fromK = Math.floor((sw.fromM - CROSSOVER_M) / stepM)
+    const toK = Math.ceil((sw.toM + CROSSOVER_M) / stepM)
+    const path = new Float32Array(toK - fromK + 1)
+    for (let k = fromK; k <= toK; k++) {
+      const c = k * stepM
+      const w = Math.min(ease((c - sw.fromM) / CROSSOVER_M + 0.5), ease((sw.toM - c) / CROSSOVER_M + 0.5))
+      const own = trackLateralAtChainage(layout, booked, c)
+      path[k - fromK] = own + (trackLateralAtChainage(layout, sw.lineId, c) - own) * w
+    }
+    return { fromK, path, below: booked, above: booked }
+  })
+  index.set(id, out)
+  return out
 }
 
 /** Where a terminal road's train stands with its cab: the road's nose, by chainage (TrackLayout.roads). */

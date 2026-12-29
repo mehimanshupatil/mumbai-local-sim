@@ -12,6 +12,7 @@ import { syntheticScheduler } from './sim/scheduler'
 import { faceTracksByStation } from './sim/platforms'
 import { buildTimetable, type Timetable } from './sim/simulate'
 import { buildRealDay, type RealService } from './sim/turnback'
+import { planLineSwitches } from './sim/line-switch'
 import { terminiOf } from './sim/terminal-roads'
 import { TERMINAL_ROADS } from './data/terminal-roads'
 import { isHoliday } from './data/holidays'
@@ -39,6 +40,17 @@ const syntheticExpresses: Timetable[] = syntheticScheduler(network)
   .filter((def) => def.serviceType === 'express')
   .map((def) => buildTimetable(network, def))
 
+// Where a later train would catch an earlier one on its Line out on the open
+// line, one of them crosses over to the other Line of its direction for that
+// stretch (src/sim/line-switch.ts, #205).
+function crossedOver(day: Timetable[]): Timetable[] {
+  const switches = planLineSwitches(network, day)
+  return day.map((tt) => {
+    const own = switches.get(tt.def.id)
+    return own ? { ...tt, switches: own } : tt
+  })
+}
+
 /**
  * Every Service of every day at once: for what is the same whichever day it
  * is (the platform faces, the stop marks), never for running trains, since a
@@ -57,7 +69,7 @@ export function timetablesFor(epochDay: number): Timetable[] {
   const kind = dayKind(epochDay, isHoliday)
   const key = dayKey(kind)
   let out = byKind.get(key)
-  if (!out) byKind.set(key, (out = [...buildDay(servicesOn(realServices, kind)), ...syntheticExpresses]))
+  if (!out) byKind.set(key, (out = crossedOver([...buildDay(servicesOn(realServices, kind)), ...syntheticExpresses])))
   return out
 }
 
