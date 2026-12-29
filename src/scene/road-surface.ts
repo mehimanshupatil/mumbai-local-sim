@@ -14,6 +14,9 @@ const f = (n: number) => n.toFixed(4)
 const FADE: [number, number] = [0.06, 0.25]
 /** How much of the concrete texture's contrast shows. */
 const CONCRETE_CONTRAST = 0.85
+/** How much darker a lane's wheel paths are, and the share of slabs patched with asphalt (#116). */
+const WHEEL_DARK = 0.1
+const PATCH_SHARE = 0.05
 /** How much darker a slab joint is. */
 const JOINT_DARK = 0.45
 /** Most lanes a side the shader draws lines between. */
@@ -90,6 +93,7 @@ export function roadSurface(material: MeshStandardMaterial): MeshStandardMateria
         float rLine(float x, float c, float w, float px) {
           return 1.0 - smoothstep(w * 0.5 - px * 0.5, w * 0.5 + px * 0.5, abs(x - c));
         }
+        float rHash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
         // On for the first d of every p along y.
         float rDash(float y, float d, float p, float py) {
           float t = mod(y, p);
@@ -118,6 +122,23 @@ export function roadSurface(material: MeshStandardMaterial): MeshStandardMateria
             float lx = mod(x + hw + jw * 0.5, 2.0 * hw / lanes);
             if (abs(x) < hw - 0.1) joint = max(joint, 1.0 - smoothstep(jw, jw + px, lx));
             diffuseColor.rgb *= 1.0 - ${f(JOINT_DARK)} * joint * near;
+            // Worn (#116): each lane's two wheel paths darkened by tyres and drips, unevenly along the
+            // road; and here and there a slab cut out and filled with asphalt, a dark patch in it.
+            float lw = 2.0 * hw / lanes;
+            float inLane = mod(x + hw, lw) - lw * 0.5;
+            float wheels = max(rLine(inLane, -0.85, 0.55, px), rLine(inLane, 0.85, 0.55, px));
+            float drip = rLine(inLane, 0.0, 0.35, px);
+            float along = 0.55 + 0.45 * sin(y * 0.11 + rHash(vec2(floor(y / 40.0), lanes)) * 6.28);
+            diffuseColor.rgb *= 1.0 - near * along * (${f(WHEEL_DARK)} * wheels + ${f(WHEEL_DARK * 0.6)} * drip);
+            vec2 cell = vec2(floor((x + hw) / lw), floor((y + jw * 0.5) / ${f(ROAD_KIT.slab)}));
+            if (rHash(cell + vec2(vRoad.z * 3.1, 7.0)) < ${f(PATCH_SHARE)}) {
+              vec2 r = vec2(rHash(cell + 1.3), rHash(cell + 2.7));
+              vec2 c = vec2(mod(x + hw, lw) / lw, mod(y + jw * 0.5, ${f(ROAD_KIT.slab)}) / ${f(ROAD_KIT.slab)});
+              vec2 lo = 0.08 + r * 0.4;
+              vec2 hi = lo + 0.25 + vec2(rHash(cell + 4.1), rHash(cell + 5.9)) * 0.3;
+              float inside = step(lo.x, c.x) * step(c.x, hi.x) * step(lo.y, c.y) * step(c.y, hi.y);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.265, 0.255), inside * near * 0.9);
+            }
           }
           else if (abs(code - (${f(ROAD_CODE.paving)})) < 0.5) diffuseColor.rgb *= rSurface(uPaving, vec2(x, y) / uSurfaceSize.y);
           if (near > 0.0 && code > -0.5) {

@@ -1,0 +1,23 @@
+{
+  "_": "Written by scripts/rooftops/kit.py (pnpm bake:rooftops).",
+  "pieces": {
+    "tank": {
+      "x": 1.15,
+      "y": 1.094,
+      "height": 1.35,
+      "tris": 196
+    },
+    "stair-head": {
+      "x": 3.0,
+      "y": 3.6,
+      "height": 2.64,
+      "tris": 24
+    },
+    "tower-head": {
+      "x": 4.6,
+      "y": 5.6,
+      "height": 5.4,
+      "tris": 56
+    }
+  }
+}
