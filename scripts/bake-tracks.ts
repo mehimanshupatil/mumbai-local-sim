@@ -967,6 +967,12 @@ const ROAD_BUFFER_SHORT_M = 8
 /** ...and back, a step at a time and at most this many, to where its first coach stands clear of every other rail: its cab and this far behind it. */
 const ROAD_CAB_STEPS = 12
 const ROAD_CAB_CLEAR_M = 20
+/**
+ * ...by this more than two coaches need: the paths a train is drawn along are
+ * smoothed, off the rails by up to this where a lead curves away (#247:
+ * Borivali's bay 1, 3.8 m from bay 2's way in on the rails, 3.65 m as drawn).
+ */
+const ROAD_CAB_MARGIN_M = 0.15
 /** How far back along a road its path in starts from where the cab stops, its rails followed for it. */
 const ROAD_REACH_M = 3000
 /** How far past its new front a train leaving a road may run before it is on its own Line. */
@@ -1099,11 +1105,11 @@ function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRai
       }
       let noseM = d > 0 ? Math.min(far - ROAD_NOSE_SHORT_M, railEnd - ROAD_BUFFER_SHORT_M) : Math.max(far + ROAD_NOSE_SHORT_M, railEnd + ROAD_BUFFER_SHORT_M)
       // Back from any other rail its cab would stand across (#246: Borivali's
-      // bay 1 ends where bay 2's way in leaves the Down slow, 3.3 m across).
+      // bay 1 ends where bay 2's way in leaves the Down slow).
       const crowded = (m: number) =>
         [0, ROAD_CAB_CLEAR_M].some((back) => {
           const k = kOf(m - d * back)
-          return railsAt(centre, baked, k).some((o) => Math.abs(o - onRoad(k)) > 0.3 && Math.abs(o - onRoad(k)) < PASS_CLEAR_M)
+          return railsAt(centre, baked, k).some((o) => Math.abs(o - onRoad(k)) > 0.3 && Math.abs(o - onRoad(k)) < PASS_CLEAR_M + ROAD_CAB_MARGIN_M)
         })
       // (Only a rail coming in across it: one beside it all the way is a neighbour OSM draws close.)
       const clearAt = Array.from({ length: ROAD_CAB_STEPS + 1 }, (_, n) => noseM - d * n * LINE_DETAIL_STEP_M).find((m) => !crowded(m))
