@@ -102,6 +102,13 @@ export function blockBoundaries(network: NetworkData): number[] {
 export interface Signalling {
   signals: SignalAt[]
   noses: StopNose[]
+  /**
+   * Where each way out of a terminal road joins its Line, and each way in
+   * leaves it, keyed `station:road:way:line:cars` (src/scene/road-clearance.ts'
+   * roadJoins): on the road side of there a train is on none of the Line's
+   * blocks (#247).
+   */
+  roadJoins?: Map<string, number>
 }
 
 interface Context {
@@ -112,6 +119,7 @@ interface Context {
   signals: Map<string, number[]>
   /** Where a train on a Line stops its cab, from the Station: `station:line:direction`. */
   nose: Map<string, number>
+  roadJoins: Map<string, number>
 }
 
 function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
@@ -192,6 +200,16 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   // The block of each segment between boundaries, on each Track it is on there
   // (both, where it crosses over between Lines): between which two signals of
   // that Track its cab is.
+  // On a terminal road, short of where its way out joins its Line (or past
+  // where its way in leaves it), it is on none of the Line's blocks (#247: one
+  // leaving Borivali's bays held the Up slow's platform, 0.8-1.4 km from where
+  // it joins it, against the trains starting there; one running in, the Down
+  // slow's, against the trains calling).
+  const cars = tt.def.cars ?? 12
+  const joinOut = held && !harbour && tt.roads?.from ? ctx.roadJoins.get(`${stops[0].id}:${tt.roads.from}:out:${tt.def.lineId}:${cars}`) : undefined
+  const leaveIn = held && !harbour && tt.roads?.to ? ctx.roadJoins.get(`${stops[stops.length - 1].id}:${tt.roads.to}:in:${tt.def.lineId}:${cars}`) : undefined
+  const firstLeg = stop.indexOf(1)
+  const lastLeg = stop.lastIndexOf(stops.length - 2)
   const block: string[][] = []
   for (let k = 0; k + 1 < at.length; k++) {
     const tracks = new Set<number>()
@@ -206,9 +224,18 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
           tracks.add(trackForLineAt(network.sections, sw.lineId, edge, network.railShares))
           tracks.add(trackForLineAt(network.sections, tt.def.lineId, edge, network.railShares))
         }
-    const mid = (drawnAt[k] + drawnAt[k + 1]) / 2
+    let mid = (drawnAt[k] + drawnAt[k + 1]) / 2
+    let onRoad = false
+    if (joinOut !== undefined && k < firstLeg) {
+      if (sign * (drawnAt[k + 1] - joinOut) <= 0) onRoad = true
+      else if (sign * (drawnAt[k] - joinOut) < 0) mid = (joinOut + drawnAt[k + 1]) / 2
+    }
+    if (leaveIn !== undefined && k >= lastLeg) {
+      if (sign * (drawnAt[k] - leaveIn) >= 0) onRoad = true
+      else if (sign * (drawnAt[k + 1] - leaveIn) > 0) mid = (drawnAt[k] + leaveIn) / 2
+    }
     block.push(
-      [...tracks]
+      onRoad ? [] : [...tracks]
         .sort((x, y) => x - y)
         .map((tr) => {
           const list = ctx.signals.get(`${tr}:${sign}`)
@@ -218,7 +245,8 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   }
   const tr0 = trackForLineAt(network.sections, lineOf(stops[0].chainageM), stops[0].chainageM, network.railShares)
   const list0 = ctx.signals.get(`${tr0}:${sign}`)
-  const first = harbour || !held ? [] : list0 ? [`${tr0}:${sign}:${sortedIndex(list0, drawnAt[0])}`] : []
+  // Standing on a terminal road, it is on no Line's block until it joins one.
+  const first = harbour || !held || joinOut !== undefined ? [] : list0 ? [`${tr0}:${sign}:${sortedIndex(list0, drawnAt[0])}`] : []
   return { tt, at, stop, arrive, depart, pass, speed, first, block }
 }
 
@@ -252,6 +280,7 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[], sig
     bounds: blockBoundaries(network),
     signals,
     nose: new Map(signalling.noses.map((n) => [`${n.stationId}:${n.lineId}:${n.direction}`, n.nose])),
+    roadJoins: signalling.roadJoins ?? new Map(),
   }
   // The synthetic long-distance expresses are not the PTT's and have no paths of
   // their own among the locals: they run as booked, outside block working.
