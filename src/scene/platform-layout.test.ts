@@ -191,4 +191,29 @@ describe('the platform kit on a platform', () => {
     const grey = network.stations.find((st) => !blue.includes(st))!
     expect([...paints(grey.id)]).toEqual(['roof'])
   })
+
+  it('under a ridge shed, has its bays and columns in place of its own roof, and hangs its boards from its tie', () => {
+    const kit = { ...KIT, shed: { bay: 6, span: 16, gap: [5, 16] as [number, number], inset: 0.5 }, hung: { 'number-sign': 0.635, 'indicator-1': 2.4, 'indicator-2': 2.4, 'train-board': 2.9, clock: 1.1 } }
+    const own = dressPlatform(ISLAND, 'dadar', '4;5', kit, FACES, BOTH)!
+    // A gap 120–140 m along, where a bridge's deck crosses.
+    const d = dressPlatform(ISLAND, 'dadar', '4;5', kit, FACES, BOTH, [], undefined, (s) => (s > 120 && s < 140 ? null : [7, 9]))!
+    expect(d.placements.filter((p) => p.piece.startsWith('canopy-bay'))).toHaveLength(0)
+    for (const piece of ['canopy-column', 'canopy-fan', 'roundel', 'canopy-board']) expect(count(d, piece), piece).toHaveLength(0)
+    const bays = count(d, 'shed-ridge-bay')
+    // The bays from 41 m every 6 m: the four whose middles fall in the gap (122–140 m) are left out.
+    expect(bays.length).toBe(own.placements.filter((p) => p.piece.startsWith('canopy-bay')).length - 4)
+    expect(count(d, 'shed-ridge-column')).toHaveLength(bays.length)
+    for (const b of bays) {
+      // Off the middle toward the wider reach (east, +x), stretched to both.
+      expect(b.x).toBeCloseTo(1, 5)
+      expect(b.scaleX * 16).toBeCloseTo(16, 5)
+    }
+    const boards = d.placements.filter((p) => kit.hung[p.piece as keyof typeof kit.hung])
+    expect(boards.length).toBeGreaterThan(4)
+    expect(count(d, 'shed-ridge-hanger')).toHaveLength(boards.length)
+    for (const b of boards) {
+      expect(-b.z < 120 || -b.z > 140, `${b.piece} at ${-b.z}`).toBe(true)
+      expect(b.beside).toBeDefined()
+    }
+  })
 })

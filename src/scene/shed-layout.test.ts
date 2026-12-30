@@ -3,16 +3,17 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { network } from '../app-data'
 import { decodeContext } from '../data/context'
-import { inside, type PlatformKitInfo, type Pt } from './platform-layout'
+import { at, inside, right, spine, type PlatformKitInfo, type Pt } from './platform-layout'
 import { createProjection } from './projection'
 import { corridorLocator, footbridgeWays, osmRails, platformOutlines } from './railway-context'
-import { SHED_STYLE, trainSheds, type ShedKitInfo } from './shed-layout'
+import { SHED_STYLE, shedReach, trainSheds, type ShedKitInfo } from './shed-layout'
 import { buildTrainTrack } from './track-geometry'
 import { stationBridges, type FobKitInfo } from './fob-layout'
 import type { StationKitInfo } from './platform-layout'
 
 // The train sheds (#267): Bandra's iron arches over the tracks between its
-// platforms, from columns along their edges.
+// platforms, from columns along their edges; Churchgate's steel truss shed
+// over platforms and tracks alike.
 const root = join(__dirname, '../..')
 const KIT = JSON.parse(readFileSync(join(root, 'public/models/platform/kit.json'), 'utf8')) as PlatformKitInfo
 const SHED = KIT.shed as ShedKitInfo
@@ -97,7 +98,39 @@ describe('the train sheds on the real Stations', () => {
   const footbridges = decodeContext(readFileSync(join(root, 'public/context/footbridges.pbf')))
   const bridges = stationBridges(platforms, rails, footbridgeWays(footbridges, projection), read<FobKitInfo>('public/models/fob/kit.json'), read<StationKitInfo>('public/models/station/kit.json'))
 
-  for (const [id, style] of Object.entries(SHED_STYLE)) {
+  for (const [id, style] of Object.entries(SHED_STYLE).filter(([, st]) => st === 'ridge')) {
+    it(`roofs ${id}'s platforms and tracks alike, each platform's roof meeting its neighbours' over the track between, its columns clear of a coach`, () => {
+      const rings = platforms.filter((p) => p.stationId === id).map((p) => p.ring)
+      const decks = bridges.filter((b) => b.line.stationId === id).map((b) => b.dressing.ends)
+      expect(rings.length).toBeGreaterThanOrEqual(4)
+      let meeting = 0
+      rings.forEach((ring, i) => {
+        const sp = spine(ring)
+        const reach = shedReach(rings, i, SHED, decks)
+        // Along the middle, away from any deck.
+        const s = [0.35, 0.5, 0.65].map((f) => f * sp[sp.length - 1].s).find((x) => reach(x))
+        expect(s, `${style} over platform ${i}`).toBeDefined()
+        const q = at(sp, s!)
+        const [l, r] = reach(s!)!
+        for (const [side, out] of [[-1, l], [1, r]] as const) {
+          expect(out).toBeGreaterThanOrEqual(q.w / 2 - 1e-6)
+          if (out > q.w / 2 + 0.5) {
+            meeting++
+            // Its eaves over the middle of the track: a rail about as far beyond as the platform's edge is short of it.
+            const n = right(q.d).map((v) => v * side) as Pt
+            const eaves: Pt = [q.c[0] + n[0] * out, q.c[1] + n[1] * out]
+            expect(Math.min(...rails.map((rl) => toLine(eaves, rl)))).toBeLessThan(2.5)
+          }
+        }
+        const plinth = 0.4
+        expect(Math.min(...rails.map((rl) => toLine(q.c, rl))) - plinth).toBeGreaterThan(1.85)
+      })
+      // A track between each two neighbours, roofed from both sides.
+      expect(meeting).toBeGreaterThanOrEqual(2 * (rings.length - 2))
+    })
+  }
+
+  for (const [id, style] of Object.entries(SHED_STYLE).filter(([, st]) => st === 'arch')) {
     it(`roofs ${id}'s tracks between its platforms, its columns on them and clear of a coach`, () => {
       const rings = platforms.filter((p) => p.stationId === id).map((p) => p.ring)
       const decks = bridges.filter((b) => b.line.stationId === id).map((b) => b.dressing.ends)

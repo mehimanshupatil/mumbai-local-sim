@@ -39,7 +39,10 @@
 #   shed-arch-bay, shed-arch-end, shed-arch-column  Bandra's arched train shed:
 #                  a bay of it SPAN across (the sim stretches it from platform to
 #                  platform), a run's end with its fanned rib and hood, its column
-#   shed-ridge-bay, shed-ridge-column  Churchgate's steel truss shed, the same way
+#   shed-ridge-bay, shed-ridge-column  Churchgate's steel truss shed: a gable over
+#                  each platform from its middle row of columns, stretched to the
+#                  tracks' middles either side; shed-ridge-hanger carries a hung
+#                  board's rods up to its tie
 #   train-board    the multiline display board: ROWS LED panels between blue
 #                  bands (train_board_face -y, train_board_back +y: the sim's)
 # The signs follow Indian Railways' published standards (layout.json says which).
@@ -821,6 +824,26 @@ def shed_ridge_bay():
             # Diagonals falling toward the middle, as a Pratt truss's.
             inner, outer = (xs[i + 1], x) if x < 0 else (x, xs[i + 1])
             b.beam('shed_steel', (outer, ym, ridge_z(outer) - 0.08), (inner, ym, G['TIE']), 0.06, 0.06)
+    # Tube lights in rows along the shed, hung from the tie (TUBES across each side, out from the column).
+    tl = C['TUBE_LENGTH'] / 2
+    for f in G['TUBES']:
+        for side in (-1, 1):
+            x = side * f * hw
+            b.box('steel', (x - 0.01, ym - 0.01, G['TIE'] - 0.5), (x + 0.01, ym + 0.01, G['TIE']))
+            b.box('tube', (x - 0.025, ym - tl, G['TIE'] - 0.54), (x + 0.025, ym + tl, G['TIE'] - 0.5))
+    return b
+
+def shed_ridge_hanger():
+    """Under the shed, a hung board's own short rods reach a channel at the
+    platform roof's chord height (where they would meet its truss), hung on two
+    long rods from the shed's tie: 1 m wide (the sim stretches it to the board),
+    on the truss's line (y = 0), centred where the board hangs."""
+    b = Build()
+    G = SH['RIDGE']
+    z = chord_z(HANG_X)
+    b.box('shed_steel', (-0.5, -0.04, z - 0.06), (0.5, 0.04, z + 0.12))
+    for x in (-0.48, 0.48):
+        b.box('shed_steel', (x - 0.012, -0.012, z + 0.12), (x + 0.012, 0.012, G['TIE']))
     return b
 
 def shed_ridge_column():
@@ -861,6 +884,7 @@ PIECES = [
     ('shed-arch-column', shed_arch_column),
     ('shed-ridge-bay', shed_ridge_bay),
     ('shed-ridge-column', shed_ridge_column),
+    ('shed-ridge-hanger', shed_ridge_hanger),
 ]
 
 # ---------------------------------------------------------------- write
@@ -1118,6 +1142,9 @@ kit = {
     'secondaryWidth': L['SECONDARY_BOARD']['WIDTH'],
     'platform': {k: v for k, v in L['PLATFORM'].items() if not k.startswith('_')},
     'shed': {'bay': SH['BAY'], 'span': SH['SPAN'], 'gap': SH['GAP'], 'inset': SH['ARCH']['IN'], 'spring': SH['ARCH']['SPRING'], 'eaves': SH['RIDGE']['EAVES']},
+    # How wide each board hung from the roof is: under a shed, its hanger is stretched to it.
+    'hung': {'number-sign': L['NUMBER_SIGN']['SIZE'], 'indicator-1': L['INDICATOR']['WIDTH'], 'indicator-2': L['INDICATOR']['WIDTH'],
+             'train-board': L['TRAIN_BOARD']['WIDTH'], 'clock': L['CLOCK']['WIDTH']},
 }
 json.dump(kit, open(os.path.join(SIM, 'kit.json'), 'w'), indent=1)
 json.dump(kit, open(os.path.join(OUT, 'kit.json'), 'w'), indent=1)
