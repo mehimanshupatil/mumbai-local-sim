@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRails, withAddedRails, type Built, type P, type Way } from './rail-build'
+import { buildRails, CUT_GAP_M, withAddedRails, withCuts, type Built, type P, type Way } from './rail-build'
 
 const profile = { gauge: 1.676, headHalf: 0.036, flangeway: 0.044 }
 const line = (a: P, b: P, n = 10): P[] => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n])
@@ -173,5 +173,19 @@ describe('rails built from the OSM centrelines', () => {
     expect(b.turnouts).toHaveLength(2)
     expect(unexplainedEnds(b, [[0, 200], [0, -200], [5, 200], [5, -200]])).toEqual([])
     expect(() => withAddedRails(lines, [{ service: 'crossover', points: [[2, 30], [5, -30]] }])).toThrow(/on no running line/)
+  })
+
+  // Where OSM runs a track on that really ends (src/data/added-rails.ts'
+  // CUT_RAILS: Virar's platforms 2 and 3), it is cut there, a buffer stop each side.
+  it('a cut ends a track at a buffer stop, keeping what lies beyond as a track of its own', () => {
+    const lines: Way[] = [{ points: line([0, -200], [0, 200], 4), service: 'siding' }]
+    const { ways, stops } = withCuts(lines, [[0.2, 50]])
+    expect(ways).toHaveLength(2)
+    expect(ways[0].points.at(-1)).toEqual([0, 50])
+    expect(ways[1].points[0]).toEqual([0, 50 + CUT_GAP_M])
+    expect(stops).toEqual([[0, 50], [0, 50 + CUT_GAP_M]])
+    const b = buildRails(ways, profile, { stops })
+    expect(b.buffers.map((s) => s.z).sort((x, y) => x - y)).toEqual([-200, 50, 50 + CUT_GAP_M, 200])
+    expect(() => withCuts(lines, [[3, 50]])).toThrow(/on no rail/)
   })
 })

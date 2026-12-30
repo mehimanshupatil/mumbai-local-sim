@@ -14,8 +14,8 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeContext } from '../src/data/context'
 import type { NetworkData } from '../src/data/network-types'
-import { ADDED_RAILS } from '../src/data/added-rails'
-import { buildRails, cumulative, withAddedRails, type P } from '../src/data/rail-build'
+import { ADDED_RAILS, CUT_RAILS } from '../src/data/added-rails'
+import { buildRails, cumulative, withAddedRails, withCuts, type P } from '../src/data/rail-build'
 import { encodeBlock, BLOCK_M, CHUNK_M, type RailsIndex, type Block } from '../src/data/rails-blocks'
 import { createProjection } from '../src/scene/projection'
 import { corridorLocator, osmRailWays, platformOutlines } from '../src/scene/railway-context'
@@ -31,14 +31,21 @@ const network = JSON.parse(readFileSync(resolve(ROOT, 'src/data/western.json'), 
 const projection = createProjection(network)
 const railway = decodeContext(readFileSync(resolve(ROOT, 'public/context/railway.pbf')))
 // OSM's rails, and the few of our own (src/data/added-rails.ts) laid in among them.
-const ways = withAddedRails(
-  osmRailWays(railway, projection),
-  ADDED_RAILS.map((r) => ({ service: r.service, ontoSidings: r.ontoSidings, points: r.points.map((q) => projection.toScene(q) as P) })),
+const cut = withCuts(
+  withAddedRails(
+    osmRailWays(railway, projection),
+    ADDED_RAILS.map((r) => ({ service: r.service, ontoSidings: r.ontoSidings, points: r.points.map((q) => projection.toScene(q) as P) })),
+  ),
+  CUT_RAILS.map((c) => projection.toScene(c.at) as P),
 )
+const ways = cut.ways
 // Where the railway ends besides its sidings: OSM's buffer stops, and the platforms a terminal road runs into.
-const stops = decodeContext(readFileSync(resolve(ROOT, 'public/context/buffers.pbf'))).features.flatMap((f) =>
-  f.geometry.type === 'Point' ? [projection.toScene(f.geometry.coordinates as [number, number]) as P] : [],
-)
+const stops = [
+  ...decodeContext(readFileSync(resolve(ROOT, 'public/context/buffers.pbf'))).features.flatMap((f) =>
+    f.geometry.type === 'Point' ? [projection.toScene(f.geometry.coordinates as [number, number]) as P] : [],
+  ),
+  ...cut.stops,
+]
 const platforms = platformOutlines(railway, projection, corridorLocator(buildTrainTrack(network, projection, 0)), network).map((p) => p.ring as P[])
 
 const t0 = performance.now()
