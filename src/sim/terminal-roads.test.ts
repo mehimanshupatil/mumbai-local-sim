@@ -82,6 +82,15 @@ describe('the roads at a terminus', () => {
     expect(plan.toRoad.get('a')).toBe('2')
   })
 
+  it('keeps a road for a train leaving it until it is out of the throat, where a train with no road has its own platform (#247)', () => {
+    // One leaves road 1 at 8:00; the next runs in 90 s later, while the first is still on the road's lead.
+    const runs = [run('d', 'out', 8 * H), run('a', 'in', 8 * H + 90)]
+    expect(planTermini(runs, any, [terminus()]).toRoad.get('a')).toBe('1')
+    const plan = planTermini(runs, any, [terminus({ ownLine: true })])
+    expect(plan.fromRoad.get('d')).toBe('1')
+    expect(plan.toRoad.get('a')).toBe('2')
+  })
+
   it('turns a Rake round on a road too short for it only while the platform its tail stands across is free', () => {
     const short = terminus({ roads: ['1'], ownLine: true, ways: [{ road: '1', ...both, fouls: new Map([[12, [1]]]) }] })
     const turn = [run('a', 'in', 8 * H), run('a2', 'out', 8 * H + 900)]
