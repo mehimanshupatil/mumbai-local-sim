@@ -20,6 +20,7 @@ import { signalChainages, type StopNose } from './sim/signal-chainages'
 import stopNosesJson from './data/stop-noses.json'
 import signalKit from '../public/models/signals/kit.json'
 import { terminiOf } from './sim/terminal-roads'
+import { platformGroups, roadFouls } from './scene/road-clearance'
 import { TERMINAL_ROADS } from './data/terminal-roads'
 import { isHoliday } from './data/holidays'
 import { dayKey, dayKind, servicesOn } from './sim/running-days'
@@ -44,7 +45,8 @@ export const trackLayout = trackLayoutJson
 // where the real rails take it across: a turnback path was baked (pnpm bake:tracks).
 const turns = new Set((trackLayout.turnbacks ?? []).map((t) => `${t.station}:${t.from}:${t.to}:${t.cars}`))
 const realServices = (realTimetableJson as { services: RealService[] }).services
-const termini = terminiOf(TERMINAL_ROADS, trackLayout.roads ?? [])
+// A road too short for the Rake leaves its tail across a main Line's platform (src/scene/road-clearance.ts).
+const termini = terminiOf(TERMINAL_ROADS, trackLayout.roads ?? [], (road, path) => roadFouls(trackLayout, road, path))
 const buildDay = (services: RealService[]): Timetable[] =>
   buildRealDay(network, services, (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini)
 const syntheticExpresses: Timetable[] = syntheticScheduler(network)
@@ -79,8 +81,10 @@ export const signalling = {
   signals: signalChainages(network, stopNoses, trackLayout.lines.length, { starter: P.STARTER, home: P.HOME, block: P.BLOCK, gap: P.GAP }),
   noses: stopNoses,
 }
+// Lines drawn on one rail at a Station are one platform there, for the Rakes turning round on it (#205).
+const platformOf = platformGroups(trackLayout, network.stations, stopNoses)
 const asRun = (day: Timetable[]): Timetable[] =>
-  relinkTermini(holdAtSignals(network, day, signalling), (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini)
+  relinkTermini(holdAtSignals(network, day, signalling), (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini, platformOf)
 
 /**
  * Every Service of every day at once: for what is the same whichever day it

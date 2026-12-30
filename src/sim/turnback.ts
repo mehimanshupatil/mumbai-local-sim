@@ -10,7 +10,8 @@ import type { NetworkData } from '../data/network-types'
 import { DWELL_S, buildRealTimetable, linkTimetables, type Timetable } from './simulate'
 import { isHarbourLine, type Direction, type ServiceType } from './types'
 import type { RunningDays } from './running-days'
-import { ROAD_ENTER_S, planTermini, type PlatformStand, type TerminusRoads } from './terminal-roads'
+import { ROAD_ENTER_S, planTermini, type PlatformOf, type PlatformStand, type TerminusRoads } from './terminal-roads'
+import { lineAt } from './line-switch'
 
 /** The least time between a Rake's arrival and its departure the other way. */
 export const MIN_TURN_S = 4 * 60
@@ -99,7 +100,7 @@ export function buildRealDay(network: NetworkData, services: RealService[], canT
  * only `chain` and `roads` are set afresh. The synthetic expresses are left as
  * they were.
  */
-export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => true, termini: TerminusRoads[] = []): Timetable[] {
+export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => true, termini: TerminusRoads[] = [], platformOf?: PlatformOf): Timetable[] {
   const real = timetables.filter((tt) => tt.def.serviceType !== 'express')
   const services: RealService[] = real.map((tt) => ({
     id: tt.def.id,
@@ -111,13 +112,14 @@ export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => 
   }))
   const ends = new Set(services.map((s) => s.stops[s.stops.length - 1].stationId))
   const stands: PlatformStand[] = real.flatMap((tt) =>
-    tt.stops.flatMap((stop) => (ends.has(stop.id) ? [{ id: tt.def.id, stationId: stop.id, lineId: tt.def.lineId, s: stop.arriveT - ROAD_ENTER_S, e: stop.departT }] : [])),
+    tt.stops.flatMap((stop) => (ends.has(stop.id) ? [{ id: tt.def.id, stationId: stop.id, lineId: lineAt(tt.def.lineId, tt.switches, stop.chainageM), s: stop.arriveT - ROAD_ENTER_S, e: stop.departT }] : [])),
   )
   const plan = planTermini(
     services.map((s) => ({ ...s, first: s.stops[0], last: s.stops[s.stops.length - 1] })),
     canTurn,
     termini,
     stands,
+    platformOf,
   )
   const relinked = linkTimetables(
     real.map(({ chain: _c, roads: _r, ...tt }) => tt),
