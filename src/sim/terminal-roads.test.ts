@@ -23,6 +23,7 @@ const terminus = (over: Partial<TerminusRoads> = {}): TerminusRoads => ({
   roads: ['1', '2'],
   spare: 0,
   ownLine: false,
+  crossings: new Set<string>(),
   ways: [
     { road: '1', ...both },
     { road: '2', ...both },
@@ -71,6 +72,16 @@ describe('the roads at a terminus', () => {
   // Virar's 1- holds a 12-coach Rake only with its tail across the Down slow's
   // platform, where trains to Dahanu call: a Rake turns round on it only
   // while no other train stands there, or goes to the car shed (#205).
+  it('keeps a train running in off a road whose way in crosses a train leaving then, where another road is free (#247)', () => {
+    // One leaves road 1 at 8:00; the next runs in a minute later, while the first is still in the throat.
+    const runs = [run('d', 'out', 8 * H), run('a', 'in', 8 * H + 60)]
+    expect(planTermini(runs, any, [terminus()]).toRoad.get('a')).toBe('1')
+    const crossings = new Set(['1:in:1:12|1:out:0:12', '1:out:0:12|1:in:1:12'])
+    const plan = planTermini(runs, any, [terminus({ crossings })])
+    expect(plan.fromRoad.get('d')).toBe('1')
+    expect(plan.toRoad.get('a')).toBe('2')
+  })
+
   it('turns a Rake round on a road too short for it only while the platform its tail stands across is free', () => {
     const short = terminus({ roads: ['1'], ownLine: true, ways: [{ road: '1', ...both, fouls: new Map([[12, [1]]]) }] })
     const turn = [run('a', 'in', 8 * H), run('a2', 'out', 8 * H + 900)]

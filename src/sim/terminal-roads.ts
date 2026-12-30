@@ -25,6 +25,13 @@ export const ROAD_CLEAR_S = 45
 export const ROAD_READY_S = 90
 /** The least time between one train leaving a road and the next running in. */
 export const ROAD_HEADWAY_S = 30
+/**
+ * A train running in is in the throat this long before it arrives, and one
+ * leaving this long after it leaves (#247): the planner keeps two moves that
+ * cross out of it at once wherever a road lets it.
+ */
+export const THROAT_IN_S = 120
+export const THROAT_OUT_S = 120
 
 export interface TerminusRoads extends TerminalRoadsAt {
   /**
@@ -35,6 +42,8 @@ export interface TerminusRoads extends TerminalRoadsAt {
    * coaches, how far short of the Station a train running in is on it (#246).
    */
   ways: { road: string; ins: Set<string>; outs: Set<string>; fouls: Map<number, number[]>; reach: Map<number, number> }[]
+  /** Which moves through its throat foul each other, `${a}|${b}` (src/scene/road-clearance.ts' moveKey, roadCrossings). */
+  crossings: Set<string>
 }
 
 /** How far short of its Station a train running in by this path is already on the road (its points), in metres; none, only `ROAD_ENTER_S`. */
@@ -44,9 +53,16 @@ export type RoadReach = (road: TerminalRoad, path: TerminalRoad['paths'][number]
 export type RoadFouls = (road: TerminalRoad, path: TerminalRoad['paths'][number]) => number[]
 
 /** The termini as the sim plans them: the table, and the ways the baked paths make. */
-export function terminiOf(table: TerminalRoadsAt[], baked: TerminalRoad[], fouls: RoadFouls = () => [], reaches: RoadReach = () => 0): TerminusRoads[] {
+export function terminiOf(
+  table: TerminalRoadsAt[],
+  baked: TerminalRoad[],
+  fouls: RoadFouls = () => [],
+  reaches: RoadReach = () => 0,
+  crossings: Map<string, Set<string>> = new Map(),
+): TerminusRoads[] {
   return table.map((t) => ({
     ...t,
+    crossings: crossings.get(t.stationId) ?? new Set(),
     ways: t.roads.map((road) => {
       const roads = baked.filter((r) => r.station === t.stationId && r.road === road)
       const paths = roads.flatMap((r) => r.paths)
@@ -134,6 +150,15 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
   const fouledKeys = (t: TerminusRoads, w: TerminusRoads['ways'][number], cars: number) =>
     t.ownLine ? [...new Set((w.fouls.get(cars) ?? []).map((l) => platformKey(t.stationId, l)))] : []
 
+  // The moves through each throat so far, and when each is in it (#247).
+  type Move = { key: string; s: number; e: number }
+  const throat = new Map<string, Move[]>()
+  const moveIn = (r: TurnbackRun, road: string, cars: number): Move => ({ key: `${road}:in:${r.lineId}:${cars}`, s: r.last.t - THROAT_IN_S, e: r.last.t })
+  const moveOut = (r: TurnbackRun, road: string, cars: number): Move => ({ key: `${road}:out:${r.lineId}:${cars}`, s: r.first.t, e: r.first.t + THROAT_OUT_S })
+  const throatFree = (t: TerminusRoads, ...moves: Move[]) =>
+    moves.every((m) => (throat.get(t.stationId) ?? []).every((o) => o.e <= m.s || m.e <= o.s || !t.crossings.has(`${m.key}|${o.key}`)))
+  const book = (t: TerminusRoads, ...moves: Move[]) => (throat.get(t.stationId) ?? throat.set(t.stationId, []).get(t.stationId)!).push(...moves)
+
   const local = runs.filter((r) => r.serviceType !== 'express')
   const departures = new Map<string, TurnbackRun[]>()
   for (const r of local) (departures.get(r.first.stationId) ?? departures.set(r.first.stationId, []).get(r.first.stationId)!).push(r)
@@ -158,16 +183,19 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
       const s = a.last.t - ROAD_ENTER_S
       const e = d.first.t
       if (runsIn(t, a)) {
+        const usable = (w: TerminusRoads['ways'][number]) => {
+          const sw = enters(a, w, cars)
+          if (!w.ins.has(`${a.lineId}:${cars}`) || !w.outs.has(`${d.lineId}:${cars}`) || !isFree(roadKey(t, w.road), sw, e)) return false
+          if (!fouledKeys(t, w, cars).every((k) => platformFree(k, a, d, s, e))) return false
+          const others = t.ways.filter((o) => o !== w && isFree(roadKey(t, o.road), s, e)).length
+          return others >= t.spare
+        }
+        // A road whose way in and out cross no other move in the throat then, before any.
         const road = runsOut(t, d)
-          ? t.ways.find((w) => {
-              const sw = enters(a, w, cars)
-              if (!w.ins.has(`${a.lineId}:${cars}`) || !w.outs.has(`${d.lineId}:${cars}`) || !isFree(roadKey(t, w.road), sw, e)) return false
-              if (!fouledKeys(t, w, cars).every((k) => platformFree(k, a, d, s, e))) return false
-              const others = t.ways.filter((o) => o !== w && isFree(roadKey(t, o.road), s, e)).length
-              return others >= t.spare
-            })
+          ? (t.ways.find((w) => usable(w) && throatFree(t, moveIn(a, w.road, cars), moveOut(d, w.road, cars))) ?? t.ways.find(usable))
           : undefined
         if (road) {
+          book(t, moveIn(a, road.road, cars), moveOut(d, road.road, cars))
           take(roadKey(t, road.road), enters(a, road, cars), e)
           for (const k of fouledKeys(t, road, cars)) take(k, s, e)
           toRoad.set(a.id, road.road)
@@ -205,8 +233,11 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
     const fits = (w: TerminusRoads['ways'][number]) => (c.way === 'in' ? w.ins : w.outs).has(key) && isFree(roadKey(c.t, w.road), from(w), c.e)
     // A road that leaves the Rake across a platform a turning Rake holds is the last choice.
     const clear = (w: TerminusRoads['ways'][number]) => fouledKeys(c.t, w, cars).every((k) => isFree(k, c.s, c.e))
-    const road = c.t.ways.find((w) => fits(w) && clear(w)) ?? c.t.ways.find(fits)
+    const move = (w: TerminusRoads['ways'][number]) => (c.way === 'in' ? moveIn(c.run, w.road, cars) : moveOut(c.run, w.road, cars))
+    const road =
+      c.t.ways.find((w) => fits(w) && clear(w) && throatFree(c.t, move(w))) ?? c.t.ways.find((w) => fits(w) && clear(w)) ?? c.t.ways.find(fits)
     if (!road) continue
+    book(c.t, move(road))
     take(roadKey(c.t, road.road), from(road), c.e)
     ;(c.way === 'in' ? toRoad : fromRoad).set(c.run.id, road.road)
   }

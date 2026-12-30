@@ -112,3 +112,47 @@ export function platformGroups(
   }
   return (stationId, lineId) => (lineId < WESTERN_LINES ? `platform${groupAt(stationId)[lineId]}` : `line${lineId}`)
 }
+
+/** A move through a terminus's throat: a road's way in from a Line, or out onto one, `${road}:${way}:${line}:${cars}`. */
+export const moveKey = (road: string, way: 'in' | 'out', line: number, cars: number) => `${road}:${way}:${line}:${cars}`
+
+/**
+ * Which moves through each terminus's throat foul each other (#247), as
+ * `${a}|${b}` both ways round, by Station: along the stretch both baked paths
+ * cover, somewhere closer than two coaches can pass, unless the two run the
+ * same way on one rail there all the while, or both come in from one Line or
+ * go out onto one (one following the other: block working's). The planner keeps two such moves out of the throat at once.
+ */
+export function roadCrossings(layout: TrackLayout): Map<string, Set<string>> {
+  const stepM = layout.lineDetail?.stepM ?? 5
+  const moves = (layout.roads ?? []).flatMap((r) =>
+    r.paths.flatMap((p) => {
+      const piece = roadPiece(layout, r.station, r.road, p.way, p.line, p.cars)
+      if (!piece) return []
+      const from = piece.fromK * stepM
+      const to = (piece.fromK + piece.path.length - 1) * stepM
+      // Down Lines are even: a way in on a down Line and a way out onto one both run down the chainage.
+      return [{ station: r.station, key: moveKey(r.road, p.way, p.line, p.cars), way: p.way, line: p.line, cars: p.cars, dir: p.line % 2 === 0 ? 1 : -1, from, to, lat: (c: number) => pathLateral(layout, p.line, [piece], c) }]
+    }),
+  )
+  const out = new Map<string, Set<string>>()
+  for (let i = 0; i < moves.length; i++)
+    for (let j = i + 1; j < moves.length; j++) {
+      const a = moves[i], b = moves[j]
+      if (a.station !== b.station) continue
+      // Two ways in from one Line, or out onto one, are one train behind the other there.
+      if (a.way === b.way && a.line === b.line) continue
+      const from = Math.max(a.from, b.from), to = Math.min(a.to, b.to)
+      let fouls = false
+      for (let c = Math.ceil(from / STEP_M) * STEP_M; c <= to && !fouls; c += STEP_M) {
+        const sep = Math.abs(a.lat(c) - b.lat(c))
+        if (sep < PASS_CLEAR_M && (a.dir !== b.dir || sep >= SAME_RAIL_M)) fouls = true
+      }
+      if (!fouls) continue
+      const set = out.get(a.station) ?? out.set(a.station, new Set()).get(a.station)!
+      set.add(`${a.key}|${b.key}`).add(`${b.key}|${a.key}`)
+    }
+  return out
+}
+/** Two paths closer than this are on one rail. */
+const SAME_RAIL_M = 0.3
