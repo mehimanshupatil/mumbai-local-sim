@@ -24,7 +24,7 @@ import { placeCabs, type CabSpots } from './sim/stop-cabs'
 import { rakeLengthM } from './scene/rake-coaches'
 import { roadNoseM } from './scene/rake-geometry'
 import type { RakeLength } from './sim/types'
-import { platformGroups, roadCrossings, roadFouls, roadReach } from './scene/road-clearance'
+import { platformGroups, roadCrossings, roadFouls, roadJoins, roadReach } from './scene/road-clearance'
 import { TERMINAL_ROADS } from './data/terminal-roads'
 import { isHoliday } from './data/holidays'
 import { dayKey, dayKind, servicesOn } from './sim/running-days'
@@ -92,6 +92,9 @@ const P = signalKit.place
 export const signalling = {
   signals: signalChainages(network, stopNoses, trackLayout.lines.length, { starter: P.STARTER, home: P.HOME, block: P.BLOCK, gap: P.GAP }),
   noses: stopNoses,
+  // Where each way out of a road at Borivali and Virar joins its Line, and each
+  // way in leaves it: short of there a train is on none of its blocks (#247).
+  roadJoins: roadJoins(trackLayout, ['borivali', 'virar']),
 }
 // Lines drawn on one rail at a Station are one platform there, for the Rakes turning round on it (#205).
 const platformOf = platformGroups(trackLayout, network.stations, stopNoses)

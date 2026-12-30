@@ -4,7 +4,7 @@ import { allTimetables, network, signalling, timetablesFor } from '../app-data'
 import type { LegProfile } from './kinematics'
 import type { Timetable } from './simulate'
 import { onRoadLeg } from './road-legs-for-tests'
-import { blockBoundaries, STAND_SHORT_M } from './block-working'
+import { blockBoundaries, holdAtSignals, STAND_SHORT_M } from './block-working'
 import { trackForLineAt } from './lines'
 import { trainStates } from './simulate'
 
@@ -128,6 +128,24 @@ describe('block working', () => {
     // (A leg runs between its cabs in the booked time, a few per cent further than between its Stations: #256.)
     expect(asRun.a, asRun.at).toBeLessThanOrEqual(booked.a * 1.05)
   }, 120_000)
+
+  // #247: a train leaving one of Borivali's bays joins the Up slow 0.8-1.4 km
+  // south of them; it used to count as on the Up slow's platform block from
+  // its bay, and wait there for every train starting from that platform.
+  it("lets a train leave Borivali's bay 4 while another stands at the Up slow's platform, short of where it joins the Up slow", () => {
+    const day = timetablesFor(20815)
+    const starts = day.find((t) => t.stops[0].id === 'borivali' && t.def.lineId === 1 && !t.roads?.from)!
+    // Standing at the platform five minutes before it leaves.
+    const own: Timetable = { ...starts, stops: starts.stops.map((s, i) => (i === 0 ? { ...s, arriveT: s.departT - 300 } : s)) }
+    const bay = day.find((t) => t.stops[0].id === 'borivali' && t.def.lineId === 1 && t.roads?.from === '4' && (t.def.cars ?? 12) === 12)!
+    // The bay's train leaves halfway through the other's stand at the platform.
+    const by = (own.stops[0].arriveT + own.stops[0].departT) / 2 - bay.stops[0].departT
+    const moved: Timetable = { ...bay, stops: bay.stops.map((s) => ({ ...s, arriveT: s.arriveT + by, departT: s.departT + by })) }
+    const leaves = (sg: Parameters<typeof holdAtSignals>[2]) => holdAtSignals(network, [own, moved], sg).find((t) => t.def.id === bay.def.id)!.stops[0].departT
+    expect(leaves(signalling)).toBeCloseTo(moved.stops[0].departT, 0)
+    // Without where its way out joins the Up slow, it waits for the platform.
+    expect(leaves({ signals: signalling.signals, noses: signalling.noses })).toBeGreaterThan(moved.stops[0].departT + 60)
+  })
 
   it('has its trains late in the peaks and back near time in the quiet hours', () => {
     const w = lateness(20815)

@@ -142,3 +142,32 @@ export function roadCrossings(layout: TrackLayout): Map<string, Set<string>> {
 }
 /** Two paths closer than this are on one rail. */
 const SAME_RAIL_M = 0.3
+
+/**
+ * Where each way in to a terminal road at `stations` leaves its Line, and
+ * each way out joins it, keyed `station:road:way:line:cars`: short of there
+ * (on the road side) the train is on none of that Line's blocks (#247: a train
+ * leaving Borivali's bay 1 joins the Up slow 1.4 km south of the bays, and
+ * held its platform's block, which the trains starting there kept taken).
+ */
+export function roadJoins(layout: TrackLayout, stations: string[]): Map<string, number> {
+  const stepM = layout.lineDetail?.stepM ?? 5
+  const out = new Map<string, number>()
+  for (const r of layout.roads ?? []) {
+    if (!stations.includes(r.station)) continue
+    for (const p of r.paths) {
+      const piece = roadPiece(layout, r.station, r.road, p.way, p.line, p.cars)
+      if (!piece) continue
+      const a = piece.fromK * stepM, b = (piece.fromK + piece.path.length - 1) * stepM
+      const onLine = (c: number) => Math.abs(pathLateral(layout, p.line, [piece], c) - trackLateralAtChainage(layout, p.line, c)) < ON_LINE_M
+      // From the path's end away from the road, toward its nose, while it is on its Line.
+      const step = r.noseM > (a + b) / 2 ? STEP_M : -STEP_M
+      let join = step > 0 ? a : b
+      while (Math.abs(join - r.noseM) > STEP_M && onLine(join + step)) join += step
+      out.set(`${r.station}:${r.road}:${p.way}:${p.line}:${p.cars}`, join)
+    }
+  }
+  return out
+}
+/** A path this close to its Line's rail is on it. */
+const ON_LINE_M = 0.5
