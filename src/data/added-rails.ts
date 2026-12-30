@@ -67,6 +67,20 @@ export interface AddedRail {
 // buffer stop) and maps no way into platform 3's track from the south. Ours:
 // the west track joined across the break, and a turnout off the Down main
 // into platform 3's track, about 1 in 30.
+// And where OSM runs a track on that really ends at a buffer stop: the track
+// is cut there, a buffer stop each side (bake:rails' withCuts), what lies
+// beyond kept as OSM maps it. Virar's platforms 2 and 3 end at buffer stops
+// to the north (#261), where OSM joins both tracks on to the main lines.
+export interface CutRail {
+  why: string
+  /** Where the real track ends, on OSM's centreline (WGS84 [lon, lat]). */
+  at: [number, number]
+}
+export const CUT_RAILS: CutRail[] = [
+  { why: "Virar: platform 2's track ends at a buffer stop past its north end", at: [72.8111845, 19.4583258] },
+  { why: "Virar: platform 3's track ends at a buffer stop past its north end", at: [72.8112822, 19.4583337] },
+]
+
 export const ADDED_RAILS: AddedRail[] = [
   {
     why: "Churchgate: from the Up slow onto road 1's rail just past the platforms, for trains running in on the Up slow to road 1",

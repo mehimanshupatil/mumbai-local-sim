@@ -371,6 +371,49 @@ export function withAddedRails(ways: Way[], added: { points: P[]; service: strin
   return out
 }
 
+/** How far apart the two buffer stops of a cut stand, in metres. */
+export const CUT_GAP_M = 20
+
+/**
+ * The ways with OSM's rails cut where the real track ends (src/data/added-rails.ts'
+ * CUT_RAILS): the way passing within ADDED_SNAP_M of each point split there,
+ * `CUT_GAP_M` dropped beyond it, and a buffer stop at each new end (`stops`).
+ */
+export function withCuts(ways: Way[], cuts: P[]): { ways: Way[]; stops: P[] } {
+  let out = ways.map((w) => ({ ...w, points: w.points.slice() }))
+  const stops: P[] = []
+  for (const q of cuts) {
+    let best: { way: number; at: number; t: number; d: number } | null = null
+    out.forEach((w, way) => {
+      for (let i = 1; i < w.points.length; i++) {
+        const a = w.points[i - 1], ab = sub(w.points[i], a)
+        const t = clamp(dot(sub(q, a), ab) / dot(ab, ab), 0, 1)
+        const d = dist([a[0] + ab[0] * t, a[1] + ab[1] * t], q)
+        if (!best || d < best.d) best = { way, at: i, t, d }
+      }
+    })
+    const hit = best as { way: number; at: number; t: number; d: number } | null
+    if (!hit || hit.d > ADDED_SNAP_M) throw new Error(`a cut, at ${q.map((v) => v.toFixed(1))}, is on no rail`)
+    const pts = out[hit.way].points
+    // Arc length along the way to each vertex, and the point at a given arc length.
+    const arc = [0]
+    for (let i = 1; i < pts.length; i++) arc.push(arc[i - 1] + dist(pts[i - 1], pts[i]))
+    const s0 = arc[hit.at - 1] + hit.t * (arc[hit.at] - arc[hit.at - 1])
+    const s1 = Math.min(arc[arc.length - 1], s0 + CUT_GAP_M)
+    const pointAt = (s: number): P => {
+      const i = Math.max(1, arc.findIndex((v) => v >= s))
+      const f = (s - arc[i - 1]) / (arc[i] - arc[i - 1] || 1)
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f]
+    }
+    const before = [...pts.filter((_, i) => arc[i] < s0 - 0.01), pointAt(s0)]
+    const after = [pointAt(s1), ...pts.filter((_, i) => arc[i] > s1 + 0.01)]
+    const pieces = [before, after].filter((p) => p.length >= 2).map((points) => ({ ...out[hit.way], points }))
+    out = [...out.slice(0, hit.way), ...pieces, ...out.slice(hit.way + 1)]
+    stops.push(pointAt(s0), pointAt(s1))
+  }
+  return { ways: out, stops }
+}
+
 /** A route's layer at X: its OSM segment's nearest X. */
 function layerAt(route: { points: P[]; layers: number[] }, X: P): number {
   if (!route.layers.some((l) => l !== 0)) return 0
