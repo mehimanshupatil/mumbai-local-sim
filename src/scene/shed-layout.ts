@@ -1,15 +1,18 @@
 import { at, cross, inside, right, spine, yawOf, type Placement, type Pt } from './platform-layout'
 
 /**
- * Train sheds: one roof over the tracks between two platforms, from columns
- * along each platform's edge, over the platforms' own roofs (#267). Bandra's
- * are iron arches, as the cab ride and reference photos show; Station by
- * Station, as OSM says nothing of them.
+ * Train sheds (#267), Station by Station, as OSM says nothing of them.
+ * Bandra's are iron arches over the tracks between two platforms, from columns
+ * along each platform's edge, over the platforms' own roofs, as the cab ride
+ * and reference photos show (`trainSheds`). Churchgate's is one high steel
+ * truss shed over platforms and tracks alike, in place of the platforms' roofs:
+ * a gable over each platform from its middle row of columns, reaching to the
+ * middle of the tracks either side (`shedReach`, laid by `dressPlatform`).
  */
-export type ShedStyle = 'arch'
+export type ShedStyle = 'arch' | 'ridge'
 /** How far a bay's middle keeps from a bridge deck's middle line, beyond half a bay: half the widest deck and a little. */
 const DECK_CLEAR_M = 3
-export const SHED_STYLE: Record<string, ShedStyle> = { bandra: 'arch' }
+export const SHED_STYLE: Record<string, ShedStyle> = { bandra: 'arch', churchgate: 'ridge' }
 
 /** The kit's measurements for a shed (kit.json `shed`). */
 export interface ShedKitInfo {
@@ -96,6 +99,32 @@ export function trainSheds(rings: Pt[][], style: ShedStyle, kit: ShedKitInfo, sh
     }
   })
   return out
+}
+
+/**
+ * Under a ridge shed, how far the roof over the `i`th of a Station's platforms
+ * reaches out from its middle to each side at s along it, left (-1) and right
+ * (+1): to the middle of the gap to the platform across, `gap` apart at most,
+ * or to its own edge where none is; null within reach of a bridge's deck, which
+ * the shed leaves a gap for.
+ */
+export function shedReach(rings: Pt[][], i: number, kit: ShedKitInfo, decks: [Pt, Pt][] = []): (s: number) => [number, number] | null {
+  const sp = spine(rings[i])
+  return (s) => {
+    const q = at(sp, s)
+    if (decks.some(([a, b]) => toSegment(q.c, a, b) < kit.bay / 2 + DECK_CLEAR_M)) return null
+    const reach = (side: number) => {
+      const n = right(q.d).map((v) => v * side) as Pt
+      const edge: Pt = [q.c[0] + n[0] * (q.w / 2), q.c[1] + n[1] * (q.w / 2)]
+      let gap = Infinity
+      rings.forEach((other, j) => {
+        const t = j === i ? null : cross(other, edge, n)
+        if (t && t[0] > 0) gap = Math.min(gap, t[0])
+      })
+      return q.w / 2 + (gap <= kit.gap[1] ? gap / 2 : 0)
+    }
+    return [reach(-1), reach(1)]
+  }
 }
 
 /** The least distance from p to the segment a–b. */

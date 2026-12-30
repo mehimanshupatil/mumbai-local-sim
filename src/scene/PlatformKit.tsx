@@ -36,7 +36,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Heightfield } from './heightfield'
 import type { PlatformOutline } from './railway-context'
 import { PLATFORM_H } from './StationDressing'
-import { SHED_STYLE, trainSheds } from './shed-layout'
+import { SHED_STYLE, shedReach, trainSheds } from './shed-layout'
 import { dressPlatform, RailIndex, type FaceIndex, type FloorBand, type Placement, type PlatformKitInfo, type Pt, type StationKitInfo } from './platform-layout'
 import type { BridgeDressing, BridgeLine } from './fob-layout'
 import type { Timetable } from '../sim/simulate'
@@ -99,6 +99,9 @@ export const PIECES = [
   'shed-arch-bay',
   'shed-arch-end',
   'shed-arch-column',
+  'shed-ridge-bay',
+  'shed-ridge-column',
+  'shed-ridge-hanger',
 ] as const
 /** The foot-over-bridge kit's pieces (`pnpm bake:fob`), drawn with the platforms they cross. */
 const fobBase = `${import.meta.env.BASE_URL}models/fob/`
@@ -495,15 +498,19 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
     placements.push(...b.placements)
     for (const [ring, c] of b.clear) clear.set(ring, [...(clear.get(ring) ?? []), ...c])
   }
-  for (const p of s.outlines) {
-    const d = dressPlatform(p.ring, p.stationId, p.ref, k.kit, k.faces, rails, clear.get(p.ring), k.station ?? undefined)
+  const shed = SHED_STYLE[s.key]
+  const decks = s.bridges.map((b) => b.ends)
+  const rings = s.outlines.map((p) => p.ring)
+  for (const [i, p] of s.outlines.entries()) {
+    // Under a ridge shed, its bays in place of the platform's own roof.
+    const under = shed === 'ridge' && k.kit.shed ? shedReach(rings, i, k.kit.shed, decks) : undefined
+    const d = dressPlatform(p.ring, p.stationId, p.ref, k.kit, k.faces, rails, clear.get(p.ring), k.station ?? undefined, under)
     if (!d) continue
     placements.push(...d.placements)
     bands.push(...d.floor)
   }
   // A train shed over the tracks between its platforms, at the Stations that have one.
-  const shed = SHED_STYLE[s.key]
-  if (shed && k.kit.shed) placements.push(...trainSheds(s.outlines.map((p) => p.ring), shed, k.kit.shed, k.kit.platform.CANOPY_SHARE, s.bridges.map((b) => b.ends)))
+  if (shed === 'arch' && k.kit.shed) placements.push(...trainSheds(rings, shed, k.kit.shed, k.kit.platform.CANOPY_SHARE, decks))
   const top = (x: number, z: number) => heightfield.railY(x, z) + PLATFORM_H
   for (const o of placeKit(k, placements, top, bands)) group.add(o)
   const equipment = new Set<string>(STATION_PIECES)

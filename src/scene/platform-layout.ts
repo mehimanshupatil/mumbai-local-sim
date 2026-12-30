@@ -33,6 +33,8 @@ export interface PlatformKitInfo {
   benches: { island: number; side: number; row: number }
   /** The train sheds' measurements (shed-layout.ts). */
   shed?: ShedKitInfo
+  /** How wide each board hung from the roof is (a shed's hanger is stretched to it). */
+  hung?: Record<string, number>
   platform: {
     CANOPY_SHARE: number
     END_BOARD_IN: number
@@ -302,6 +304,11 @@ export function facingSides(sp: Sample[], rails: RailIndex): number[] {
  * `clear`: stretches of the platform (distance along its spine) kept clear of
  * the roof and everything standing or hung, where a foot-over-bridge's stair
  * comes down (fob-layout.ts).
+ *
+ * `shed`: under a ridge shed (shed-layout.ts' `shedReach`), how far its roof
+ * reaches either side at s, or null where it leaves a gap: the platform has the
+ * shed's bays and columns in place of its own roof, fans, roundels and roof-end
+ * boards, and its boards hang on hangers from the shed's tie, none at a gap.
  */
 export function dressPlatform(
   ring: Pt[],
@@ -312,6 +319,7 @@ export function dressPlatform(
   rails: RailIndex,
   clear: [number, number][] = [],
   equip?: StationKitInfo,
+  shed?: (s: number) => [number, number] | null,
 ): PlatformDressing | null {
   const sp = spine(ring)
   if (sp.length < 3) return null
@@ -396,6 +404,14 @@ export function dressPlatform(
   for (let k = 0; k < nb; k++) {
     const s = r0 + k * kit.bay
     if (cleared(s, s + kit.bay)) continue
+    if (shed) {
+      const reach = shed(s + kit.bay / 2)
+      if (reach && kit.shed) {
+        put('shed-ridge-bay', s, (reach[1] - reach[0]) / 2, 0, (reach[0] + reach[1]) / kit.shed.span)
+        put('shed-ridge-column', s, 0, 0)
+      }
+      continue
+    }
     const r = roofAt(s + kit.bay / 2)
     // A single roof falling to the left is the piece turned round, from the bay's far end.
     if (single < 0) put(bay, s + kit.bay, r.col, Math.PI, r.sx, undefined, paint)
@@ -407,7 +423,7 @@ export function dressPlatform(
     if (named && k % P.ROUNDEL_COLUMNS === 1) put('roundel', s, r.col, 0, 1, { roundel_face: station })
   }
   // The roof's ends: a board in its outline at some Stations, facing along (a gable's only).
-  if (named && !single && !valley && h % 2 === 0 && !cleared(r0, r0 + kit.bay) && !cleared(r0 + roofLen - kit.bay, r0 + roofLen)) {
+  if (named && !shed && !single && !valley && h % 2 === 0 && !cleared(r0, r0 + kit.bay) && !cleared(r0 + roofLen - kit.bay, r0 + roofLen)) {
     put('canopy-board', r0, 0, 0, roofAt(r0 + kit.bay / 2).sx, { canopy_face: station })
     put('canopy-board', r0 + roofLen, 0, Math.PI, roofAt(r0 + roofLen - kit.bay / 2).sx, { canopy_face: station })
   }
@@ -533,7 +549,7 @@ export function dressPlatform(
   for (const [i, side] of facing.entries()) {
     const used = new Set<number>()
     const hang = (piece: string, k: number, tiles?: Record<string, number>) => {
-      const bare = (j: number) => used.has(j) || cleared(r0 + j * kit.bay, r0 + (j + 1) * kit.bay)
+      const bare = (j: number) => used.has(j) || cleared(r0 + j * kit.bay, r0 + (j + 1) * kit.bay) || (!!shed && !shed(r0 + j * kit.bay + kit.bay / 2))
       while (bare(k) && k < nb - 1) k++
       if (bare(k) || k < 0 || k >= nb) return
       used.add(k)
@@ -541,9 +557,11 @@ export function dressPlatform(
       const s = r0 + k * kit.bay + kit.bay / 2
       const r = roofAt(s)
       put(piece, s, r.col + side * kit.hangAt * r.half, side > 0 ? 0 : Math.PI, 1, tiles)
+      const board = out[out.length - 1]
+      if (shed && kit.hung?.[piece]) put('shed-ridge-hanger', s, r.col + side * kit.hangAt * r.half, 0, kit.hung[piece] + 0.1)
       const q = at(sp, s)
       const dir = right(q.d).map((v) => v * side) as Pt
-      out[out.length - 1].beside = { at: [q.c[0] + dir[0] * (q.w / 2), q.c[1] + dir[1] * (q.w / 2)], out: dir }
+      board.beside = { at: [q.c[0] + dir[0] * (q.w / 2), q.c[1] + dir[1] * (q.w / 2)], out: dir }
     }
     const n = sideNumber.get(side)
     const single = n ? faces.singles.indexOf(n) : -1
