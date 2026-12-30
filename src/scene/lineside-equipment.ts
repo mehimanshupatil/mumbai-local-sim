@@ -76,8 +76,8 @@ export interface EquipmentInput {
   roads: { points: Pt[]; pad: number }[]
   buildings: Pt[][]
   turnouts: { x: number; z: number; heading: [number, number] }[]
-  /** Bridges over water, by chainage. */
-  crossings: { fromM: number; toM: number }[]
+  /** Bridges over water, by chainage; a Harbour one (its flyover) carries none of the Western tracks, so gaps nothing. */
+  crossings: { fromM: number; toM: number; harbour?: boolean }[]
   /** The station walls give way to a fence beyond (Virar). */
   fenceFrom: string
   /** The railing's bay: one sample along the line per bay. */
@@ -105,7 +105,7 @@ export function linesideEquipment(network: NetworkData, layout: TrackLayout, tra
   const platforms = new AreaIndex(input.platforms)
   const buildings = new AreaIndex(input.buildings)
   const roads = new StripIndex(input.roads)
-  const onBridge = (c: number) => input.crossings.some((x) => c > x.fromM - BRIDGE_MARGIN_M && c < x.toM + BRIDGE_MARGIN_M)
+  const onBridge = (c: number) => input.crossings.some((x) => !x.harbour && c > x.fromM - BRIDGE_MARGIN_M && c < x.toM + BRIDGE_MARGIN_M)
   const stations = [...network.stations].sort((a, b) => a.chainageM - b.chainageM)
   const atStation = (c: number) => stations.some((s) => Math.abs(s.chainageM - c) < P.STATION_GAP)
   const fenceFrom = stations.find((s) => s.id === input.fenceFrom)?.chainageM ?? Infinity
