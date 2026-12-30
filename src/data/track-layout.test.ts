@@ -202,13 +202,16 @@ describe('baked track layout', () => {
       expect(shared / n).toBeLessThan(0.2)
     })
 
-    // Slow Down runs into Borivali on its own rail, past platform 3, as OSM
-    // has it. The Section's four Tracks were picked one road over through the
-    // station (platform 4's road, a loop, was taken for a Track), and Slow
-    // Down crossed 5 m of open ground at 32.9 km to follow.
-    it('runs Slow Down through Borivali on its own rail, past platform 3: no crossing over', () => {
+    // Slow Down runs into Borivali on its own rail and stands at platform 4,
+    // its doors on the right, as a slow train from Churchgate really does
+    // (src/data/line-pins.ts): onto platform 4's rail over OSM's crossover at
+    // about 33.75 km, never across open ground (once the Section's Tracks,
+    // picked one road over, had it cross 5 m of it at 32.9 km).
+    it('runs Slow Down into Borivali on its own rail and stands it at platform 4', () => {
       const at = (m: number) => trackLateralAtChainage(layout, 0, m)
-      for (let m = 32_500; m <= 34_400; m += 5) expect(Math.abs(at(m) - at(32_500)), `${m} m`).toBeLessThan(2)
+      for (let m = 32_500; m <= 33_700; m += 5) expect(Math.abs(at(m) - at(32_500)), `${m} m`).toBeLessThan(2)
+      for (let m = 34_030; m <= 34_340; m += 5) expect(at(m), `${m} m`).toBeGreaterThan(4)
+      for (let m = 34_030; m <= 34_340; m += 5) expect(at(m), `${m} m`).toBeLessThan(6)
     })
 
     it('moves sideways no faster than a crossover', () => {

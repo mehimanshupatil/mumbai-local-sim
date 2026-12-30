@@ -36,6 +36,7 @@ import { rakeLengthM } from '../src/scene/rake-coaches'
 import { corridorLocator, platformOutlines, type PlatformOutline } from '../src/scene/railway-context'
 import { TERMINAL_ROADS } from '../src/data/terminal-roads'
 import { ADDED_RAILS } from '../src/data/added-rails'
+import { LINE_PINS } from '../src/data/line-pins'
 import { stopKey, stopMarks } from '../src/scene/stop-marks'
 import { buildRealDay, possibleTurns, type RealService } from '../src/sim/turnback'
 import { buildTrainTrack, poseAt, type TrainTrack } from '../src/scene/track-geometry'
@@ -176,6 +177,12 @@ const THROAT_M = 1200
 const THROAT_CROSSING_COST = 20
 /** Within this, two Lines are on the same rail. */
 const SAME_RAIL_M = 2
+/**
+ * Off the rail a LinePin holds a Line to, per sample: dearer than leaving
+ * the rails, so the path takes the crossovers onto it however far off its
+ * Track that rail is.
+ */
+const PIN_COST = 50
 /**
  * How far either side of the centreline a Line's path looks for rails: wider
  * than the Tracks' cut, as a station's fast lines can swing out past it
@@ -1274,11 +1281,14 @@ function linePaths(
       return same.some((d) => Math.abs(d.path[k] - o) < SAME_RAIL_M && trackForLine(d.line, tracks) !== trackForLine(line, tracks)) ? SHARED_RAIL_COST : 0
     }
     const states = rows.slice(END_K, END_K + n).map((row, k) => {
-      const target = trackLateralAtChainage(bySections, line, k * LINE_DETAIL_STEP_M)
+      const m = k * LINE_DETAIL_STEP_M
+      const target = trackLateralAtChainage(bySections, line, m)
+      const pins = LINE_PINS.filter((p) => p.line === line && m >= p.alongM[0] && m <= p.alongM[1])
+      const pinned = (o: number) => (pins.every((p) => o >= p.lateralM[0] && o <= p.lateralM[1]) ? 0 : PIN_COST)
       return [
-        ...row.map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) + taken(k, o) })),
+        ...row.map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - target) ** 2, TARGET_CAP_M ** 2) + taken(k, o) + pinned(o) })),
         // Where no rail will do: the Track itself.
-        { o: target, cost: OFF_RAIL_COST + taken(k, target) },
+        { o: target, cost: OFF_RAIL_COST + taken(k, target) + pinned(target) },
       ]
     })
     let cost = states[0].map((st) => st.cost)
