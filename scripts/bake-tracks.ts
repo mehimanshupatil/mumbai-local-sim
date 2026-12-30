@@ -841,7 +841,9 @@ function turnbackPaths(
     const st = chainage.get(w.station)!
     // The arrival ran the other way and stood with its nose there; the Rake
     // reaches back from it, so its new front is a Rake length the other side.
-    const arrNose = st - w.d * (noses.get(stopKey(w.station, w.from, w.d > 0 ? 'up' : 'down')) ?? PLATFORM_NOSE_OFFSET_M)
+    // (A stop mark's nose is signed by the arrival's own direction already.)
+    const marked = noses.get(stopKey(w.station, w.from, w.d > 0 ? 'up' : 'down'))
+    const arrNose = marked !== undefined ? st + marked : st - w.d * PLATFORM_NOSE_OFFSET_M
     const depNose = arrNose + w.d * rakeLengthM(w.cars === 15 ? 15 : 12)
     const kHeld = kOf(depNose + w.d * TURNBACK_FRONT_M)
     const path = railPath(
