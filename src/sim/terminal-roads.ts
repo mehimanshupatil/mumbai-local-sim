@@ -126,6 +126,18 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
     (taken.get(key) ?? []).every(([a, b]) => e + ROAD_HEADWAY_S <= a || b + ROAD_HEADWAY_S <= s)
   const take = (key: string, s: number, e: number) => (taken.get(key) ?? taken.set(key, []).get(key)!).push([s, e])
   const roadKey = (t: TerminusRoads, road: string) => `${t.stationId}#${road}`
+  // A road reached through another (Virar's 2, through 1) holds that one too:
+  // for a call, its whole few minutes; for a turn, only while it runs in and
+  // while it leaves (`moves`), so a Rake may stand on the other between.
+  const roadKeys = (t: TerminusRoads, road: string) => [roadKey(t, road), ...(t.through?.[road] ? [roadKey(t, t.through[road])] : [])]
+  const throughFree = (t: TerminusRoads, road: string, moves: [number, number][]) => {
+    const via = t.through?.[road]
+    return !via || moves.every(([s, e]) => isFree(roadKey(t, via), s, e))
+  }
+  const takeThrough = (t: TerminusRoads, road: string, moves: [number, number][]) => {
+    const via = t.through?.[road]
+    if (via) for (const [s, e] of moves) take(roadKey(t, via), s, e)
+  }
   const platformKey = (stationId: string, lineId: number) => `${stationId}:${platformOf(stationId, lineId)}`
   const ownKey = (r: TurnbackRun) => platformKey(r.last.stationId, r.lineId)
   // Every other train standing at a Line's platform there holds it too: a
@@ -199,7 +211,7 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
       if (runsIn(t, a)) {
         const usable = (w: TerminusRoads['ways'][number]) => {
           const sw = enters(t, a, w, cars)
-          if (!w.ins.has(`${a.lineId}:${cars}`) || !w.outs.has(`${d.lineId}:${cars}`) || !isFree(roadKey(t, w.road), sw, out)) return false
+          if (!w.ins.has(`${a.lineId}:${cars}`) || !w.outs.has(`${d.lineId}:${cars}`) || !isFree(roadKey(t, w.road), sw, out) || !throughFree(t, w.road, [[sw, a.last.t], [d.first.t, out]])) return false
           if (!fouledKeys(t, w, cars).every((k) => platformFree(k, a, d, s, e))) return false
           const others = t.ways.filter((o) => o !== w && isFree(roadKey(t, o.road), s, e)).length
           return others >= t.spare
@@ -214,6 +226,7 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
         if (road) {
           book(t, moveIn(a, road.road, cars), moveOut(d, road.road, cars))
           take(roadKey(t, road.road), enters(t, a, road, cars), out)
+          takeThrough(t, road.road, [[enters(t, a, road, cars), a.last.t], [d.first.t, out]])
           for (const k of fouledKeys(t, road, cars)) take(k, s, e)
           toRoad.set(a.id, road.road)
           fromRoad.set(d.id, road.road)
@@ -247,7 +260,7 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
     const cars = carsOf(c.run)
     const key = `${c.run.lineId}:${cars}`
     const from = (w: TerminusRoads['ways'][number]) => (c.way === 'in' ? Math.min(c.s, enters(c.t, c.run, w, cars)) : c.s)
-    const fits = (w: TerminusRoads['ways'][number]) => (c.way === 'in' ? w.ins : w.outs).has(key) && isFree(roadKey(c.t, w.road), from(w), c.e)
+    const fits = (w: TerminusRoads['ways'][number]) => (c.way === 'in' ? w.ins : w.outs).has(key) && roadKeys(c.t, w.road).every((k) => isFree(k, from(w), c.e))
     // A road that leaves the Rake across a platform a turning Rake holds is the last choice.
     const clear = (w: TerminusRoads['ways'][number]) => fouledKeys(c.t, w, cars).every((k) => isFree(k, c.s, c.e))
     const move = (w: TerminusRoads['ways'][number]) => (c.way === 'in' ? moveIn(c.run, w.road, cars) : moveOut(c.run, w.road, cars))
@@ -255,7 +268,7 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
     const road = ways.find((w) => fits(w) && clear(w) && throatFree(c.t, move(w))) ?? ways.find((w) => fits(w) && clear(w)) ?? ways.find(fits)
     if (!road) continue
     book(c.t, move(road))
-    take(roadKey(c.t, road.road), from(road), c.e)
+    for (const k of roadKeys(c.t, road.road)) take(k, from(road), c.e)
     ;(c.way === 'in' ? toRoad : fromRoad).set(c.run.id, road.road)
   }
   return { next, toRoad, fromRoad }
