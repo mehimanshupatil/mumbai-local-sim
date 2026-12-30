@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { network, signalling, timetablesFor, trackLayout as layout } from '../app-data'
-import { lineAt } from '../sim/line-switch'
-import { platformNoseOffsetM } from '../sim/nose-offset'
+import { network, timetablesFor, trackLayout as layout } from '../app-data'
 import { trainStates } from '../sim/simulate'
 import type { TrainState } from '../sim/types'
 import { rakeLengthM } from './rake-coaches'
-import { pathLateral, roadNoseM, roadPiece, switchPieces, turnbackPiece, type PathPiece } from './rake-geometry'
+import { pathLateral, roadPiece, switchPieces, turnbackPiece, type PathPiece } from './rake-geometry'
 import { PASS_CLEAR_M } from './road-clearance'
 
 // #205: at Virar a Rake turning round on its terminal road 1-, too short for
@@ -14,7 +12,6 @@ import { PASS_CLEAR_M } from './road-clearance'
 // Down fast stand on one rail there, so a Rake turning on one met trains on
 // the other. Where Fleet draws each train (its cab at the stop mark, or at its
 // road's nose; along its road and crossovers), every 10 s of a day.
-const nose = new Map(signalling.noses.map((n) => [`${n.stationId}:${n.lineId}:${n.direction}`, n.nose]))
 const stationAt = new Map(network.stations.map((s) => [s.id, s.chainageM]))
 const nearest = (c: number) => network.stations.reduce((b, s) => (Math.abs(s.chainageM - c) < Math.abs(b.chainageM - c) ? s : b)).id
 const hm = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`
@@ -28,18 +25,8 @@ function drawn(s: TrainState, ends: { first: string; last: string } | undefined)
   own.push(...switchPieces(layout, s.id, s.bookedLineId, s.switches))
   const sign = s.direction === 'down' ? 1 : -1
   const len = rakeLengthM(s.cars)
-  const toNose = into && ends && s.toRoad ? roadNoseM(layout, ends.last, s.toRoad) : null
-  const fromNose = out && ends && s.fromRoad ? roadNoseM(layout, ends.first, s.fromRoad) : null
-  const ahead = (id: string) => {
-    const c = stationAt.get(id)
-    if (c === undefined) return undefined
-    if (ends && id === ends.last && toNose !== null) return sign * (toNose - c)
-    if (ends && id === ends.first && fromNose !== null) return sign * (fromNose + sign * len - c)
-    const n = nose.get(`${id}:${lineAt(s.bookedLineId, s.switches ?? undefined, c)}:${s.direction}`)
-    return n === undefined ? undefined : sign * n
-  }
-  const last = nearest(s.chainageM - sign * s.legDistanceM)
-  const head = s.chainageM + sign * platformNoseOffsetM(s.chainageM, stationAt.get(s.nextStopId) ?? s.chainageM, s.legDistanceM, ahead(s.nextStopId), ahead(last))
+  // Its cab, where the sim runs it (src/sim/stop-cabs.ts, #256).
+  const head = s.chainageM
   const pts: { c: number; lat: number }[] = []
   for (let d = 0; d < len + 20; d += 20) {
     const c = head - sign * Math.min(d, len)

@@ -12,7 +12,6 @@ import type { PlatformOf } from '../sim/terminal-roads'
 import { WESTERN_LINES } from '../sim/types'
 import { rakeLengthM } from './rake-coaches'
 import { roadPiece, pathLateral, trackLateralAtChainage } from './rake-geometry'
-import { platformNoseOffsetM } from '../sim/nose-offset'
 
 /** Two coaches side by side, body to body: closer than this their bodies meet. */
 export const PASS_CLEAR_M = 3.7
@@ -39,30 +38,17 @@ export function roadFouls(layout: TrackLayout, road: TerminalRoad, path: Termina
 }
 
 /**
- * How far short of its Station a train running in on `path` is when Fleet
- * draws its cab at the tail of a Rake standing on the road, in metres of its
- * sim chainage (#246): Fleet draws it toward the road's nose over its run in
- * (platformNoseOffsetM), so one held at Borivali's Down slow home is drawn in
- * bay 1. The planner keeps the road for it from then, held at a signal or not.
+ * How far short of its Station a train running in on `path` is when its cab
+ * reaches the tail of a Rake standing on the road (#246; the sim runs it to
+ * the road's nose, src/sim/stop-cabs.ts, #256), so one held at Borivali's Down
+ * slow home is already in bay 1's reach. The planner keeps the road for it
+ * from then, held at a signal or not.
  */
 export function roadReach(_layout: TrackLayout, road: TerminalRoad, path: TerminalRoad['paths'][number], stationM: number): number {
   const sign = path.line % 2 === 0 ? 1 : -1
-  const approach = sign * (road.noseM - stationM)
   const tail = sign * (road.noseM - stationM) - rakeLengthM(path.cars as RakeLength) - TAIL_GAP_M
-  // Where its cab is drawn, ahead of the Station, when its sim chainage is m short of it.
-  const cab = (m: number) => -m + platformNoseOffsetM(stationM - sign * m, stationM, Infinity, approach, 0)
-  let lo = 0
-  let hi = ROAD_REACH_MAX_M
-  if (cab(lo) <= tail) return 0
-  for (let n = 0; n < 40; n++) {
-    const mid = (lo + hi) / 2
-    if (cab(mid) > tail) lo = mid
-    else hi = mid
-  }
-  return hi
+  return Math.max(0, -tail)
 }
-/** Past this a train running in is far enough out to be on its own Line, however it is drawn. */
-const ROAD_REACH_MAX_M = 3000
 /** A cab drawn this close behind a standing Rake's tail meets it (the clearance test samples every 20 m, 10 m either way). */
 const TAIL_GAP_M = 10
 

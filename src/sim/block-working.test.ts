@@ -3,8 +3,7 @@ import realJson from '../data/western-real-timetable.json'
 import { allTimetables, network, signalling, timetablesFor } from '../app-data'
 import type { LegProfile } from './kinematics'
 import type { Timetable } from './simulate'
-import { platformNoseOffsetM } from './nose-offset'
-import { lineAt } from './line-switch'
+import { onRoadLeg } from './road-legs-for-tests'
 import { blockBoundaries, STAND_SHORT_M } from './block-working'
 import { trackForLineAt } from './lines'
 import { trainStates } from './simulate'
@@ -28,8 +27,6 @@ const below = (xs: number[], x: number) => {
 }
 const nose = new Map(signalling.noses.map((n) => [`${n.stationId}:${n.lineId}:${n.direction}`, n.nose]))
 const stationAt = new Map(network.stations.map((s) => [s.id, s.chainageM]))
-const byChainage = [...network.stations].sort((a, b) => a.chainageM - b.chainageM)
-const nearestStation = (c: number) => byChainage.reduce((best, s) => (Math.abs(s.chainageM - c) < Math.abs(best.chainageM - c) ? s : best))
 const hm = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`
 
 /** Trains standing out on the line whose cab is not at a signal of their Track. */
@@ -45,21 +42,16 @@ function sharedBlocks(epochDay: number): string[] {
   for (let t = 4 * 3600; t < 24 * 3600; t += 10) {
     const seen = new Map<string, string>()
     for (const s of trainStates(tts, t)) {
-      if (s.parkedYardId || s.dwelling || s.turning) continue
+      if (s.parkedYardId || s.dwelling || s.turning || onRoadLeg(s, tts)) continue
       const sign = s.direction === 'down' ? 1 : -1
       // The Track as the scene draws it: two Lines on one rail are one (src/sim/rail-shares.ts).
       const track = trackForLineAt(network.sections, s.lineId, s.chainageM, network.railShares)
-      // Where Fleet draws its cab (src/sim/nose-offset.ts).
-      const ahead = (id: string) => {
-        const n = nose.get(`${id}:${lineAt(s.bookedLineId, s.switches ?? undefined, stationAt.get(id) ?? 0)}:${s.direction}`)
-        return n === undefined ? undefined : sign * n
-      }
-      const last = nearestStation(s.chainageM - sign * s.legDistanceM).id
-      const cab = s.chainageM + sign * platformNoseOffsetM(s.chainageM, stationAt.get(s.nextStopId) ?? s.chainageM, s.legDistanceM, ahead(s.nextStopId), ahead(last))
+      // Where its cab is, as Fleet draws it (src/sim/stop-cabs.ts, #256).
+      const cab = s.chainageM
       const list = signals.get(`${track}:${sign}`)
       if (s.speedMps < 0.5) {
         // Standing out on the line: held, with its cab at the signal.
-        const fromNext = Math.abs((stationAt.get(s.nextStopId) ?? s.chainageM) - s.chainageM)
+        const fromNext = Math.abs((stationAt.get(s.nextStopId) ?? s.chainageM) + (nose.get(`${s.nextStopId}:${s.lineId}:${s.direction}`) ?? 0) - s.chainageM)
         const held = s.speedMps === 0 && s.legDistanceM > 20 && fromNext > 20
         if (list && held && !list.some((c) => Math.abs(c - sign * STAND_SHORT_M - cab) < 3)) away.push(`${hm(t)} ${s.id} at ${cab.toFixed(0)}`)
         if (held) standing.set(epochDay, (standing.get(epochDay) ?? 0) + 1)
@@ -133,7 +125,8 @@ describe('block working', () => {
     const asRun = worst(legsOf(timetablesFor(20815)))
     const booked = worst(legsOf(allTimetables))
     expect(asRun.backwards).toBe('')
-    expect(asRun.a, asRun.at).toBeLessThanOrEqual(booked.a + 0.01)
+    // (A leg runs between its cabs in the booked time, a few per cent further than between its Stations: #256.)
+    expect(asRun.a, asRun.at).toBeLessThanOrEqual(booked.a * 1.05)
   }, 120_000)
 
   it('has its trains late in the peaks and back near time in the quiet hours', () => {

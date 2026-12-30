@@ -65,12 +65,23 @@ function nearestYardId(network: NetworkData, stationId: string): string | null {
   return bestId
 }
 
-interface TimetableStop {
+export interface TimetableStop {
   id: string
+  /** Its Station's chainage. */
   chainageM: number
+  /**
+   * Where the train's cab stands there (#256): its stop mark on the Line it is
+   * on, a terminal road's nose, or where a Rake turned round stood
+   * (src/sim/stop-cabs.ts); the Station's chainage where none is set. The
+   * train runs between these, so where it is in the sim is where it is drawn.
+   */
+  cabM?: number
   arriveT: SimTime
   departT: SimTime
 }
+
+/** Where a train's cab stands at a halt (TimetableStop.cabM). */
+export const cabOf = (stop: TimetableStop): number => stop.cabM ?? stop.chainageM
 
 /**
  * The only fields a built Timetable actually reads back out of its source
@@ -308,9 +319,10 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
     if (!def.originYardId || (!overnight && simTime < first.arriveT - PARK_DURATION_S)) return null
     return {
       ...base,
-      chainageM: first.chainageM,
+      chainageM: cabOf(first),
       dwelling: true,
       nextStopId: first.id,
+      lastStopId: first.id,
       speedMps: 0,
       legDistanceM: 0,
       parkedYardId: def.originYardId,
@@ -324,10 +336,11 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
       return simTime < chain.nextArriveT
         ? {
             ...base,
-            chainageM: last.chainageM,
+            chainageM: cabOf(last),
             dwelling: true,
             turning: true,
             nextStopId: last.id,
+            lastStopId: last.id,
             speedMps: 0,
             legDistanceM: 0,
             parkedYardId: null,
@@ -338,9 +351,10 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
     if (!def.homeYardId || (!overnight && simTime >= tt.endT + PARK_DURATION_S)) return null
     return {
       ...base,
-      chainageM: last.chainageM,
+      chainageM: cabOf(last),
       dwelling: true,
       nextStopId: last.id,
+      lastStopId: last.id,
       speedMps: 0,
       legDistanceM: 0,
       parkedYardId: def.homeYardId,
@@ -354,9 +368,10 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
       return {
         ...base,
         lineId: lineAt(def.lineId, tt.switches, stop.chainageM),
-        chainageM: stop.chainageM,
+        chainageM: cabOf(stop),
         dwelling: simTime >= stop.arriveT,
         nextStopId: stop.id,
+        lastStopId: i > 0 && simTime < stop.arriveT ? stops[i - 1].id : stop.id,
         speedMps: 0,
         legDistanceM: 0,
         parkedYardId: null,
@@ -367,13 +382,14 @@ function stateOf(tt: Timetable, simTime: SimTime): TrainState | null {
     if (!isLast && simTime < stops[i + 1].arriveT) {
       // On the leg between stop i and stop i+1.
       const { distanceM, speedMps } = legs[i].at(simTime - stop.departT)
-      const chainageM = stop.chainageM + sign * distanceM
+      const chainageM = cabOf(stop) + sign * distanceM
       return {
         ...base,
         lineId: lineAt(def.lineId, tt.switches, chainageM),
         chainageM,
         dwelling: false,
         nextStopId: stops[i + 1].id,
+        lastStopId: stop.id,
         speedMps,
         legDistanceM: distanceM,
         parkedYardId: null,

@@ -1,4 +1,3 @@
-import { lineAt } from '../sim/line-switch'
 import { loading } from '../loading/progress'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TrackLayout } from '../data/track-layout'
@@ -21,12 +20,9 @@ import {
   buildYardRoadTracks,
   trackLateralAtChainage,
   parkedNoseM,
-  PLATFORM_NOSE_OFFSET_M,
-  platformNoseOffsetM,
   roadForSlot,
   railPoint,
   pathLateral,
-  roadNoseM,
   switchPieces,
   roadPiece,
   turnbackPiece,
@@ -35,7 +31,6 @@ import {
 import { trackForLineAt } from '../sim/lines'
 import { MARKER_PX, RakeMarkers } from './rake-markers'
 import { simClock } from './sim-clock'
-import { stopKey } from './stop-marks'
 import { buildTrainTrack, poseAt, type TrainTrack } from './track-geometry'
 import { sceneFlyover } from './scene-flyover'
 
@@ -84,7 +79,6 @@ export function Fleet({
   heightfield,
   timetables,
   night,
-  stopNoses,
   onSelectTrain,
 }: {
   network: NetworkData
@@ -94,8 +88,6 @@ export function Fleet({
   heightfield: Heightfield
   timetables: Timetable[]
   night: number
-  /** Where the cab stops at each halt (stop-marks.ts), by stopKey; null until the platforms load. */
-  stopNoses: Map<string, number> | null
   onSelectTrain: (trainId: string) => void
 }) {
   const [fleet, setFleet] = useState<CoachFleet | null>(null)
@@ -150,27 +142,6 @@ export function Fleet({
     [network, projection, centerTrack, layout],
   )
   const sections = network.sections
-  const stationChainageById = useMemo(
-    () => new Map(network.stations.map((s) => [s.id, s.chainageM])),
-    [network],
-  )
-  /** The Station at a chainage, within a few metres: where a leg began. */
-  const stationAt = useMemo(() => {
-    const byChainage = [...network.stations].sort((a, b) => a.chainageM - b.chainageM)
-    return (chainageM: number): string | undefined => {
-      let best: string | undefined
-      let bestD = 30
-      for (const s of byChainage) {
-        const d = Math.abs(s.chainageM - chainageM)
-        if (d < bestD) {
-          bestD = d
-          best = s.id
-        }
-      }
-      return best
-    }
-  }, [network])
-
   useFrame(({ camera, gl, size }) => {
     // Headlights burn day and night on the real stock; the night makes them read.
     LAMP_UNIFORMS.uNight.value = night
@@ -190,7 +161,6 @@ export function Fleet({
     // on, nose shifted toward the platform edge on an approach or departure.
     const rakes = states.slice(0, MAX_RAKES).map((state) => {
       const dirSign = state.direction === 'down' ? 1 : -1
-      const nextStopChainageM = stationChainageById.get(state.nextStopId) ?? state.chainageM
       const parked = state.parkedYardId !== null
       const lengthM = rakeLengthM(state.cars)
       const ends = endsOf.get(state.id)
@@ -206,28 +176,7 @@ export function Fleet({
       // Crossing over to the other Line of its direction for a stretch (#205).
       if (!parked) own.push(...switchPieces(layout, state.id, state.bookedLineId, state.switches))
       const turn = own.length ? own : null
-      const fromNose = out && ends && state.fromRoad ? roadNoseM(layout, ends.first, state.fromRoad) : null
-      const toNose = into && ends && state.toRoad ? roadNoseM(layout, ends.last, state.toRoad) : null
-      // Where the cab stops at the next halt and the last one: the stop marks
-      // at the real platforms' ends, ahead of the Station in travel; at a
-      // terminal road, its nose.
-      const ahead = (stationId: string | undefined) => {
-        const c = stationId ? stationChainageById.get(stationId) : undefined
-        // (All ahead of the Station in travel: a stop mark's nose is by chainage.)
-        if (c !== undefined && ends && stationId === ends.last && toNose !== null) return dirSign * (toNose - c)
-        // Leaving a road, it stood with its nose at the road's: its new front is a Rake length back.
-        if (c !== undefined && ends && stationId === ends.first && fromNose !== null) return dirSign * (fromNose + dirSign * lengthM - c)
-        if (turnPiece && turned && stationId === turned.stationId) {
-          // It came in the other way and stood with its nose there; its new
-          // front is a Rake length back (as scripts/bake-tracks.ts has it).
-          const n = stopNoses?.get(stopKey(stationId, turned.lineId, state.direction === 'down' ? 'up' : 'down')) ?? PLATFORM_NOSE_OFFSET_M
-          return dirSign * (lengthM - n)
-        }
-        // The stop mark of the Line it is on at that halt (on a stretch, the slow one), not where it is now.
-        const n = stationId && c !== undefined ? stopNoses?.get(stopKey(stationId, lineAt(state.bookedLineId, state.switches ?? undefined, c), state.direction)) : undefined
-        return n === undefined ? undefined : dirSign * n
-      }
-      const lastStopId = stationAt(state.chainageM - dirSign * state.legDistanceM)
+      const lastStopId = state.lastStopId
       // On a terminal road, it queues behind no other train: each road holds one.
       const road =
         ends && state.toRoad && state.nextStopId === ends.last
@@ -241,10 +190,8 @@ export function Fleet({
         turn,
         road,
         lengthM,
-        // Capped below, so keep the unclamped pull-up distance to hand.
-        wantOffset: parked
-          ? 0
-          : platformNoseOffsetM(state.chainageM, nextStopChainageM, state.legDistanceM, ahead(state.nextStopId), ahead(lastStopId)),
+        // The sim runs it between where its cab stands at each halt (src/sim/stop-cabs.ts, #256): drawn where it is.
+        wantOffset: 0,
         refOffset: 0,
       }
     })

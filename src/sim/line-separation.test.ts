@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { network, timetablesFor } from '../app-data'
 import type { Timetable } from './simulate'
 import { trainStates } from './simulate'
+import { onRoadLeg } from './road-legs-for-tests'
 
 // #205: out on the open line, two trains on one Line never run through each
 // other, nor come within a few hundred metres: where the timetable has a
@@ -30,7 +31,8 @@ function meetings(timetables: Timetable[]) {
   const passes = new Map<string, string>()
   let before = new Map<string, { c: number; line: number }>()
   for (let t = 4 * 3600; t < 24 * 3600; t += STEP_S) {
-    const moving = trainStates(timetables, t).filter((s) => !s.parkedYardId && s.speedMps > 1 && !/^98/.test(s.id))
+    // Off its terminal road's throat (road-legs-for-tests.ts).
+    const moving = trainStates(timetables, t).filter((s) => !s.parkedYardId && s.speedMps > 1 && !/^98/.test(s.id) && !onRoadLeg(s, timetables))
     const byLine = new Map<string, typeof moving>()
     for (const s of moving) {
       const key = `${s.lineId}:${s.direction}`
