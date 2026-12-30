@@ -36,6 +36,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Heightfield } from './heightfield'
 import type { PlatformOutline } from './railway-context'
 import { PLATFORM_H } from './StationDressing'
+import { SHED_STYLE, trainSheds } from './shed-layout'
 import { dressPlatform, RailIndex, type FaceIndex, type FloorBand, type Placement, type PlatformKitInfo, type Pt, type StationKitInfo } from './platform-layout'
 import type { BridgeDressing, BridgeLine } from './fob-layout'
 import type { Timetable } from '../sim/simulate'
@@ -95,6 +96,9 @@ export const PIECES = [
   'indicator-2',
   'train-board',
   'clock',
+  'shed-arch-bay',
+  'shed-arch-end',
+  'shed-arch-column',
 ] as const
 /** The foot-over-bridge kit's pieces (`pnpm bake:fob`), drawn with the platforms they cross. */
 const fobBase = `${import.meta.env.BASE_URL}models/fob/`
@@ -497,6 +501,9 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
     placements.push(...d.placements)
     bands.push(...d.floor)
   }
+  // A train shed over the tracks between its platforms, at the Stations that have one.
+  const shed = SHED_STYLE[s.key]
+  if (shed && k.kit.shed) placements.push(...trainSheds(s.outlines.map((p) => p.ring), shed, k.kit.shed, k.kit.platform.CANOPY_SHARE, s.bridges.map((b) => b.ends)))
   const top = (x: number, z: number) => heightfield.railY(x, z) + PLATFORM_H
   for (const o of placeKit(k, placements, top, bands)) group.add(o)
   const equipment = new Set<string>(STATION_PIECES)

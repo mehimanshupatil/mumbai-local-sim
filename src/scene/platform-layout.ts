@@ -18,6 +18,7 @@
 import { fnv1a } from './hash'
 import { polygonContains } from 'd3-polygon'
 import { clamp } from 'es-toolkit'
+import type { ShedKitInfo } from './shed-layout'
 export type Pt = [number, number]
 
 /** The kit's measurements the layout needs (public/models/platform/kit.json). */
@@ -30,6 +31,8 @@ export interface PlatformKitInfo {
   /** A ceiling fan on each slope this far out from the columns before the bay is stretched (canopy-fan). */
   fan?: { x: number }
   benches: { island: number; side: number; row: number }
+  /** The train sheds' measurements (shed-layout.ts). */
+  shed?: ShedKitInfo
   platform: {
     CANOPY_SHARE: number
     END_BOARD_IN: number

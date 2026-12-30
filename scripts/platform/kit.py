@@ -36,6 +36,10 @@
 #                  -y, indicator<rows>_back +y: the sim writes them)
 #   clock          the platform clock: red digits on black (clock_face -y,
 #                  clock_back +y: the sim sets them to its time)
+#   shed-arch-bay, shed-arch-end, shed-arch-column  Bandra's arched train shed:
+#                  a bay of it SPAN across (the sim stretches it from platform to
+#                  platform), a run's end with its fanned rib and hood, its column
+#   shed-ridge-bay, shed-ridge-column  Churchgate's steel truss shed, the same way
 #   train-board    the multiline display board: ROWS LED panels between blue
 #                  bands (train_board_face -y, train_board_back +y: the sim's)
 # The signs follow Indian Railways' published standards (layout.json says which).
@@ -130,7 +134,13 @@ mat('clock_face', '070707', 0.4)
 mat('clock_back', '070707', 0.4)
 mat('train_board_face', '0c0d0d', 0.5)
 mat('train_board_back', '0c0d0d', 0.5)
-mat('sign_back', '2459b8', 0.5)             # the other face, its own tile (an island's numbers swap sides)
+mat('sign_back', '2459b8', 0.5)
+mat('shed_sheet', '7b4236', 0.6, 0.2)      # Bandra's arched sheet, red-brown
+mat('shed_iron', 'd9dcd6', 0.5, 0.3)       # its iron ribs and columns, painted pale
+mat('shed_steel', 'a7b1ab', 0.5, 0.4)      # Churchgate's trusses
+mat('shed_column', 'e4e1d9', 0.6)          # its columns, pale
+mat('skylight', 'e3ebee', 0.2, 0.0)        # the skylights, pale translucent sheet
+             # the other face, its own tile (an island's numbers swap sides)
 
 # ---------------------------------------------------------------- geometry
 
@@ -704,6 +714,127 @@ def clock():
     b.face('clock_back', [(W / 2 - e, y + yy, z0 + e), (-W / 2 + e, y + yy, z0 + e), (-W / 2 + e, y + yy, top - e), (W / 2 - e, y + yy, top - e)], [(0, 0), (1, 0), (1, 1), (0, 1)])
     return b
 
+SH = L['SHED']
+
+def arc_geom():
+    """The arch's circle: radius and centre height through the springings and the crown."""
+    A = SH['ARCH']
+    half = SH['SPAN'] / 2
+    R = (half ** 2 + A['RISE'] ** 2) / (2 * A['RISE'])
+    zc = A['SPRING'] + A['RISE'] - R
+    return R, zc, math.asin(half / R)
+
+def arc_pt(R, zc, t):
+    return (R * math.sin(t), zc + R * math.cos(t))
+
+def arch_rib(b, y, m='shed_iron'):
+    """One lattice rib at y: two concentric arcs DEPTH apart, a zigzag between."""
+    A = SH['ARCH']
+    R, zc, t0 = arc_geom()
+    n = A['PANELS']
+    ts = [-t0 + 2 * t0 * i / n for i in range(n + 1)]
+    for r, sz in ((R - 0.06, 0.12), (R - A['DEPTH'], 0.1)):
+        for i in range(n):
+            (x0, z0), (x1, z1) = arc_pt(r, zc, ts[i]), arc_pt(r, zc, ts[i + 1])
+            b.beam(m, (x0, y, z0), (x1, y, z1), sz, sz)
+    for i in range(n):
+        top = arc_pt(R - 0.06, zc, ts[i + (i % 2)])
+        bot = arc_pt(R - A['DEPTH'], zc, ts[i + 1 - (i % 2)])
+        b.beam(m, (top[0], y, top[1]), (bot[0], y, bot[1]), 0.06, 0.06)
+    return R, zc, ts
+
+def arch_sheet(b, y0, y1):
+    """The curved sheet from y0 to y1: red-brown over, galvanised under, purlins between."""
+    R, zc, t0 = arc_geom()
+    n = 24
+    ts = [-t0 + 2 * t0 * i / n for i in range(n + 1)]
+    ym, w = (y0 + y1) / 2, y1 - y0
+    for i in range(n):
+        for r, m in ((R + 0.03, 'shed_sheet'), (R + 0.005, 'roof_under')):
+            (x0, z0), (x1, z1) = arc_pt(r, zc, ts[i]), arc_pt(r, zc, ts[i + 1])
+            b.beam(m, (x0, ym, z0), (x1, ym, z1), w, 0.012)
+        if i % 3 == 0:
+            x, z = arc_pt(R - 0.04, zc, ts[i])
+            b.box('shed_iron', (x - 0.04, y0, z - 0.06), (x + 0.04, y1, z + 0.02))
+
+def shed_arch_bay():
+    """One bay of Bandra's arched shed: the sheet over the bay, its rib at the middle."""
+    b = Build()
+    arch_sheet(b, 0.0, SH['BAY'])
+    arch_rib(b, SH['BAY'] / 2)
+    return b
+
+def shed_arch_end():
+    """A run's end: a rib with spokes fanning from the springing line's middle, and a hood out over the tracks (-y)."""
+    b = Build()
+    A = SH['ARCH']
+    R, zc, ts = arch_rib(b, 0.0)
+    for t in ts[1:-1:2]:
+        x, z = arc_pt(R - A['DEPTH'], zc, t)
+        b.beam('shed_iron', (0.0, 0.0, A['SPRING']), (x, 0.0, z), 0.05, 0.05)
+    b.beam('shed_iron', (-SH['SPAN'] / 2, 0.0, A['SPRING']), (SH['SPAN'] / 2, 0.0, A['SPRING']), 0.1, 0.12)
+    arch_sheet(b, -A['HOOD'], 0.0)
+    return b
+
+def shed_arch_column():
+    """A round cast-iron column up to the springing, on a plinth, under a capital (at the bay's middle)."""
+    b = Build()
+    A = SH['ARCH']
+    y = SH['BAY'] / 2
+    pl = A['PLINTH']
+    b.box('shed_iron', (-pl, y - pl, 0), (pl, y + pl, 0.45))
+    b.pipe('shed_iron', (0, y, 0.45), (0, y, A['SPRING'] - 0.35), A['R'], 16)
+    b.box('shed_iron', (-0.3, y - 0.3, A['SPRING'] - 0.35), (0.3, y + 0.3, A['SPRING']))
+    return b
+
+def ridge_z(x):
+    G = SH['RIDGE']
+    return G['RIDGE'] + (G['EAVES'] - G['RIDGE']) * min(1.0, abs(x) / (SH['SPAN'] / 2))
+
+def shed_ridge_bay():
+    """One bay of Churchgate's shed: two slopes of sheet with a skylight down each, the truss at the middle."""
+    b = Build()
+    G = SH['RIDGE']
+    hw = SH['SPAN'] / 2
+    ym, w = SH['BAY'] / 2, SH['BAY']
+    k0, k1 = G['SKY']
+    for side in (-1, 1):
+        cuts = [0.0, k0, k1, 1.0]
+        for j in range(3):
+            # Left to right always: the sheets keep their winding (write() leaves their normals as built).
+            xa, xb = sorted((side * cuts[j] * hw, side * cuts[j + 1] * hw))
+            m = 'skylight' if j == 1 else 'roof'
+            b.beam(m, (xa, ym, ridge_z(xa) + 0.03), (xb, ym, ridge_z(xb) + 0.03), w, 0.012)
+            if j != 1:
+                b.beam('roof_under', (xa, ym, ridge_z(xa) + 0.005), (xb, ym, ridge_z(xb) + 0.005), w, 0.012)
+        for f in (0.25, 0.6, 0.85):
+            x = side * f * hw
+            b.box('shed_steel', (x - 0.05, 0.0, ridge_z(x) - 0.12), (x + 0.05, w, ridge_z(x) - 0.01))
+    n = G['PANELS']
+    xs = [-hw + SH['SPAN'] * i / n for i in range(n + 1)]
+    for i in range(n):
+        b.beam('shed_steel', (xs[i], ym, ridge_z(xs[i]) - 0.08), (xs[i + 1], ym, ridge_z(xs[i + 1]) - 0.08), 0.14, 0.16)
+        b.beam('shed_steel', (xs[i], ym, G['TIE']), (xs[i + 1], ym, G['TIE']), 0.12, 0.12)
+    for i, x in enumerate(xs):
+        b.beam('shed_steel', (x, ym, G['TIE']), (x, ym, ridge_z(x) - 0.08), 0.07, 0.07)
+        if i < n:
+            # Diagonals falling toward the middle, as a Pratt truss's.
+            inner, outer = (xs[i + 1], x) if x < 0 else (x, xs[i + 1])
+            b.beam('shed_steel', (outer, ym, ridge_z(outer) - 0.08), (inner, ym, G['TIE']), 0.06, 0.06)
+    return b
+
+def shed_ridge_column():
+    """A square column up to the tie, pale, its foot banded as WR paints them (at the bay's middle)."""
+    b = Build()
+    G = SH['RIDGE']
+    y = SH['BAY'] / 2
+    h = G['SIZE'] / 2
+    b.box('steel', (-0.4, y - 0.4, 0), (0.4, y + 0.4, 0.03))
+    b.box('column_red', (-h - 0.004, y - h - 0.004, 0.03), (h + 0.004, y + h + 0.004, 1.0))
+    b.box('shed_column', (-h, y - h, 1.0), (h, y + h, G['TIE']))
+    b.box('shed_steel', (-h - 0.08, y - h - 0.08, G['TIE'] - 0.05), (h + 0.08, y + h + 0.08, G['TIE'] + 0.1))
+    return b
+
 PIECES = [
     ('canopy-bay', canopy_bay),
     ('canopy-bay-striped', lambda: canopy_bay(True)),
@@ -725,6 +856,11 @@ PIECES = [
     ('indicator-2', lambda: indicator(2)),
     ('train-board', train_board),
     ('clock', clock),
+    ('shed-arch-bay', shed_arch_bay),
+    ('shed-arch-end', shed_arch_end),
+    ('shed-arch-column', shed_arch_column),
+    ('shed-ridge-bay', shed_ridge_bay),
+    ('shed-ridge-column', shed_ridge_column),
 ]
 
 # ---------------------------------------------------------------- write
@@ -981,6 +1117,7 @@ kit = {
     'classicWidth': L['NAME_BOARD_CLASSIC']['WIDTH'],
     'secondaryWidth': L['SECONDARY_BOARD']['WIDTH'],
     'platform': {k: v for k, v in L['PLATFORM'].items() if not k.startswith('_')},
+    'shed': {'bay': SH['BAY'], 'span': SH['SPAN'], 'gap': SH['GAP'], 'inset': SH['ARCH']['IN'], 'spring': SH['ARCH']['SPRING'], 'eaves': SH['RIDGE']['EAVES']},
 }
 json.dump(kit, open(os.path.join(SIM, 'kit.json'), 'w'), indent=1)
 json.dump(kit, open(os.path.join(OUT, 'kit.json'), 'w'), indent=1)
