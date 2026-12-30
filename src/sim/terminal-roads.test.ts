@@ -14,7 +14,7 @@ const run = (id: string, way: 'in' | 'out', t: number, serviceType: ServiceType 
   way === 'in'
     ? { id, serviceType, direction: 'up', lineId: 1, cars: 12, first: { stationId: 'far', t: t - H }, last: { stationId: 'end', t } }
     : { id, serviceType, direction: 'down', lineId: 0, cars: 12, first: { stationId: 'end', t }, last: { stationId: 'far', t: t + H } }
-const both = { ins: new Set(['1:12']), outs: new Set(['0:12']), fouls: new Map<number, number[]>() }
+const both = { ins: new Set(['1:12']), outs: new Set(['0:12']), fouls: new Map<number, number[]>(), reach: new Map<number, number>() }
 const terminus = (over: Partial<TerminusRoads> = {}): TerminusRoads => ({
   stationId: 'end',
   arriveDirection: 'up',
@@ -54,7 +54,7 @@ describe('the roads at a terminus', () => {
   })
 
   it('uses a road only the ways its rails go: in from the Line, and out onto the next run’s', () => {
-    const t = terminus({ ways: [{ road: '1', ins: new Set(['1:12']), outs: new Set(), fouls: new Map() }, { road: '2', ...both }] })
+    const t = terminus({ ways: [{ road: '1', ins: new Set(['1:12']), outs: new Set(), fouls: new Map(), reach: new Map() }, { road: '2', ...both }] })
     const plan = planTermini([run('a', 'in', 8 * H), run('a2', 'out', 8 * H + 900)], any, [t])
     expect(plan.toRoad.get('a')).toBe('2')
   })

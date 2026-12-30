@@ -54,11 +54,11 @@ function turningOverStanding(epochDay: number, stations: string[]): string[] {
   const near = stations.map((id) => stationAt.get(id)!)
   const found = new Map<string, string>()
   for (let t = 4 * 3600; t < 24 * 3600; t += 10) {
-    // Standing at the Station: at a platform or on a road. (A train held at
-    // Borivali's Down slow home, which stands past where its bays branch off,
-    // can still meet a Rake in a bay: block working knows no terminal roads.)
+    // Standing at the Station: at a platform, on a road, or held at a signal
+    // short of it (#246: Borivali's Down slow home stood past where its bays
+    // branch off, a held train's body over a bay's lead).
     const standing = trainStates(tts, t).filter(
-      (s) => !s.parkedYardId && (s.dwelling || s.turning) && near.some((c) => Math.abs(s.chainageM - c) < 1500),
+      (s) => !s.parkedYardId && (s.dwelling || s.turning || s.speedMps < 0.01) && near.some((c) => Math.abs(s.chainageM - c) < 1500),
     )
     const turning = standing.filter((s) => s.turning)
     if (!turning.length) continue
