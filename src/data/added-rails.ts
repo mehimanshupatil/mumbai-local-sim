@@ -27,8 +27,17 @@ export interface AddedRail {
 // from the fast Line's rail onto the slow Line's, 1 in 12, laid straight
 // across the Lines between, which bake:rails crosses by diamonds. Placed by a
 // one-off search: the nearest spot past 250 m from the Station where both
-// ends lie on OSM's rails and the diagonal meets no platform. None at Virar:
-// there they cost its roads turns (platform-occupancy.test.ts).
+// ends lie on OSM's rails and the diagonal meets no platform. None of those at
+// Virar: there they cost its roads turns (platform-occupancy.test.ts).
+//
+// Virar itself: only the fast pair runs on through the Station (the main
+// lines to Dahanu); the slow pair runs into the roads west of it, which end at
+// buffer stops, and OSM maps no crossover from a slow Line onto its fast one
+// south of it, so the Down slow's trains to Dahanu were drawn along a road and
+// across open ground inside the platform, a train standing there across two.
+// Ours, south of the platforms, about 1 in 12: the Down slow onto the Down
+// fast, across the Up slow where no Up train runs on it any more; and south of
+// that the Up fast onto the Up slow, across the Down fast.
 //
 // Between Mumbai Central and Mahalaxmi the Lines change order, from paired by
 // direction to the south (Down slow, Down fast, Up slow, Up fast) to paired by
@@ -304,6 +313,22 @@ export const ADDED_RAILS: AddedRail[] = [
     points: [
       [72.8595442, 19.2471666],
       [72.8593161, 19.2453147],
+    ],
+  },
+  {
+    why: 'Virar: our own crossover (not OSM\'s), Down slow onto Down fast south of the platforms, across the Up slow, so the Down slow\'s trains run on to Dahanu on the main line',
+    service: 'crossover',
+    points: [
+      [72.8129076, 19.4496613],
+      [72.8127546, 19.4510040],
+    ],
+  },
+  {
+    why: 'Virar: our own crossover (not OSM\'s), Up fast onto Up slow south of the platforms, across the Down fast, so the Up slow\'s trains from Dahanu reach their own Line',
+    service: 'crossover',
+    points: [
+      [72.8132265, 19.4487994],
+      [72.8133729, 19.4474086],
     ],
   },
 ]
