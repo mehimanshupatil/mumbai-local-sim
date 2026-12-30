@@ -265,7 +265,7 @@ describe('baked track layout', () => {
         .map((p) => `${p.way} ${p.line}`)
         .sort()
     for (const road of ['1', '2', '3', '4']) expect(ways('churchgate', road), `Churchgate ${road}`).toEqual(['in 1', 'in 3', 'out 0', 'out 2'])
-    for (const road of ['1', '2', '4']) expect(ways('borivali', road), `Borivali ${road}`).toEqual(['in 0', 'out 1'])
+    for (const road of ['1', '2', '3', '4']) expect(ways('borivali', road), `Borivali ${road}`).toEqual(['in 0', 'out 1'])
     // Where each stands: Churchgate's short of their buffer stops, Borivali's bays short of theirs.
     for (const r of roads) expect(r.lengthM, `${r.station} ${r.road}`).toBeGreaterThan(260)
     for (const r of roads.filter((r) => r.station === 'churchgate')) expect(r.noseM).toBeLessThan(-120)

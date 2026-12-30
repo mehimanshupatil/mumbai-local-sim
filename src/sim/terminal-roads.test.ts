@@ -157,17 +157,17 @@ describe('the real day at the termini with roads', () => {
     }
   }, 60_000)
 
-  it('runs most of Borivali’s slow trains from Churchgate into the bays, platforms 1 and 2, and never two at once on one road', () => {
+  it('runs most of Borivali’s slow trains from Churchgate into the bays, platforms 1 to 3, and never two at once on one road', () => {
     const into = timetables.filter((tt) => tt.stops[tt.stops.length - 1].id === 'borivali' && tt.def.serviceType === 'slow' && tt.def.direction === 'down' && tt.def.lineId === 0)
-    const bays = into.filter((tt) => tt.roads?.to === '1' || tt.roads?.to === '2').length
+    const bays = into.filter((tt) => ['1', '2', '3'].includes(tt.roads?.to ?? '')).length
     expect(bays / into.length).toBeGreaterThan(0.5)
-    expect(into.some((tt) => tt.roads?.to === '4')).toBe(true) // platform 4 when both are taken
+    expect(into.some((tt) => tt.roads?.to === '3')).toBe(true) // the third bay turns trains too
     for (const here of samples('borivali')) {
       const roads = here.flatMap((s) => (s.road && s.serviceType === 'slow' ? [s.road] : []))
       expect(new Set(roads).size).toBe(roads.length)
     }
     // Only slow trains use them, and each road has its baked ways in and out.
     expect(timetables.some((tt) => tt.def.serviceType !== 'slow' && (tt.roads?.to && tt.stops[tt.stops.length - 1].id === 'borivali'))).toBe(false)
-    expect((trackLayout.roads ?? []).filter((r) => r.station === 'borivali').map((r) => r.road)).toEqual(['1', '2', '4'])
+    expect((trackLayout.roads ?? []).filter((r) => r.station === 'borivali').map((r) => r.road)).toEqual(['1', '2', '3', '4'])
   }, 60_000)
 })

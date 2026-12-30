@@ -12,9 +12,10 @@
  *   about a hundred a weekday found every road taken and were drawn on
  *   another's; with two, more Rakes go to the car shed instead of turning).
  * - Borivali: the slow trains from Churchgate run into the bays, platforms 1
- *   and 2, or platform 4 when both are taken, and leave from there back to
- *   Churchgate; only slow trains use them. With all three taken, a train turns
- *   on its own Line's platform (3), as any other Station's do.
+ *   to 3, or platform 4, the Down slow's own, when all three are taken, and
+ *   leave from there back to Churchgate; only slow trains use them (confirmed
+ *   by the maintainer: all four turn trains). With all four taken, a train
+ *   turns on its own Line's platform, as any other Station's do.
  * - Virar: the trains from Churchgate that end there run into the tracks
  *   beside its platforms off the two main lines, which the trains running on
  *   to Dahanu keep, and leave from there back to Churchgate (#205). OSM's
@@ -57,7 +58,7 @@ export interface TerminalRoadsAt {
 
 export const TERMINAL_ROADS: TerminalRoadsAt[] = [
   { stationId: 'churchgate', arriveDirection: 'up', arriveLines: [1, 3], leaveLines: [0, 2], roads: ['1', '2', '3', '4'], spare: 2, ownLine: false },
-  { stationId: 'borivali', serviceTypes: ['slow'], arriveDirection: 'down', arriveLines: [0], leaveLines: [1], roads: ['1', '2', '4'], spare: 0, ownLine: true },
+  { stationId: 'borivali', serviceTypes: ['slow'], arriveDirection: 'down', arriveLines: [0], leaveLines: [1], roads: ['1', '2', '3', '4'], spare: 0, ownLine: true },
   {
     stationId: 'virar',
     arriveDirection: 'down',
