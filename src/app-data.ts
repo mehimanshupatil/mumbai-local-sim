@@ -20,7 +20,7 @@ import { signalChainages, type StopNose } from './sim/signal-chainages'
 import stopNosesJson from './data/stop-noses.json'
 import signalKit from '../public/models/signals/kit.json'
 import { terminiOf } from './sim/terminal-roads'
-import { platformGroups, roadFouls } from './scene/road-clearance'
+import { platformGroups, roadFouls, roadReach } from './scene/road-clearance'
 import { TERMINAL_ROADS } from './data/terminal-roads'
 import { isHoliday } from './data/holidays'
 import { dayKey, dayKind, servicesOn } from './sim/running-days'
@@ -45,8 +45,15 @@ export const trackLayout = trackLayoutJson
 // where the real rails take it across: a turnback path was baked (pnpm bake:tracks).
 const turns = new Set((trackLayout.turnbacks ?? []).map((t) => `${t.station}:${t.from}:${t.to}:${t.cars}`))
 const realServices = (realTimetableJson as { services: RealService[] }).services
-// A road too short for the Rake leaves its tail across a main Line's platform (src/scene/road-clearance.ts).
-const termini = terminiOf(TERMINAL_ROADS, trackLayout.roads ?? [], (road, path) => roadFouls(trackLayout, road, path))
+// A road too short for the Rake leaves its tail across a main Line's platform,
+// and a train running in is on its road from its points (src/scene/road-clearance.ts).
+const stationM = new Map(network.stations.map((s) => [s.id, s.chainageM]))
+const termini = terminiOf(
+  TERMINAL_ROADS,
+  trackLayout.roads ?? [],
+  (road, path) => roadFouls(trackLayout, road, path),
+  (road, path) => roadReach(trackLayout, road, path, stationM.get(road.station) ?? road.noseM),
+)
 const buildDay = (services: RealService[]): Timetable[] =>
   buildRealDay(network, services, (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini)
 const syntheticExpresses: Timetable[] = syntheticScheduler(network)

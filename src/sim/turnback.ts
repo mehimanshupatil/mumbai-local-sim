@@ -28,7 +28,12 @@ export interface TurnbackRun {
   cars?: number | null
   /** The first stop's departure and the last stop's arrival. */
   first: { stationId: string; t: number }
-  last: { stationId: string; t: number }
+  last: {
+    stationId: string
+    t: number
+    /** When it was this many metres short of its last stop, as run (held at a signal or not); absent, the planner counts only `ROAD_ENTER_S`. */
+    shortT?: (m: number) => number
+  }
 }
 
 const isAc = (r: TurnbackRun) => r.serviceType === 'ac'
@@ -114,8 +119,9 @@ export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => 
   const stands: PlatformStand[] = real.flatMap((tt) =>
     tt.stops.flatMap((stop) => (ends.has(stop.id) ? [{ id: tt.def.id, stationId: stop.id, lineId: lineAt(tt.def.lineId, tt.switches, stop.chainageM), s: stop.arriveT - ROAD_ENTER_S, e: stop.departT }] : [])),
   )
+  const shortOf = new Map(real.map((tt) => [tt.def.id, shortT(tt)]))
   const plan = planTermini(
-    services.map((s) => ({ ...s, first: s.stops[0], last: s.stops[s.stops.length - 1] })),
+    services.map((s) => ({ ...s, first: s.stops[0], last: { ...s.stops[s.stops.length - 1], shortT: shortOf.get(s.id) } })),
     canTurn,
     termini,
     stands,
@@ -131,6 +137,30 @@ export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => 
   })
   const byId = new Map(relinked.map((tt) => [tt.def.id, tt]))
   return timetables.map((tt) => byId.get(tt.def.id) ?? tt)
+}
+
+/**
+ * When a run was `m` metres short of its last stop, along its last leg as run
+ * (its stands at signals included); leaving the stop before, where that is
+ * further back than the leg.
+ */
+function shortT(tt: Timetable): ((m: number) => number) | undefined {
+  const n = tt.stops.length
+  if (n < 2) return undefined
+  const from = tt.stops[n - 2]
+  const leg = tt.legs[n - 2]
+  const length = Math.abs(tt.stops[n - 1].chainageM - from.chainageM)
+  return (m) => {
+    if (m >= length) return from.departT
+    let lo = 0
+    let hi = leg.durationS
+    for (let i = 0; i < 30; i++) {
+      const mid = (lo + hi) / 2
+      if (leg.at(mid).distanceM < length - m) lo = mid
+      else hi = mid
+    }
+    return from.departT + hi
+  }
 }
 
 /** Every turn the timetable could ask for: at each Station where runs end and others start, each Line they arrive on to each they leave on, the other way. */

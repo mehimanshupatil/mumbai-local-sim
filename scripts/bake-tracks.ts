@@ -31,6 +31,7 @@ import type { NetworkData } from '../src/data/network-types'
 import type { ShedRecord, TerminalRoad, TrackLayout, TrackLayoutSection, TransferPath, TurnbackPath } from '../src/data/track-layout'
 import { createProjection } from '../src/scene/projection'
 import { PLATFORM_NOSE_OFFSET_M, trackLateralAtChainage } from '../src/scene/rake-geometry'
+import { PASS_CLEAR_M } from '../src/scene/road-clearance'
 import { rakeLengthM } from '../src/scene/rake-coaches'
 import { corridorLocator, platformOutlines, type PlatformOutline } from '../src/scene/railway-context'
 import { TERMINAL_ROADS } from '../src/data/terminal-roads'
@@ -950,6 +951,9 @@ function railPath(
 const ROAD_NOSE_SHORT_M = 10
 /** ...and this far short of the end of its rails (a buffer stop). */
 const ROAD_BUFFER_SHORT_M = 8
+/** ...and back, a step at a time and at most this many, to where its first coach stands clear of every other rail: its cab and this far behind it. */
+const ROAD_CAB_STEPS = 12
+const ROAD_CAB_CLEAR_M = 20
 /** How far back along a road its path in starts from where the cab stops, its rails followed for it. */
 const ROAD_REACH_M = 3000
 /** How far past its new front a train leaving a road may run before it is on its own Line. */
@@ -1076,7 +1080,17 @@ function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRai
           break
         }
       }
-      const noseM = d > 0 ? Math.min(far - ROAD_NOSE_SHORT_M, railEnd - ROAD_BUFFER_SHORT_M) : Math.max(far + ROAD_NOSE_SHORT_M, railEnd + ROAD_BUFFER_SHORT_M)
+      let noseM = d > 0 ? Math.min(far - ROAD_NOSE_SHORT_M, railEnd - ROAD_BUFFER_SHORT_M) : Math.max(far + ROAD_NOSE_SHORT_M, railEnd + ROAD_BUFFER_SHORT_M)
+      // Back from any other rail its cab would stand across (#246: Borivali's
+      // bay 1 ends where bay 2's way in leaves the Down slow, 3.3 m across).
+      const crowded = (m: number) =>
+        [0, ROAD_CAB_CLEAR_M].some((back) => {
+          const k = kOf(m - d * back)
+          return railsAt(centre, baked, k).some((o) => Math.abs(o - onRoad(k)) > 0.3 && Math.abs(o - onRoad(k)) < PASS_CLEAR_M)
+        })
+      // (Only a rail coming in across it: one beside it all the way is a neighbour OSM draws close.)
+      const clearAt = Array.from({ length: ROAD_CAB_STEPS + 1 }, (_, n) => noseM - d * n * LINE_DETAIL_STEP_M).find((m) => !crowded(m))
+      if (clearAt !== undefined) noseM = clearAt
       const lengthM = d * (noseM - near)
       const paths: TerminalRoad['paths'] = []
       const barred: string[] = []

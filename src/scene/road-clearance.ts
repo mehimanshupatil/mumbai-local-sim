@@ -38,6 +38,30 @@ export function roadFouls(layout: TrackLayout, road: TerminalRoad, path: Termina
 }
 
 /**
+ * How far short of its Station a train running in on `path` is already drawn
+ * on the road, in metres of its sim chainage (#246): from where the path leaves
+ * its Line (the road's points), plus however far Fleet draws its cab ahead of
+ * its sim chainage there (a road whose nose is past the Station). The planner
+ * keeps the road for it from then, held at a signal or not.
+ */
+export function roadReach(layout: TrackLayout, road: TerminalRoad, path: TerminalRoad['paths'][number], stationM: number): number {
+  const piece = roadPiece(layout, road.station, road.road, 'in', path.line, path.cars)
+  if (!piece) return 0
+  const sign = path.line % 2 === 0 ? 1 : -1
+  // Back from the nose to the first cut on the Line: the points.
+  let points = road.noseM
+  while (sign * (road.noseM - points) < ROAD_REACH_MAX_M) {
+    if (Math.abs(pathLateral(layout, path.line, [piece], points) - trackLateralAtChainage(layout, path.line, points)) < ON_LINE_M) break
+    points -= sign * STEP_M
+  }
+  return sign * (stationM - points) + Math.max(0, sign * (road.noseM - stationM))
+}
+/** A road's points are within this of its nose; past it, a path still off its Line is a road laid beside it all the way. */
+const ROAD_REACH_MAX_M = 2000
+/** On its Line: within this of the Line's path. */
+const ON_LINE_M = 0.5
+
+/**
  * Which Lines' trains stand on one rail at each Station (src/sim/terminal-roads.ts'
  * PlatformOf): a train stands with its cab at its Line's stop mark, a 15-coach
  * Rake's length back; two Lines are one platform where those stretches come
