@@ -7,9 +7,11 @@
  */
 export interface AddedRail {
   why: string
-  service: 'crossover'
+  service: 'crossover' | 'siding'
   /** Where it leaves one line and where it joins the other, on their OSM centrelines. */
   points: [[number, number], [number, number]]
+  /** Its ends may lie on OSM's sidings too, not only its running lines. */
+  ontoSidings?: true
   /** Only for crossing over to the other Line of a direction (TrackLayout.transfers): no Line's own path runs along it. */
   transfersOnly?: true
 }
@@ -56,6 +58,15 @@ export interface AddedRail {
 // 1's rail, about 1 in 12, and further out the Up slow onto the Down fast's,
 // about 1 in 14 (for road 3: it joins below OSM's crossover from the Down
 // fast's rail onto the Up fast's, so road 4's way in still crosses 950 m out).
+//
+// Virar's bays west of the main lines (#261): platforms 1 and 2 lie end to end
+// on one track along the west face of the island there, 1 to the south, and
+// platforms 2 and 3 (the east face of the island's narrow north end) end at
+// buffer stops to the north, so trains run into all three from the south. OSM
+// breaks the west track at the 1/2 boundary (bending its south half off to a
+// buffer stop) and maps no way into platform 3's track from the south. Ours:
+// the west track joined across the break, and a turnout off the Down main
+// into platform 3's track, about 1 in 30.
 export const ADDED_RAILS: AddedRail[] = [
   {
     why: "Churchgate: from the Up slow onto road 1's rail just past the platforms, for trains running in on the Up slow to road 1",
@@ -346,6 +357,24 @@ export const ADDED_RAILS: AddedRail[] = [
     points: [
       [72.8129076, 19.4496613],
       [72.8127546, 19.4510040],
+    ],
+  },
+  {
+    why: 'Virar: our own track (not OSM\'s), joining platform 1\'s to platform 2\'s, end to end along the west face of the island west of the main lines (#261)',
+    service: 'siding',
+    ontoSidings: true,
+    points: [
+      [72.811871, 19.454556],
+      [72.811769, 19.45513],
+    ],
+  },
+  {
+    why: 'Virar: our own turnout (not OSM\'s), off the Down main into platform 3\'s track from the south (#261)',
+    service: 'siding',
+    ontoSidings: true,
+    points: [
+      [72.811908, 19.4550598],
+      [72.811774, 19.455661],
     ],
   },
   {

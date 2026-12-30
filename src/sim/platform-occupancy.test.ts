@@ -47,9 +47,10 @@ describe("Virar's roads", () => {
   const hm = (s: number) => `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`
 
   // Not most, since a Rake turns round only where it stands across no train
-  // calling there (road-clearance.ts): 1- leaves a 12-coach Rake's tail
-  // across the Down slow, which the Down fast shares, and trains to Dahanu
-  // call there every few minutes. About 30% on a weekday; the rest go to the shed.
+  // calling there (road-clearance.ts): 3 stands its Rake beside the Down slow,
+  // which the Down fast shares, closer than two coaches pass, and trains to
+  // Dahanu call there every few minutes; and 2 only while 1 is clear as it runs
+  // in and leaves. About half on a weekday; the rest go to the shed.
   it('turn round a good share of the Rakes ending there', () => {
     expect(ending.filter((tt) => tt.chain?.nextArriveT != null).length).toBeGreaterThan(ending.length / 4)
   })

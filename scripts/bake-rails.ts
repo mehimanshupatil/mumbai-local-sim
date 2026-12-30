@@ -33,7 +33,7 @@ const railway = decodeContext(readFileSync(resolve(ROOT, 'public/context/railway
 // OSM's rails, and the few of our own (src/data/added-rails.ts) laid in among them.
 const ways = withAddedRails(
   osmRailWays(railway, projection),
-  ADDED_RAILS.map((r) => ({ service: r.service, points: r.points.map((q) => projection.toScene(q) as P) })),
+  ADDED_RAILS.map((r) => ({ service: r.service, ontoSidings: r.ontoSidings, points: r.points.map((q) => projection.toScene(q) as P) })),
 )
 // Where the railway ends besides its sidings: OSM's buffer stops, and the platforms a terminal road runs into.
 const stops = decodeContext(readFileSync(resolve(ROOT, 'public/context/buffers.pbf'))).features.flatMap((f) =>

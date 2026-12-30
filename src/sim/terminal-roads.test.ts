@@ -69,9 +69,18 @@ describe('the roads at a terminus', () => {
     expect(plan.toRoad.get('b')).toBeUndefined() // b turns on its own Line
   })
 
-  // Virar's 1- holds a 12-coach Rake only with its tail across the Down slow's
-  // platform, where trains to Dahanu call: a Rake turns round on it only
-  // while no other train stands there, or goes to the car shed (#205).
+  it('turns a Rake round on a road reached through another only while that one is clear as it runs in and leaves (#261)', () => {
+    // Virar's 2 is reached through 1: an AC Rake turns round on 2, 8:00 to 8:40.
+    const through = terminus({ through: { '2': '1' }, ways: [{ road: '2', ...both, ins: new Set(['1:12']), outs: new Set(['0:12']) }, { road: '1', ...both }] })
+    const ac = [run('a', 'in', 8 * H, 'ac'), run('a2', 'out', 8 * H + 2400, 'ac')]
+    // One standing on 1 in between, gone before it leaves, may.
+    const nested = planTermini([...ac, run('b', 'in', 8 * H + 600), run('b2', 'out', 8 * H + 1500)], any, [through])
+    expect([nested.toRoad.get('a'), nested.toRoad.get('b'), nested.next.get('b')]).toEqual(['2', '1', 'b2'])
+    // One still there when it leaves would shut it in: it does not turn round (it runs in, and on to the shed).
+    const shut = planTermini([...ac, run('b', 'in', 8 * H + 600), run('b2', 'out', 8 * H + 2700)], any, [through])
+    expect([shut.toRoad.get('a'), shut.next.get('b')]).toEqual(['2', undefined])
+  })
+
   it('keeps a train running in off a road whose way in crosses a train leaving then, where another road is free (#247)', () => {
     // One leaves road 1 at 8:00; the next runs in 150 s later, past CLEAR_OUT_S but while the first is still in the throat.
     const runs = [run('d', 'out', 8 * H), run('a', 'in', 8 * H + 150)]

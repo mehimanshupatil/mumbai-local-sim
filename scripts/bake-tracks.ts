@@ -1038,12 +1038,14 @@ function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRai
     // Where OSM numbers none, counted across the line from the lowest offset.
     const byPlace = [...stationPlatforms].sort((a, b) => a.lateralM - b.lateralM)
     for (const road of at.roads) {
-      // Its platforms: an island's ref names both its roads; unnumbered, its place and side.
-      const platforms = at.unnumbered
+      // Its platforms: an island's ref names both its roads; where OSM numbers none, its place and side.
+      const place = at.places?.[road]
+      const along = place?.along
+      const platforms = place
         ? (() => {
-            const m = /^(\d+)([+-])$/.exec(road)
+            const m = /^(\d+)([+-])$/.exec(place.at)
             const hit = m && byPlace[Number(m[1])]
-            return hit ? [{ ring: hit.p.ring, midM: hit.midM, side: m[2] === '-' ? -1 : 1 }] : []
+            return hit ? [{ ring: hit.p.ring, midM: along ? (along[0] + along[1]) / 2 : hit.midM, side: m[2] === '-' ? -1 : 1 }] : []
           })()
         : stationPlatforms.flatMap(({ p, midM }) => {
             const refs = (p.ref ?? '').split(';')
@@ -1074,16 +1076,18 @@ function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRai
       followRails(ahead.slice(1).map((k) => railsAt(centre, baked, k)), seed).forEach((o, i) => lateral.set(ahead[i + 1], o))
       const onRoad = (k: number) => lateral.get(k) ?? seed
       // Its platform's two ends along it, and where its rails end ahead.
-      const along = (ks: number[]) => {
+      // (Only within its stretch of the face, where one face holds two roads end to end.)
+      const within = (k: number) => !along || (k * LINE_DETAIL_STEP_M >= along[0] && k * LINE_DETAIL_STEP_M <= along[1])
+      const alongPlatform = (ks: number[]) => {
         let last = ks[0]
         for (const k of ks) {
-          if (platforms.some((p) => toRing(pointAt(k, onRoad(k)), p.ring) < ROAD_ALONG_M)) last = k
+          if (within(k) && platforms.some((p) => toRing(pointAt(k, onRoad(k)), p.ring) < ROAD_ALONG_M)) last = k
           else if (Math.abs(k - last) * LINE_DETAIL_STEP_M > ROAD_ALONG_GAP_M) break
         }
         return last * LINE_DETAIL_STEP_M
       }
-      const far = along(ahead)
-      const near = along(back)
+      const far = alongPlatform(ahead)
+      const near = alongPlatform(back)
       let railEnd = Infinity * d
       for (const k of ahead) {
         if (!railsAt(centre, baked, k).some((o) => Math.abs(o - onRoad(k)) < 0.3)) {

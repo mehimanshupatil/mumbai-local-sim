@@ -343,14 +343,14 @@ const ADDED_SNAP_M = 0.5
  * put onto the nearest running line within ADDED_SNAP_M as a vertex of it,
  * so the build joins them there as it joins OSM's own, with a turnout.
  */
-export function withAddedRails(ways: Way[], added: { points: P[]; service: string }[]): Way[] {
+export function withAddedRails(ways: Way[], added: { points: P[]; service: string; ontoSidings?: boolean }[]): Way[] {
   const out = ways.map((w) => ({ ...w, points: w.points.slice() }))
   for (const rail of added) {
     const ends = [rail.points[0], rail.points[rail.points.length - 1]].map((q) => {
       let best: { way: number; at: number; p: P; d: number } | null = null
       for (let way = 0; way < out.length; way++) {
         const w = out[way]
-        if (w.service) continue
+        if (w.service && !rail.ontoSidings) continue
         for (let i = 1; i < w.points.length; i++) {
           const a = w.points[i - 1], b = w.points[i]
           const ab = sub(b, a)
