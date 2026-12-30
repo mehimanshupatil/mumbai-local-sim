@@ -47,7 +47,32 @@ export interface AddedRail {
 // had no way onto its own rail and ran on the Up fast's as far as Mahim, its
 // trains drawn through the Up fast's (90566 at 15:37). Ours crosses the first
 // of OSM's as a scissors, from the Up slow's southern rail onto its northern.
+//
+// Churchgate's throat (#247): OSM maps the Up slow onto road 1's rail (the
+// Down slow's) only 900 m out, and onto the Down fast's rail (roads 3 and 4)
+// only 950 m out, so a train running in on the Up slow ran that far along a
+// Down Line's rail against its traffic, and crossed every move out. Ours, as
+// a terminus throat is laid, just past the platforms: the Up slow onto road
+// 1's rail, about 1 in 12, and further out the Up slow onto the Down fast's,
+// about 1 in 14 (for road 3: it joins below OSM's crossover from the Down
+// fast's rail onto the Up fast's, so road 4's way in still crosses 950 m out).
 export const ADDED_RAILS: AddedRail[] = [
+  {
+    why: "Churchgate: from the Up slow onto road 1's rail just past the platforms, for trains running in on the Up slow to road 1",
+    service: 'crossover',
+    points: [
+      [72.8268867, 18.9381655],
+      [72.8268983, 18.9375791],
+    ],
+  },
+  {
+    why: "Churchgate: from the Up slow onto the Down fast's rail (roads 3 and 4) 430–540 m out, for trains running in on the Up slow to roads 3 and 4",
+    service: 'crossover',
+    points: [
+      [72.826477, 18.940275],
+      [72.8267755, 18.9393241],
+    ],
+  },
   {
     why: 'Mumbai Central: the Up slow from its own rail north of the station onto its own rail south of it, crossing the Down fast as it crosses over the other way (a scissors with OSM\'s crossover)',
     service: 'crossover',
