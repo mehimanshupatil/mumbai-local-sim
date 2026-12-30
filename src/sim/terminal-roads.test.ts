@@ -14,7 +14,7 @@ const run = (id: string, way: 'in' | 'out', t: number, serviceType: ServiceType 
   way === 'in'
     ? { id, serviceType, direction: 'up', lineId: 1, cars: 12, first: { stationId: 'far', t: t - H }, last: { stationId: 'end', t } }
     : { id, serviceType, direction: 'down', lineId: 0, cars: 12, first: { stationId: 'end', t }, last: { stationId: 'far', t: t + H } }
-const both = { ins: new Set(['1:12']), outs: new Set(['0:12']) }
+const both = { ins: new Set(['1:12']), outs: new Set(['0:12']), fouls: new Map<number, number[]>() }
 const terminus = (over: Partial<TerminusRoads> = {}): TerminusRoads => ({
   stationId: 'end',
   arriveDirection: 'up',
@@ -54,7 +54,7 @@ describe('the roads at a terminus', () => {
   })
 
   it('uses a road only the ways its rails go: in from the Line, and out onto the next run’s', () => {
-    const t = terminus({ ways: [{ road: '1', ins: new Set(['1:12']), outs: new Set() }, { road: '2', ...both }] })
+    const t = terminus({ ways: [{ road: '1', ins: new Set(['1:12']), outs: new Set(), fouls: new Map() }, { road: '2', ...both }] })
     const plan = planTermini([run('a', 'in', 8 * H), run('a2', 'out', 8 * H + 900)], any, [t])
     expect(plan.toRoad.get('a')).toBe('2')
   })
@@ -66,6 +66,29 @@ describe('the roads at a terminus', () => {
     const plan = planTermini(runs, any, [{ ...one, ownLine: true }])
     expect(plan.next.size).toBe(2)
     expect(plan.toRoad.get('b')).toBeUndefined() // b turns on its own Line
+  })
+
+  // Virar's 1- holds a 12-coach Rake only with its tail across the Down slow's
+  // platform, where trains to Dahanu call: a Rake turns round on it only
+  // while no other train stands there, or goes to the car shed (#205).
+  it('turns a Rake round on a road too short for it only while the platform its tail stands across is free', () => {
+    const short = terminus({ roads: ['1'], ownLine: true, ways: [{ road: '1', ...both, fouls: new Map([[12, [1]]]) }] })
+    const turn = [run('a', 'in', 8 * H), run('a2', 'out', 8 * H + 900)]
+    expect(planTermini(turn, any, [short]).next.get('a')).toBe('a2')
+    // A train calling at Line 1's platform while the Rake would stand there.
+    const calling = { id: 'x', stationId: 'end', lineId: 1, s: 8 * H + 300, e: 8 * H + 330 }
+    // No turn: it runs in, calls, and goes on to the car shed.
+    expect(planTermini(turn, any, [short], [calling]).next.get('a')).toBeUndefined()
+  })
+
+  it('counts Lines drawn on one rail at a Station as one platform', () => {
+    const runs = [run('a', 'in', 8 * H), run('a2', 'out', 8 * H + 900)]
+    const own = terminus({ roads: [], ways: [], ownLine: true })
+    // Line 3 calls there meanwhile: apart, the Rake turns on Line 1; on one rail, it can't.
+    const calling = { id: 'x', stationId: 'end', lineId: 3, s: 8 * H + 300, e: 8 * H + 330 }
+    expect(planTermini(runs, any, [own], [calling]).next.get('a')).toBe('a2')
+    const oneRail = (_: string, line: number) => (line === 3 ? 'line1' : `line${line}`)
+    expect(planTermini(runs, any, [own], [calling], oneRail).next.get('a')).toBeUndefined()
   })
 
   it('gives its roads only to the kinds of Service they are for', () => {

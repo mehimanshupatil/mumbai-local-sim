@@ -27,18 +27,31 @@ export const ROAD_READY_S = 90
 export const ROAD_HEADWAY_S = 30
 
 export interface TerminusRoads extends TerminalRoadsAt {
-  /** Each road and which ways it can be used: `${line}:${cars}` in, and out. */
-  ways: { road: string; ins: Set<string>; outs: Set<string> }[]
+  /**
+   * Each road and which ways it can be used: `${line}:${cars}` in, and out;
+   * and, by its coaches, the Lines whose platform a Rake standing on it still
+   * fouls: a road shorter than the Rake between its points and its nose
+   * leaves the Rake's tail on the main line (Virar's 1-, #205).
+   */
+  ways: { road: string; ins: Set<string>; outs: Set<string>; fouls: Map<number, number[]> }[]
 }
 
+/** Which Lines' platforms a Rake standing on a road by this path fouls (none if the road holds it clear). */
+export type RoadFouls = (road: TerminalRoad, path: TerminalRoad['paths'][number]) => number[]
+
 /** The termini as the sim plans them: the table, and the ways the baked paths make. */
-export function terminiOf(table: TerminalRoadsAt[], baked: TerminalRoad[]): TerminusRoads[] {
+export function terminiOf(table: TerminalRoadsAt[], baked: TerminalRoad[], fouls: RoadFouls = () => []): TerminusRoads[] {
   return table.map((t) => ({
     ...t,
     ways: t.roads.map((road) => {
-      const paths = baked.filter((r) => r.station === t.stationId && r.road === road).flatMap((r) => r.paths)
+      const roads = baked.filter((r) => r.station === t.stationId && r.road === road)
+      const paths = roads.flatMap((r) => r.paths)
       const key = (p: { line: number; cars: number }) => `${p.line}:${p.cars}`
-      return { road, ins: new Set(paths.filter((p) => p.way === 'in').map(key)), outs: new Set(paths.filter((p) => p.way === 'out').map(key)) }
+      // A Rake stands at the road's nose whichever Line it came in on.
+      const fouled = new Map<number, number[]>()
+      for (const r of roads)
+        for (const p of r.paths) if (p.way === 'in') fouled.set(p.cars, [...new Set([...(fouled.get(p.cars) ?? []), ...fouls(r, p)])].sort())
+      return { road, ins: new Set(paths.filter((p) => p.way === 'in').map(key)), outs: new Set(paths.filter((p) => p.way === 'out').map(key)), fouls: fouled }
     }),
   }))
 }
@@ -63,7 +76,15 @@ export interface PlatformStand {
   e: number
 }
 
-export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: TerminusRoads[], stands: PlatformStand[] = []): TerminusPlan {
+/**
+ * Which platform a train on a Line stands at, at a Station: Lines the scene
+ * draws on one rail there are one platform (Virar's Down slow and Down fast,
+ * and the Up slow starting from the same road, #205). By default each Line its own.
+ */
+export type PlatformOf = (stationId: string, lineId: number) => string
+const ownPlatform: PlatformOf = (_, lineId) => `line${lineId}`
+
+export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: TerminusRoads[], stands: PlatformStand[] = [], platformOf: PlatformOf = ownPlatform): TerminusPlan {
   const at = new Map(termini.map((t) => [t.stationId, t]))
   const kindOk = (t: TerminusRoads, r: TurnbackRun) => !t.serviceTypes || (t.serviceTypes as string[]).includes(r.serviceType)
   const runsIn = (t: TerminusRoads | undefined, r: TurnbackRun): t is TerminusRoads =>
@@ -78,18 +99,26 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
     (taken.get(key) ?? []).every(([a, b]) => e + ROAD_HEADWAY_S <= a || b + ROAD_HEADWAY_S <= s)
   const take = (key: string, s: number, e: number) => (taken.get(key) ?? taken.set(key, []).get(key)!).push([s, e])
   const roadKey = (t: TerminusRoads, road: string) => `${t.stationId}#${road}`
-  const ownKey = (r: TurnbackRun) => `${r.last.stationId}:line${r.lineId}`
+  const platformKey = (stationId: string, lineId: number) => `${stationId}:${platformOf(stationId, lineId)}`
+  const ownKey = (r: TurnbackRun) => platformKey(r.last.stationId, r.lineId)
   // Every other train standing at a Line's platform there holds it too: a
   // Rake turns round on its own Line's platform only while none runs in or
   // stands there (#205), since the trains that only call keep their times.
   const standing = new Map<string, PlatformStand[]>()
   for (const st of stands) {
-    const key = `${st.stationId}:line${st.lineId}`
+    const key = platformKey(st.stationId, st.lineId)
     ;(standing.get(key) ?? standing.set(key, []).get(key)!).push(st)
   }
-  const ownFree = (a: TurnbackRun, d: TurnbackRun, s: number, e: number) =>
-    isFree(ownKey(a), s, e) &&
-    (standing.get(ownKey(a)) ?? []).every((st) => st.id === a.id || st.id === d.id || e + ROAD_HEADWAY_S <= st.s || st.e + ROAD_HEADWAY_S <= s)
+  const platformFree = (key: string, a: TurnbackRun, d: TurnbackRun, s: number, e: number) =>
+    isFree(key, s, e) && (standing.get(key) ?? []).every((st) => st.id === a.id || st.id === d.id || e + ROAD_HEADWAY_S <= st.s || st.e + ROAD_HEADWAY_S <= s)
+  const ownFree = (a: TurnbackRun, d: TurnbackRun, s: number, e: number) => platformFree(ownKey(a), a, d, s, e)
+  /**
+   * The Lines' platforms a Rake on this road still stands across: only at a
+   * terminus whose trains also stand at their Lines' own platforms (`ownLine`);
+   * where every train stands on a road, the Lines' paths in are the roads.
+   */
+  const fouledKeys = (t: TerminusRoads, w: TerminusRoads['ways'][number], cars: number) =>
+    t.ownLine ? [...new Set((w.fouls.get(cars) ?? []).map((l) => platformKey(t.stationId, l)))] : []
 
   const local = runs.filter((r) => r.serviceType !== 'express')
   const departures = new Map<string, TurnbackRun[]>()
@@ -118,12 +147,14 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
         const road = runsOut(t, d)
           ? t.ways.find((w) => {
               if (!w.ins.has(`${a.lineId}:${cars}`) || !w.outs.has(`${d.lineId}:${cars}`) || !isFree(roadKey(t, w.road), s, e)) return false
+              if (!fouledKeys(t, w, cars).every((k) => platformFree(k, a, d, s, e))) return false
               const others = t.ways.filter((o) => o !== w && isFree(roadKey(t, o.road), s, e)).length
               return others >= t.spare
             })
           : undefined
         if (road) {
           take(roadKey(t, road.road), s, e)
+          for (const k of fouledKeys(t, road, cars)) take(k, s, e)
           toRoad.set(a.id, road.road)
           fromRoad.set(d.id, road.road)
         } else {
@@ -153,8 +184,12 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
   }
   calls.sort((x, y) => x.s - y.s || x.run.id.localeCompare(y.run.id) || x.way.localeCompare(y.way))
   for (const c of calls) {
-    const key = `${c.run.lineId}:${carsOf(c.run)}`
-    const road = c.t.ways.find((w) => (c.way === 'in' ? w.ins : w.outs).has(key) && isFree(roadKey(c.t, w.road), c.s, c.e))
+    const cars = carsOf(c.run)
+    const key = `${c.run.lineId}:${cars}`
+    const fits = (w: TerminusRoads['ways'][number]) => (c.way === 'in' ? w.ins : w.outs).has(key) && isFree(roadKey(c.t, w.road), c.s, c.e)
+    // A road that leaves the Rake across a platform a turning Rake holds is the last choice.
+    const clear = (w: TerminusRoads['ways'][number]) => fouledKeys(c.t, w, cars).every((k) => isFree(k, c.s, c.e))
+    const road = c.t.ways.find((w) => fits(w) && clear(w)) ?? c.t.ways.find(fits)
     if (!road) continue
     take(roadKey(c.t, road.road), c.s, c.e)
     ;(c.way === 'in' ? toRoad : fromRoad).set(c.run.id, road.road)
