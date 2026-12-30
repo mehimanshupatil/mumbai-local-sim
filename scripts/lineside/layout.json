@@ -23,6 +23,19 @@
     "_": "Fence a bay at a time: angle-iron posts and strands of wire.",
     "BAY": 3.0, "H": 1.8, "POST": 0.05, "STRANDS": 5, "WIRE": 0.012, "FOOT": 0.4, "ARM": [0.4, 45], "BARBS": 3
   },
+  "PALISADE": {
+    "_": "Steel palisade along the railway's edge in the city (read off a front-view cab ride out of Churchgate, the east side as far as Marine Lines): square posts every BAY painted a faded maroon, a rail low and one near the top, upright flat bars every PITCH between them standing a little above the top rail, on a low concrete plinth. Where it stands: src/data/boundary-survey.ts.",
+    "BAY": 2.5,
+    "H": 2.0,
+    "POST": 0.08,
+    "FOOT": 0.4,
+    "PLINTH": [0.22, 0.3],
+    "RAILS": [0.45, 1.8],
+    "RAIL": 0.05,
+    "BAR": [0.04, 0.012],
+    "PITCH": 0.12,
+    "TIP": 0.12
+  },
   "RAILING": {
     "_": "Railing between tracks, a bay at a time (read off reference footage at Kandivali and Nallasopara): painted steel, dark, about 1.2 m high: square posts every BAY with a stay down to the ballast on one side, a flat top rail and a bottom rail, upright bars every PITCH between them, on a low concrete kerb. The sim stretches a bay a little along y to meet the next, as it does the walls.",
     "BAY": 2.4, "H": 1.2, "POST": 0.05, "FOOT": 0.3, "TOP": [0.05, 0.012], "BOTTOM": 0.16, "RAIL": 0.035,

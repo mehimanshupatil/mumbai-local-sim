@@ -47,6 +47,7 @@ mat('plaster', 'cbbd9f', 0.9)
 mat('plaster_band', '6b5a48', 0.9)
 mat('iron', '4a4844', 0.6, 0.5)
 mat('railing', '35302c', 0.6, 0.4)
+mat('palisade', '7a3e3a', 0.7, 0.3)    # faded maroon paint on steel
 mat('grime', '6e695f', 0.95)          # the wet, dirty foot of a wall (#156)
 mat('glass', '2a3033', 0.2)   # painted steel, dark brown-black, weathered
 
@@ -215,6 +216,23 @@ def fence():
     KIT['pieces']['fence'] = {'length': bay, 'height': h}
     return b
 
+def palisade():
+    P = L['PALISADE']; b = Build()
+    bay, h, ps, foot = P['BAY'], P['H'], P['POST'], P['FOOT']
+    pw, ph = P['PLINTH']
+    b.box('concrete', (-pw / 2, 0, -foot), (pw / 2, bay, ph), bottom=False)
+    b.box('palisade', (-ps / 2, 0, ph - 0.05), (ps / 2, ps, h + P['TIP']))
+    r = P['RAIL']
+    for z in P['RAILS']:
+        b.box('palisade', (-r / 2, ps, z), (r / 2, bay, z + r))
+    bw, bt = P['BAR']
+    n = max(1, round((bay - ps) / P['PITCH']))
+    for k in range(1, n):
+        y = ps + k * (bay - ps) / n
+        b.box('palisade', (-bt / 2, y - bw / 2, ph), (bt / 2, y + bw / 2, h + P['TIP'] * 0.6))
+    KIT['pieces']['palisade'] = {'length': bay, 'height': h}
+    return b
+
 def railing():
     R = L['RAILING']; b = Build()
     bay, h, ps, foot = R['BAY'], R['H'], R['POST'], R['FOOT']
@@ -283,7 +301,7 @@ def preview(name, objs):
     bpy.ops.render.render(write_still=True)
 
 pieces = [('relay-hut', relay_hut), ('location-box', location_box), ('trough', trough),
-          ('wall-precast', wall_precast), ('wall-brick', wall_brick), ('fence', fence), ('railing', railing)]
+          ('wall-precast', wall_precast), ('wall-brick', wall_brick), ('fence', fence), ('palisade', palisade), ('railing', railing)]
 only = argv[2:] if len(argv) > 2 else None
 for name, make in pieces:
     if only and name not in only:
