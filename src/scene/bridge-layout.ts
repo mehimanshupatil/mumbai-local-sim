@@ -16,8 +16,9 @@
  * - `creek`: a ballasted concrete deck on drum piers (the maintainer's photos of the
  *   Bhayander bridge over Vasai creek).
  * - `flyover`: the Harbour line's viaduct over the Western line between Bandra and
- *   Khar Road (#205): the same open-deck girders a track to each, on piers along
- *   its ramps and none among the Western tracks, which one long span clears.
+ *   Khar Road (#205), as the cab ride shows it: one concrete deck carrying both its
+ *   tracks (the creek's, white railings) on capped columns along its ramps, none
+ *   among the Western tracks, which one long span clears, a steel through truss.
  */
 export type SpanKind = 'slab' | 'girder' | 'river' | 'creek' | 'flyover'
 
@@ -33,7 +34,7 @@ export const GIRDER_BRIDGES = ['Mithi River', 'Valpu']
  * girders (12.2, 18.3, 24.4, 30.5 m), Mahim's about 12 m between piers and the Vaitarna
  * bridges' about 18 m (the maintainer's photos); Vasai creek's long concrete spans.
  */
-export const MAX_SPAN_M: Record<SpanKind, number> = { slab: 9.15, girder: 12.2, river: 18.3, creek: 30.5, flyover: 12.2 }
+export const MAX_SPAN_M: Record<SpanKind, number> = { slab: 9.15, girder: 12.2, river: 18.3, creek: 30.5, flyover: 18.3 }
 
 export interface Span {
   kind: SpanKind

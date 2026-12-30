@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { SEA_LEVEL_Y } from './config'
 import type { Heightfield } from './heightfield'
 import type { Crossing } from './railway-context'
-import { bridgeKind, planBridge, planViaduct, type SpanKind } from './bridge-layout'
+import { bridgeKind, MAX_SPAN_M, planBridge, planViaduct, type SpanKind } from './bridge-layout'
 import { sceneFlyover } from './scene-flyover'
 import { FLYOVER_BALLAST_M } from './flyover-lift'
 import { harbourLateral } from '../data/harbour-flyover'
@@ -14,6 +14,8 @@ import { WESTERN_LINES } from '../sim/types'
 
 /** A flyover pier stands at least this far beyond the outermost Western track: its masts and cess. */
 const FLYOVER_PIER_CLEAR_M = 4
+/** The flyover's deck beyond its two tracks' centres: kerbs and railings, no cess (it runs close beside the Western tracks). */
+const FLYOVER_DECK_MARGIN_M = 4
 import { setBridgeZones, type BridgeZone } from './bridge-zones'
 
 /*
@@ -29,7 +31,7 @@ import { setBridgeZones, type BridgeZone } from './bridge-zones'
  */
 
 const base = `${import.meta.env.BASE_URL}models/bridges/`
-const PIECES = ['span', 'pier-cap', 'pier', 'abutment', 'creek-span', 'creek-cap', 'creek-column', 'creek-drum', 'slab-span', 'slab-cap', 'slab-pier', 'stone-pier'] as const
+const PIECES = ['span', 'pier-cap', 'pier', 'abutment', 'creek-span', 'creek-cap', 'creek-column', 'creek-drum', 'slab-span', 'slab-cap', 'slab-pier', 'stone-pier', 'truss-bay'] as const
 type Piece = (typeof PIECES)[number]
 interface BridgeKit {
   pieces: {
@@ -41,6 +43,7 @@ interface BridgeKit {
     'creek-drum': { above: number }
     'slab-span': { length: number; width: number }
     'slab-cap': { bottom: number }
+    'truss-bay': { length: number; width: number }
   }
 }
 interface Part {
@@ -252,56 +255,81 @@ export function Bridges({
         abutments(line, 1)
       })
     }
-    // The Harbour flyover (#205): each Harbour Line's girders along its lifted stretch,
-    // pitched with the ramp, on piers clear of the Western tracks and masts.
-    if (f) {
+    // The Harbour flyover (#205), as the cab ride shows it between Bandra and Khar Road:
+    // one concrete deck carrying both Harbour tracks (the creek kind's, white railings),
+    // along the middle of their lifted paths, pitched with the ramps, on capped columns
+    // clear of the Western tracks and masts; the long span over the Western line a
+    // steel through truss, a bay at a time.
+    if (f && fly.paths.length === 2) {
       const western = trackLayout.lines.slice(0, WESTERN_LINES)
-      for (const { lineId, points } of fly.paths) {
-        const up = points.filter((q) => q.lift > FLYOVER_BALLAST_M)
-        if (up.length < 2) continue
-        const at = (m: number) => {
-          let i = 1
-          while (i < points.length - 1 && points[i].m < m) i++
-          const a = points[i - 1]
-          const b = points[i]
-          const t = MathUtils.clamp((m - a.m) / (b.m - a.m || 1), 0, 1)
-          const x = a.x + (b.x - a.x) * t
-          const z = a.z + (b.z - a.z) * t
-          return { x, z, y: heightfield.railY(x, z) + a.lift + (b.lift - a.lift) * t - RAIL_H_M }
-        }
-        const blocked = (m: number) => {
-          const k = Math.round(m / trackLayout.stepM)
-          const ws = western.map((w) => w[k])
-          const h = harbourLateral(trackLayout, lineId, m)
-          return h > Math.min(...ws) - FLYOVER_PIER_CLEAR_M && h < Math.max(...ws) + FLYOVER_PIER_CLEAR_M
-        }
-        const plan = planViaduct(up[0].m, up[up.length - 1].m, 'flyover', blocked)
-        for (const sp of plan.spans) {
-          const a = at(sp.fromM)
-          const b = at(sp.toM)
+      const [pa, pb] = fly.paths
+      /** A Harbour path at chainage m: where its rail foot is, and its point. */
+      const on = (points: typeof pa.points, m: number) => {
+        let i = 1
+        while (i < points.length - 1 && points[i].m < m) i++
+        const a = points[i - 1]
+        const b = points[i]
+        const t = MathUtils.clamp((m - a.m) / (b.m - a.m || 1), 0, 1)
+        const x = a.x + (b.x - a.x) * t
+        const z = a.z + (b.z - a.z) * t
+        return { x, z, y: heightfield.railY(x, z) + a.lift + (b.lift - a.lift) * t - RAIL_H_M }
+      }
+      /** The deck at m: midway between the two tracks, and how far apart they are. */
+      const at = (m: number) => {
+        const a = on(pa.points, m)
+        const b = on(pb.points, m)
+        return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y: (a.y + b.y) / 2, spread: Math.hypot(a.x - b.x, a.z - b.z) }
+      }
+      const up = (pts: typeof pa.points) => pts.filter((q) => q.lift > FLYOVER_BALLAST_M)
+      const from = Math.max(up(pa.points)[0]?.m ?? Infinity, up(pb.points)[0]?.m ?? Infinity)
+      const to = Math.min(up(pa.points).at(-1)?.m ?? -Infinity, up(pb.points).at(-1)?.m ?? -Infinity)
+      const blocked = (m: number) => {
+        const k = Math.round(m / trackLayout.stepM)
+        const ws = western.map((w) => w[k])
+        // The column stands under the deck's middle.
+        const h = (harbourLateral(trackLayout, pa.lineId, m) + harbourLateral(trackLayout, pb.lineId, m)) / 2
+        return h > Math.min(...ws) - FLYOVER_PIER_CLEAR_M && h < Math.max(...ws) + FLYOVER_PIER_CLEAR_M
+      }
+      const plan = from < to ? planViaduct(from, to, 'flyover', blocked) : { spans: [], piers: [], abutments: [] as number[] }
+      const across = (m: number) => (at(m).spread + FLYOVER_DECK_MARGIN_M) / K['creek-span'].width
+      for (const sp of plan.spans) {
+        const len = sp.toM - sp.fromM
+        // A span longer than the viaduct's is the one over the Western line: the truss.
+        const truss = len > MAX_SPAN_M.flyover + 1
+        const n = truss ? Math.max(1, Math.round(len / K['truss-bay'].length)) : 1
+        const a0 = at(sp.fromM)
+        const b0 = at(sp.toM)
+        const wide = across((sp.fromM + sp.toM) / 2)
+        for (let k = 0; k < n; k++) {
+          // Bays along the straight chord between the span's two joints.
+          const lerp = (t: number) => ({ x: a0.x + (b0.x - a0.x) * t, y: a0.y + (b0.y - a0.y) * t, z: a0.z + (b0.z - a0.z) * t })
+          const a = lerp(k / n)
+          const b = lerp((k + 1) / n)
           const flat = Math.hypot(b.x - a.x, b.z - a.z)
-          out.span.push({
+          out[truss ? 'truss-bay' : 'creek-span'].push({
             x: a.x, y: a.y, z: a.z,
             heading: heading([a.x, a.z], [b.x, b.z]),
             pitch: Math.atan2(b.y - a.y, flat),
-            along: Math.hypot(flat, b.y - a.y) / K.span.length,
+            along: Math.hypot(flat, b.y - a.y) / (truss ? K['truss-bay'].length : K['creek-span'].length),
             down: 1,
+            across: truss ? ((a0.spread + b0.spread) / 2 + FLYOVER_DECK_MARGIN_M) / K['truss-bay'].width : wide,
           })
         }
-        for (const m of plan.piers) {
-          const j = at(m)
-          const n = at(m + 1)
-          const hd = heading([j.x, j.z], [n.x, n.z])
-          out['pier-cap'].push({ x: j.x, y: j.y, z: j.z, heading: hd, along: 1, down: 1 })
-          const top = j.y + K['pier-cap'].bottom
-          out.pier.push({ x: j.x, y: top, z: j.z, heading: hd, along: 1, down: Math.max(MIN_BODY_M, top - floor(j.x, j.z)) })
-        }
-        for (const [m, toward] of [[plan.abutments[0], 1], [plan.abutments[1], -1]] as const) {
-          const j = at(m)
-          const n = at(m + toward)
-          const top = j.y - 0.02
-          out.abutment.push({ x: j.x, y: top, z: j.z, heading: heading([j.x, j.z], [n.x, n.z]), along: 1, down: Math.max(MIN_BODY_M, top - floor(j.x, j.z)), across: 1 })
-        }
+      }
+      for (const m of plan.piers) {
+        const j = at(m)
+        const n = at(m + 1)
+        const hd = heading([j.x, j.z], [n.x, n.z])
+        out['creek-cap'].push({ x: j.x, y: j.y, z: j.z, heading: hd, along: 1, down: 1, across: across(m) })
+        const top = j.y + K['creek-cap'].bottom
+        out['creek-column'].push({ x: j.x, y: top, z: j.z, heading: hd, along: 1, down: Math.max(MIN_BODY_M, top - floor(j.x, j.z)) })
+      }
+      for (const [m, toward] of [[plan.abutments[0], 1], [plan.abutments[1], -1]] as const) {
+        if (m === undefined) continue
+        const j = at(m)
+        const n = at(m + toward)
+        const top = j.y - 0.02
+        out.abutment.push({ x: j.x, y: top, z: j.z, heading: heading([j.x, j.z], [n.x, n.z]), along: 1, down: Math.max(MIN_BODY_M, top - floor(j.x, j.z)), across: (j.spread + FLYOVER_DECK_MARGIN_M) / K.abutment.width })
       }
     }
     return { out, zones }

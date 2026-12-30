@@ -81,6 +81,14 @@
       1.6
     ]
   },
+  "TRUSS": {
+    "_": "The Harbour flyover's span over the Western line, read off the cab ride between Bandra and Khar Road: a steel through truss, grey, a Warren truss either side of a ballasted concrete floor (the creek deck's, its top DECK_TOP below the rail foot, CREEK.W wide and stretched across with it), H tall, a vertical at each end of a BAY, lateral bracing across its top. One bay a piece: the sim repeats them along the span.",
+    "BAY": 10.0,
+    "H": 6.5,
+    "CHORD": 0.55,
+    "WEB": 0.32,
+    "IN": 0.35
+  },
   "SLAB": {
     "_": "A short bridge's deck of precast prestressed concrete slabs, ballasted, as Western Railway now builds its short bridges (Bridge 90, Virar-Vaitarna: 7 spans of 9.15 m in PSC slabs, 2024; Bridge 61, Kandivali-Borivali, 2026): one deck across the tracks side by side, L long and W wide (the sim stretches it along to its span and across to its tracks), DEPTH deep, its top DECK_TOP below the rail foot where the ballast lies; ballast walls WALL [thick, top below rail foot] along both edges; a wall pier under each joint, its cap CAP [inset from the deck's edge, along, tall] and body BODY [inset, along].",
     "L": 9.15,
