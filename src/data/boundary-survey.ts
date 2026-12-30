@@ -5,8 +5,10 @@
  * Grant Road, Mumbai Central) and the time between them, so an end is good to
  * a hundred metres or so. Elsewhere the lineside keeps its own guess
  * (`wallStyle` in src/scene/lineside-equipment.ts). Only what the ride showed
- * plainly is here: the far side is mostly hidden behind other tracks and
- * standing rakes.
+ * plainly is here: the far side is often hidden behind other tracks and
+ * the trains running on them. Past Mumbai Central the ride is a fast train
+ * running down the middle, so frames are placed by when each Station's name
+ * comes up (Mahalaxmi, Lower Parel, Prabhadevi, Dadar) instead.
  */
 export type BoundaryStyle = 'wall-precast' | 'wall-brick' | 'palisade'
 
@@ -38,6 +40,36 @@ export const BOUNDARY_SURVEY: BoundaryStretch[] = [
     alongM: [2350, 3400],
     style: 'wall-brick',
     seen: 'Charni Road to Grant Road: a plastered wall, stained dark at its foot, and the backs of buildings.',
+  },
+  {
+    side: 'west',
+    alongM: [4800, 5650],
+    style: 'wall-precast',
+    seen: 'Mumbai Central to Mahalaxmi: a long wall of white precast panels beyond the slow tracks, old sheds behind it; the coaching yard fills the east side.',
+  },
+  {
+    side: 'east',
+    alongM: [6150, 6750],
+    style: 'wall-brick',
+    seen: 'Past Mahalaxmi: a dark weathered masonry wall beyond the eastern track, trees behind it.',
+  },
+  {
+    side: 'west',
+    alongM: [7950, 8750],
+    style: 'wall-precast',
+    seen: 'Lower Parel to Prabhadevi: a tall plain grey concrete wall, posters and paint on it toward Prabhadevi.',
+  },
+  {
+    side: 'east',
+    alongM: [7850, 8450],
+    style: 'wall-brick',
+    seen: 'Past Lower Parel: a low dark masonry wall on the east, grass beyond.',
+  },
+  {
+    side: 'west',
+    alongM: [9650, 9950],
+    style: 'wall-brick',
+    seen: 'Prabhadevi to Dadar: a low wall of rubble stone below a bank of trees.',
   },
 ]
 
