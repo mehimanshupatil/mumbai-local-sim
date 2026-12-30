@@ -32,6 +32,8 @@ export const ROAD_HEADWAY_S = 30
  */
 export const THROAT_IN_S = 120
 export const THROAT_OUT_S = 120
+/** Where trains have no Line platform to stand at (Churchgate), how long a road stays held after its train leaves, so the next is not drawn running in head-on to it. */
+export const CLEAR_OUT_S = 60
 
 export interface TerminusRoads extends TerminalRoadsAt {
   /**
@@ -152,8 +154,12 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
     const reach = w.reach?.get(cars) ?? 0
     return Math.min(r.last.t - (t.ownLine ? THROAT_IN_S : ROAD_ENTER_S), reach > 0 && r.last.shortT ? r.last.shortT(reach) : Infinity)
   }
-  /** A train leaving a road holds it until it is out of the throat, where `ownLine`. */
-  const leaves = (t: TerminusRoads, r: TurnbackRun) => r.first.t + (t.ownLine ? THROAT_OUT_S : 0)
+  /**
+   * A train leaving a road holds it until it is out of the throat, where
+   * `ownLine`; at Churchgate, `CLEAR_OUT_S`, which costs fewer trains their road
+   * (#247: there the whole throat cost twice as many theirs).
+   */
+  const leaves = (t: TerminusRoads, r: TurnbackRun) => r.first.t + (t.ownLine ? THROAT_OUT_S : CLEAR_OUT_S)
   const fouledKeys = (t: TerminusRoads, w: TerminusRoads['ways'][number], cars: number) =>
     t.ownLine ? [...new Set((w.fouls.get(cars) ?? []).map((l) => platformKey(t.stationId, l)))] : []
 
