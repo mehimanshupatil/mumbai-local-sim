@@ -132,6 +132,20 @@ describe('the city’s traffic (#118)', () => {
     expect(trafficPaths([tile(road([0, 0], [1000, 0], 1, 5))], stations)).toEqual({ buses: [], flows: [] })
   })
 
+  it('runs no autos in the island city, taxis in their place', () => {
+    const island = trafficPaths([tile(main)], stations, () => true).flows
+    const kinds = (fs: typeof flows) => {
+      const n = new Map<number, number>()
+      for (let t = 9 * 3600; t < 10 * 3600; t += 6) for (const f of fs) for (const v of flowOn(f, t)) n.set(v.kind, (n.get(v.kind) ?? 0) + 1)
+      return n
+    }
+    const off = kinds(flows), on = kinds(island)
+    const AUTO = SMALL_KINDS.indexOf('auto'), TAXI = SMALL_KINDS.indexOf('taxi')
+    expect(flows.every((f) => !f.island)).toBe(true)
+    expect(on.get(AUTO)).toBeUndefined()
+    expect(on.get(TAXI)).toBe(off.get(TAXI)! + off.get(AUTO)!)
+  })
+
   it('poses a vehicle along its path and up a ramp', () => {
     const p = poseAt(buses.find((b) => b.points[1][0] > b.points[0][0])!, 500, 5, pose())
     expect(p.heading).toBeCloseTo(0, 6)

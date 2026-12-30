@@ -8,7 +8,8 @@
  *   stopping at each stop and gone at the end, the next one a headway behind.
  * - The inner lane of a main road, and the lane of a middling road
  *   (FLOW_RANK up), is a steady stream of cars, taxis, autos, scooters and
- *   motorbikes at the road's speed, each in a slot a few seconds apart, so
+ *   motorbikes at the road's speed (no autos in the island city, south of
+ *   Mahim Creek, where they may not ply: taxis in their place), each in a slot a few seconds apart, so
  *   none ever catches another; the buses' lane is kept clear of theirs.
  *
  * No traffic simulation: they pass through each other at junctions. Every
@@ -37,6 +38,8 @@ const FLOW_SPEED_MAIN = 9.5
 /** The small vehicles, and how often each comes: autos most. */
 export const SMALL_KINDS = ['auto', 'car', 'taxi', 'scooter', 'motorbike'] as const
 const SMALL_SHARE = [0.32, 0.27, 0.13, 0.16, 0.12]
+const AUTO = SMALL_KINDS.indexOf('auto')
+const TAXI = SMALL_KINDS.indexOf('taxi')
 /** A path shorter than this is left without buses. */
 const MIN_PATH_M = 300
 /** Pieces carry on into each other when they turn by no more than this (cos). */
@@ -103,6 +106,8 @@ export interface FlowPath {
   speed: number
   /** Share of the stream's slots taken by day. */
   share: number
+  /** In the island city, south of Mahim Creek, where autos may not ply: its taxis take their place. */
+  island: boolean
   mid: XZ
   radius: number
 }
@@ -353,7 +358,7 @@ function busPath(id: number, points: XZ[], ys: number[], cum: number[], stations
  * and the small vehicles' stream on the main roads' inner lanes and the
  * middling roads. `stations` in scene metres, a bus board per station.
  */
-export function trafficPaths(tiles: Iterable<CityTile>, stations: XZ[]): { buses: BusPath[]; flows: FlowPath[] } {
+export function trafficPaths(tiles: Iterable<CityTile>, stations: XZ[], island: (at: XZ) => boolean = () => false): { buses: BusPath[]; flows: FlowPath[] } {
   const main: CityRoad[] = []
   const middling: CityRoad[] = []
   for (const t of tiles)
@@ -368,7 +373,8 @@ export function trafficPaths(tiles: Iterable<CityTile>, stations: XZ[]): { buses
     const length = cum[cum.length - 1]
     if (length < MIN_PATH_M) return
     const main = rank >= BUS_RANK
-    flows.push({ id: flows.length, points, ys, cum, length, speed: main ? FLOW_SPEED_MAIN : FLOW_SPEED[rank], share: main ? FLOW_SHARE_MAIN : FLOW_SHARE[rank], ...bounds(points) })
+    const box = bounds(points)
+    flows.push({ id: flows.length, points, ys, cum, length, speed: main ? FLOW_SPEED_MAIN : FLOW_SPEED[rank], share: main ? FLOW_SHARE_MAIN : FLOW_SHARE[rank], island: island(box.mid), ...box })
   }
   for (const c of chainRoads(main)) {
     for (const w of lanes(c, (half) => half - BUS_LANE_IN_M)) {
@@ -446,6 +452,7 @@ export function flowOn(path: FlowPath, t: number, out: OnPath[] = []): OnPath[] 
     let u = hash(path.id * 40503 + k * 7)
     let kind = 0
     while (kind < SMALL_SHARE.length - 1 && u >= SMALL_SHARE[kind]) u -= SMALL_SHARE[kind++]
+    if (path.island && kind === AUTO) kind = TAXI
     out.push({ s: tau * path.speed, scale: Math.min(1, tau / FADE_S, (trip - tau) / FADE_S), kind, seed: k })
   }
   return out

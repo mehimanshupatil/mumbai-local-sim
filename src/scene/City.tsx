@@ -175,7 +175,16 @@ export function City({
         // The traffic's paths are the band's main and middling roads: worked out once, the kit loaded beside them.
         const startTraffic = (tiles: Map<string, CityTile>) => {
           const stations = network.stations.map((st) => projection.toScene([st.lon, st.lat]) as [number, number])
-          const paths = trafficPaths(tiles.values(), stations)
+          // The island city: roads nearest a Station up to Mahim Junction, south of Mahim Creek (no autos there).
+          const islandTo = network.stations.findIndex((st) => st.id === 'mahimjunction')
+          const island = ([x, z]: [number, number]) => {
+            let best = 0
+            stations.forEach(([sx, sz], i) => {
+              if ((sx - x) ** 2 + (sz - z) ** 2 < (stations[best][0] - x) ** 2 + (stations[best][1] - z) ** 2) best = i
+            })
+            return best <= islandTo
+          }
+          const paths = trafficPaths(tiles.values(), stations, island)
           loadTrafficKit()
             .then((kit) => {
               if (cancelled) return
