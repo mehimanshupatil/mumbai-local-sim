@@ -3,6 +3,7 @@
  * real platforms. The scene draws no rails of its own. The geometry
  * is in railway-context.ts; this loads the layers and draws it.
  */
+import { faceFinish, type FaceFinish } from '../data/platform-faces'
 import { loadContextLayer } from './context-layers'
 import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
@@ -116,24 +117,12 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
   }, [layers, network, projection])
 }
 
-/**
- * The platform's face toward the track, painted maroon at most Stations, as
- * beside the reference footage (Mira Road, Goregaon, Vasai Road, Khar Road);
- * the rest plain concrete (Kandivali, Nallasopara). Chosen by each Station's
- * own hash.
- */
-const FACE_COLOR = '#7a3328'
-const FACE_SHARE = 0.75
-
-function faceIsPainted(stationId: string | null): boolean {
-  if (!stationId) return false
-  let h = 2166136261
-  for (const ch of `${stationId}:face`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
-  return (h >>> 0) / 2 ** 32 < FACE_SHARE
-}
+/** The platform face's paint, fresh and faded (`faceFinish` in src/data/platform-faces.ts). */
+const FACE_FRESH = '#7a3328'
+const FACE_FADED = '#8c6266'
 
 const TOP = new Color(PLATFORM_COLOR)
-const FACE = new Color(FACE_COLOR)
+const FACE: Record<FaceFinish, Color> = { fresh: new Color(FACE_FRESH), faded: new Color(FACE_FADED), plain: TOP }
 
 /**
  * A platform outline as a slab: top at platform height, walls down into the
@@ -240,7 +229,7 @@ export function RailwayContext({
           tile(whole[piece[0]]).ballast.push(trackRibbonGeometry(lifted(piece.map((i) => whole[i]), -BALLAST_DEPTH_M, fly, piece[0]), BALLAST_STRIP_W))
         }
     }
-    for (const p of context.platforms) tile(p.ring[0]).platforms.push(platformSlab(p.ring, heightfield, faceIsPainted(p.stationId) ? FACE : TOP))
+    for (const p of context.platforms) tile(p.ring[0]).platforms.push(platformSlab(p.ring, heightfield, FACE[faceFinish(p.stationId)]))
     const merge = (parts: BufferGeometry[]) => {
       if (!parts.length) return null
       const merged = mergeGeometries(parts, false)
