@@ -196,9 +196,9 @@ export function FollowTicket({
             aria-expanded={!folded}
             aria-label={folded ? 'Show the ticket and views' : 'Hide the ticket and views'}
             title={folded ? 'Show (H)' : 'Hide (H)'}
-            className={`${KEY} w-9 shrink-0 bg-linear-to-b from-key to-key-low text-key-ink [--key-edge:var(--color-key-edge)]`}
+            className={`${KEY} grid w-9 shrink-0 place-items-center bg-linear-to-b from-key to-key-low text-key-ink [--key-edge:var(--color-key-edge)]`}
           >
-            {folded ? <CaretUpIcon weight="bold" /> : <CaretDownIcon weight="bold" />}
+            {folded ? <CaretUpIcon weight="fill" size={20} aria-hidden /> : <CaretDownIcon weight="fill" size={20} aria-hidden />}
           </button>
           {folded && (
             <button type="button" onClick={onRelease} className={`${KEY} shrink-0 bg-linear-to-b from-stop to-stop-low px-3 text-white [--key-edge:var(--color-stop-edge)]`}>
