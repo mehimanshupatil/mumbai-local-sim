@@ -14,7 +14,8 @@
 # creek's (after the Bhayander bridge over Vasai creek): creek-span (a ballasted concrete
 # deck across its tracks, white railings), creek-cap, creek-column (stretched), creek-drum;
 # a short bridge's precast slabs (slab-span, slab-cap, slab-pier); and an old bridge's
-# masonry pier (stone-pier, the old Vaitarna bridge).
+# masonry pier (stone-pier, the old Vaitarna bridge); and the Harbour flyover's through
+# truss over the Western line (truss-bay, a bay of it on the creek deck's floor).
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector
 
@@ -57,6 +58,7 @@ mat('drum', '8d8a82', 0.95)             # the drum pier, darker where the tide r
 mat('slab', 'b2ada2', 0.95)             # precast slabs, fresh concrete
 mat('stone', '55524b', 0.95)            # the old Vaitarna bridge's masonry piers
 mat('stone_wet', '3a3833', 0.95)
+mat('truss', '8b969b', 0.55, 0.5)       # the flyover's through truss, grey (cab ride)
 
 class Build:
     def __init__(self):
@@ -239,6 +241,54 @@ def creek_drum():
     KIT['pieces']['creek-drum'] = {'above': above}
     return b
 
+def ybar(b, m, a, c, w):
+    """A square bar w thick from a to c in the y-z plane (its width along x)."""
+    bm = b.get(m)
+    dy, dz = c[1] - a[1], c[2] - a[2]
+    n = math.hypot(dy, dz) or 1
+    py, pz = -dz / n * w / 2, dy / n * w / 2
+    ring = lambda p: [bm.verts.new((p[0] + sx * w / 2, p[1] + sy * py, p[2] + sy * pz)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    r0, r1 = ring(a), ring(c)
+    bm.faces.new(r0)
+    bm.faces.new(r1[::-1])
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((r0[j], r0[i], r1[i], r1[j]))
+
+def truss_bay():
+    """One bay of the flyover's through truss: the creek deck's floor, and a Warren truss
+    either side (chords, a V of diagonals, a vertical at each end), braced across its top."""
+    C, T = L['CREEK'], L['TRUSS']; b = Build()
+    l, w, top, h = T['BAY'], C['W'], C['DECK_TOP'], T['H']
+    b.box('deck_paint', (-w / 2, 0, top - 0.5), (w / 2, l, top))
+    b.box('deck_under', (-w / 2 + C['SOFFIT_IN'], 0, top - 0.9), (w / 2 - C['SOFFIT_IN'], l, top - 0.5), bottom=True)
+    c, web = T['CHORD'], T['WEB']
+    zb, zt = top, top + h
+    for sx in (1, -1):
+        x = sx * (w / 2 - T['IN'])
+        b.box('truss', (x - c / 2, 0, zb), (x + c / 2, l, zb + c))
+        b.box('truss', (x - c / 2, 0, zt - c), (x + c / 2, l, zt))
+        for y in (web / 2, l - web / 2):
+            b.box('truss', (x - web / 2, y - web / 2, zb + c), (x + web / 2, y + web / 2, zt - c))
+        ybar(b, 'truss', (x, 0, zb + c), (x, l / 2, zt - c), web)
+        ybar(b, 'truss', (x, l / 2, zt - c), (x, l, zb + c), web)
+    # Across the top: a strut at each end and a diagonal between.
+    xi = w / 2 - T['IN']
+    for y in (web / 2, l - web / 2):
+        b.box('truss', (-xi, y - web / 2, zt - web), (xi, y + web / 2, zt))
+    bm = b.get('truss')
+    for (x0, y0), (x1, y1) in (((-xi, 0.0), (xi, l)), ((xi, 0.0), (-xi, l))):
+        d = math.hypot(x1 - x0, y1 - y0); nx, ny = -(y1 - y0) / d * 0.08, (x1 - x0) / d * 0.08
+        q = [(x0 - nx, y0 - ny), (x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny)]
+        lo = [bm.verts.new((x, y, zt - 0.12)) for x, y in q]
+        hi = [bm.verts.new((x, y, zt - 0.02)) for x, y in q]
+        bm.faces.new(lo[::-1]); bm.faces.new(hi)
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    KIT['pieces']['truss-bay'] = {'length': l, 'width': w}
+    return b
+
 def slab_span():
     """One span of precast slabs across its tracks: the deck, ballast walls along both edges."""
     S = L['SLAB']; b = Build()
@@ -336,7 +386,8 @@ def preview(name, objs):
 
 pieces = [('span', span), ('pier-cap', pier_cap), ('pier', pier), ('abutment', abutment),
           ('creek-span', creek_span), ('creek-cap', creek_cap), ('creek-column', creek_column), ('creek-drum', creek_drum),
-          ('slab-span', slab_span), ('slab-cap', slab_cap), ('slab-pier', slab_pier), ('stone-pier', stone_pier)]
+          ('slab-span', slab_span), ('slab-cap', slab_cap), ('slab-pier', slab_pier), ('stone-pier', stone_pier),
+          ('truss-bay', truss_bay)]
 only = argv[2:] if len(argv) > 2 else None
 for name, make in pieces:
     if only and name not in only:

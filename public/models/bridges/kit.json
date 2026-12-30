@@ -43,6 +43,10 @@
   },
   "stone-pier": {
    "height": 1
+  },
+  "truss-bay": {
+   "length": 10.0,
+   "width": 11.0
   }
  }
 }

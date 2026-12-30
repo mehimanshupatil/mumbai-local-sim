@@ -5,7 +5,6 @@
  * and a ballast shoulder. Pure geometry, no three.js: arrays the component
  * turns into meshes, cell by cell, as the camera comes near.
  */
-import { FLYOVER_BALLAST_M } from './flyover-lift'
 import type { P } from '../data/rail-build'
 import type { Block, RailsIndex } from '../data/rails-blocks'
 
@@ -123,9 +122,8 @@ export function buildCell(
     const fly = lift(run)
     const ys = run.map(([x, z], i) => railY(x, z) + (fly ? fly[i] : 0))
     // The ballast in runs off the bridges, each one sample onto a bridge's end so it meets the abutment;
-    // none under the flyover's girders, where its rails stand clear of the fill.
-    const onDeck = (i: number) => !!fly && fly[i] > FLYOVER_BALLAST_M
-    const off = run.map(([x, z], i) => !bridged(x, z) && !onDeck(i))
+    // up the flyover too, lifted with its rails onto its concrete deck.
+    const off = run.map(([x, z]) => !bridged(x, z))
     for (let i = 0; i < run.length; ) {
       if (!off[i]) {
         i++
@@ -161,7 +159,7 @@ export function buildCell(
           shift = (Math.sign(lat) * (reach - baseLen / 2)) / 2
         }
         const t = (q - s) / d
-        if (bridged(ax + (bx - ax) * t, az + (bz - az) * t) || onDeck(i - 1) || onDeck(i)) continue
+        if (bridged(ax + (bx - ax) * t, az + (bz - az) * t)) continue
         out.sleepers.push(
           ax + (bx - ax) * t,
           ys[i - 1] + (ys[i] - ys[i - 1]) * t - top,

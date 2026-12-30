@@ -110,7 +110,7 @@ export function flyoverLiftFor(layout: TrackLayout, track: TrainTrack, stations:
 }
 
 
-/** Ballast is laid under a lifted rail up to this height (its ramp on fill); higher, the girders carry it. */
+/** Up to this height a lifted rail is on its ramp's fill: the far ribbon lays its ballast; higher, the viaduct's deck carries it (the near track lifts it there), and the deck starts. */
 export const FLYOVER_BALLAST_M = 0.5
 
 /** The runs of consecutive points where `keep` holds. */
