@@ -901,12 +901,16 @@ function railPath(
   fixed: (k: number, left: number) => number | null,
   target: (k: number) => number,
   rails: (k: number) => number[] = (k) => railsAt(centre, baked, k),
+  against: (k: number, o: number) => boolean = () => false,
 ): { fromK: number; cm: number[] } | null {
   const states = ks.map((k, i) => {
     const held = fixed(k, (ks.length - 1 - i) * LINE_DETAIL_STEP_M)
     if (held !== null) return [{ o: held, cost: 0 }]
     const want = target(k)
-    return [...rails(k).map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - want) ** 2, TARGET_CAP_M ** 2) })), { o: want, cost: OFF_RAIL_COST }]
+    return [
+      ...rails(k).map((o) => ({ o, cost: TARGET_WEIGHT * Math.min((o - want) ** 2, TARGET_CAP_M ** 2) + (against(k, o) ? AGAINST_COST : 0) })),
+      { o: want, cost: OFF_RAIL_COST },
+    ]
   })
   let cost = states[0].map((s) => s.cost)
   const from: Int32Array[] = [new Int32Array(states[0].length).fill(-1)]
@@ -947,6 +951,13 @@ function railPath(
   }
 }
 
+/**
+ * What a sample of a road's way in or out costs on a rail a Line running the
+ * other way holds: more than the furthest Line of its own direction, so it
+ * runs against the traffic only between the last crossovers and the road
+ * (#247: Churchgate's ways in ran up to 1.1 km on the Down fast's rail).
+ */
+const AGAINST_COST = 0.5
 /** A terminal road's cab stops this far short of its platform's far end. */
 const ROAD_NOSE_SHORT_M = 10
 /** ...and this far short of the end of its rails (a buffer stop). */
@@ -1094,6 +1105,9 @@ function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRai
       const lengthM = d * (noseM - near)
       const paths: TerminalRoad['paths'] = []
       const barred: string[] = []
+      // On a rail of a Line running the other way from `line`.
+      const against = (line: number) => (k: number, o: number) =>
+        LINE_IDS.some((l) => l < layout.lines.length && l % 2 !== line % 2 && Math.abs(trackLateralAtChainage(layout, l, k * LINE_DETAIL_STEP_M) - o) < 0.3)
       for (const cars of [12, 15] as const) {
         const len = rakeLengthM(cars)
         if (len > lengthM) continue
@@ -1109,7 +1123,13 @@ function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRai
               if (d > 0 ? k >= kTail : k <= kTail) return onRoad(k)
               return ROAD_REACH_M - left <= TURNBACK_LAND_M ? trackLateralAtChainage(layout, line, k * LINE_DETAIL_STEP_M) : null
             },
-            onRoad,
+            // Wanting its own Line until it must leave it: it crosses onto the
+            // road at the last crossovers before the platform, as a train is
+            // routed in, never along another Line's rail against its traffic
+            // (#247: Churchgate's ways in ran 1.1 km on the Down fast's rail).
+            (k) => trackLateralAtChainage(layout, line, k * LINE_DETAIL_STEP_M),
+            undefined,
+            against(line),
           )
           if (path) paths.push({ way: 'in', line, cars, ...path })
           else barred.push(`in from ${line} (${cars})`)
@@ -1126,6 +1146,8 @@ function terminalRoads(network: NetworkData, centre: TrainTrack, baked: BakedRai
               return left <= TURNBACK_LAND_M ? trackLateralAtChainage(layout, line, k * LINE_DETAIL_STEP_M) : null
             },
             (k) => trackLateralAtChainage(layout, line, k * LINE_DETAIL_STEP_M),
+            undefined,
+            against(line),
           )
           if (path) paths.push({ way: 'out', line, cars, ...path })
           else barred.push(`out to ${line} (${cars})`)
