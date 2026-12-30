@@ -73,8 +73,8 @@ describe('the roads at a terminus', () => {
   // platform, where trains to Dahanu call: a Rake turns round on it only
   // while no other train stands there, or goes to the car shed (#205).
   it('keeps a train running in off a road whose way in crosses a train leaving then, where another road is free (#247)', () => {
-    // One leaves road 1 at 8:00; the next runs in a minute later, while the first is still in the throat.
-    const runs = [run('d', 'out', 8 * H), run('a', 'in', 8 * H + 60)]
+    // One leaves road 1 at 8:00; the next runs in 150 s later, past CLEAR_OUT_S but while the first is still in the throat.
+    const runs = [run('d', 'out', 8 * H), run('a', 'in', 8 * H + 150)]
     expect(planTermini(runs, any, [terminus()]).toRoad.get('a')).toBe('1')
     const crossings = new Set(['1:in:1:12|1:out:0:12', '1:out:0:12|1:in:1:12'])
     const plan = planTermini(runs, any, [terminus({ crossings })])
@@ -83,12 +83,14 @@ describe('the roads at a terminus', () => {
   })
 
   it('keeps a road for a train leaving it until it is out of the throat, where a train with no road has its own platform (#247)', () => {
-    // One leaves road 1 at 8:00; the next runs in 90 s later, while the first is still on the road's lead.
-    const runs = [run('d', 'out', 8 * H), run('a', 'in', 8 * H + 90)]
+    // One leaves road 1 at 8:00; the next runs in 150 s later: clear of it at Churchgate (CLEAR_OUT_S), not of the whole throat.
+    const runs = [run('d', 'out', 8 * H), run('a', 'in', 8 * H + 150)]
     expect(planTermini(runs, any, [terminus()]).toRoad.get('a')).toBe('1')
     const plan = planTermini(runs, any, [terminus({ ownLine: true })])
     expect(plan.fromRoad.get('d')).toBe('1')
     expect(plan.toRoad.get('a')).toBe('2')
+    // At Churchgate, one running in a minute after it would meet it head-on on the road's lead.
+    expect(planTermini([run('d', 'out', 8 * H), run('a', 'in', 8 * H + 60)], any, [terminus()]).toRoad.get('a')).toBe('2')
   })
 
   it('turns a Rake round on a road too short for it only while the platform its tail stands across is free', () => {
