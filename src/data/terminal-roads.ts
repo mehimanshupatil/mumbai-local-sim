@@ -8,7 +8,9 @@
  * TrackLayout.roads by scripts/bake-tracks.ts.
  *
  * - Churchgate: every train runs into one of its four roads and out of one;
- *   one is kept spare for the trains that only call there.
+ *   two are kept spare for the trains that only call there (#247: with one,
+ *   about a hundred a weekday found every road taken and were drawn on
+ *   another's; with two, more Rakes go to the car shed instead of turning).
  * - Borivali: the slow trains from Churchgate run into the bays, platforms 1
  *   and 2, or platform 4 when both are taken, and leave from there back to
  *   Churchgate; only slow trains use them. With all three taken, a train turns
@@ -47,7 +49,7 @@ export interface TerminalRoadsAt {
 }
 
 export const TERMINAL_ROADS: TerminalRoadsAt[] = [
-  { stationId: 'churchgate', arriveDirection: 'up', arriveLines: [1, 3], leaveLines: [0, 2], roads: ['1', '2', '3', '4'], spare: 1, ownLine: false },
+  { stationId: 'churchgate', arriveDirection: 'up', arriveLines: [1, 3], leaveLines: [0, 2], roads: ['1', '2', '3', '4'], spare: 2, ownLine: false },
   { stationId: 'borivali', serviceTypes: ['slow'], arriveDirection: 'down', arriveLines: [0], leaveLines: [1], roads: ['1', '2', '4'], spare: 0, ownLine: true },
   { stationId: 'virar', arriveDirection: 'down', arriveLines: [0, 2], leaveLines: [1, 3], roads: ['1-', '2+'], unnumbered: true, spare: 0, ownLine: true },
 ]
