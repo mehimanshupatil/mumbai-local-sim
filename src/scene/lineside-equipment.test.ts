@@ -9,7 +9,8 @@ import { AreaIndex, StripIndex, type Pt } from './lineside-place'
 import { RailIndex } from './platform-layout'
 import { createProjection } from './projection'
 import { corridorLocator, crossings, osmRails, platformOutlines } from './railway-context'
-import { buildTrainTrack, poseAt } from './track-geometry'
+import { buildTrainTrack, poseAt, projectOnTrack } from './track-geometry'
+import { BOUNDARY_SURVEY } from '../data/boundary-survey'
 
 const ctx = (name: string) => decodeContext(readFileSync(join(__dirname, `../../public/context/${name}.pbf`)))
 const projection = createProjection(network)
@@ -87,6 +88,24 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
         expect(road.covers(p)).toBe(false)
         expect(built.contains(p)).toBe(false)
       }
+    }
+  })
+
+  it('stands what the cab ride saw where it saw it: the palisade out of Churchgate on the east', () => {
+    const at = (b: (typeof eq.bays)[number]) => {
+      const p = projectOnTrack(track, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2)
+      return { c: p.alongM / track.scale, side: p.lateralM > 0 ? 'east' : 'west' }
+    }
+    const palisade = eq.bays.filter((b) => b.style === 'palisade').map(at)
+    for (const p of palisade) expect(BOUNDARY_SURVEY.some((s) => s.style === 'palisade' && s.side === p.side && p.c >= s.alongM[0] - 10 && p.c <= s.alongM[1] + 10), `${p.c.toFixed(0)} m ${p.side}`).toBe(true)
+    // Most of the way from Churchgate to Marine Lines is fenced so on the east.
+    const first = palisade.filter((p) => p.c < 1100)
+    expect(first.length * P.WALL_STEP).toBeGreaterThan(500)
+    // Every bay of a surveyed stretch is the surveyed style.
+    for (const b of eq.bays) {
+      const p = at(b)
+      const s = BOUNDARY_SURVEY.find((s) => s.side === p.side && p.c >= s.alongM[0] + 10 && p.c <= s.alongM[1] - 10)
+      if (s) expect(b.style, `${p.c.toFixed(0)} m ${p.side}`).toBe(s.style)
     }
   })
 

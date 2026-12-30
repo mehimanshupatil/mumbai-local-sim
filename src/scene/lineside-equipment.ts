@@ -20,6 +20,7 @@
  */
 import type { NetworkData } from '../data/network-types'
 import type { TrackLayout } from '../data/track-layout'
+import { surveyedBoundary } from '../data/boundary-survey'
 import { AreaIndex, BED_REACH_M, frameAt, SegGrid, StripIndex, type Pt } from './lineside-place'
 import { RailIndex } from './platform-layout'
 import type { TrainTrack } from './track-geometry'
@@ -41,7 +42,7 @@ export interface EquipmentPlace {
   RAILING_CLEAR: number
 }
 
-export type WallStyle = 'wall-precast' | 'wall-brick' | 'fence'
+export type WallStyle = 'wall-precast' | 'wall-brick' | 'fence' | 'palisade'
 
 /** A piece's spot: its centre on the ground, and the way out from the track. */
 export interface Spot {
@@ -235,8 +236,15 @@ function leftOf(a: Pt, b: Pt): Pt {
   return [dz / n, -dx / n]
 }
 
-/** South of `fenceFrom`, a wall whose style changes from one station to the next; beyond, a fence. */
+/**
+ * What the cab ride showed there (src/data/boundary-survey.ts); elsewhere, south
+ * of `fenceFrom` a wall whose style changes from one station to the next, and
+ * beyond it a fence. `dir` is the way a train runs with this side on its left:
+ * +1, a down train, the west side.
+ */
 function wallStyle(c: number, dir: 1 | -1, stations: { chainageM: number }[], fenceFrom: number): WallStyle {
+  const seen = surveyedBoundary(c, dir > 0 ? 'west' : 'east')
+  if (seen) return seen
   if (c >= fenceFrom) return 'fence'
   const k = stations.filter((s) => s.chainageM <= c).length
   return (k + (dir > 0 ? 0 : 1)) % 2 ? 'wall-brick' : 'wall-precast'

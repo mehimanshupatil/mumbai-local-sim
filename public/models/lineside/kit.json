@@ -26,6 +26,10 @@
   "railing": {
    "length": 2.4,
    "height": 1.2
+  },
+  "palisade": {
+   "length": 2.5,
+   "height": 2.0
   }
  },
  "place": {

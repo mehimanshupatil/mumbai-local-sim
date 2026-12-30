@@ -32,7 +32,7 @@ import type { Crossing } from './railway-context'
 import type { TrainTrack } from './track-geometry'
 
 const base = import.meta.env.BASE_URL
-const PIECES = ['relay-hut', 'location-box', 'wall-precast', 'wall-brick', 'fence', 'railing'] as const
+const PIECES = ['relay-hut', 'location-box', 'wall-precast', 'wall-brick', 'fence', 'palisade', 'railing'] as const
 type Piece = (typeof PIECES)[number]
 const TILE_M = 1000
 const NEAR_M = 1200
@@ -151,7 +151,7 @@ function bayMeshes(
   bed: (x: number, z: number) => number,
 ): InstancedMesh[] {
   const out: InstancedMesh[] = []
-  for (const style of ['wall-precast', 'wall-brick', 'fence', 'railing'] as const) {
+  for (const style of ['wall-precast', 'wall-brick', 'fence', 'palisade', 'railing'] as const) {
     const list: Omit<Bay, 'style'>[] = style === 'railing' ? railings : bays.filter((b) => b.style === style)
     const y = style === 'railing' ? bed : ground
     if (!list.length) continue
