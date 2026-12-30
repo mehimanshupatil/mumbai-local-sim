@@ -17,6 +17,9 @@ export const FACE_SURVEY: Record<string, { finish: FaceFinish; seen: string }> =
   mumbaicentral: { finish: 'fresh', seen: 'a deep maroon, freshly painted' },
   prabhadevi: { finish: 'faded', seen: 'a faded pinkish maroon' },
   dadar: { finish: 'fresh', seen: 'maroon on the platforms beside the fast lines' },
+  matungaroad: { finish: 'plain', seen: 'grey concrete' },
+  mahimjunction: { finish: 'plain', seen: 'grey concrete' },
+  bandra: { finish: 'plain', seen: 'grey concrete, under its old arched roofs' },
 }
 
 /** The share of unsurveyed Stations whose faces are painted, and of those, faded. */

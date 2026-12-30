@@ -8,7 +8,8 @@
  * plainly is here: the far side is often hidden behind other tracks and
  * the trains running on them. Past Mumbai Central the ride is a fast train
  * running down the middle, so frames are placed by when each Station's name
- * comes up (Mahalaxmi, Lower Parel, Prabhadevi, Dadar) instead.
+ * comes up (Mahalaxmi, Lower Parel, Prabhadevi, Dadar, Matunga Road, Mahim,
+ * Bandra) instead.
  */
 export type BoundaryStyle = 'wall-precast' | 'wall-brick' | 'palisade'
 
@@ -70,6 +71,18 @@ export const BOUNDARY_SURVEY: BoundaryStretch[] = [
     alongM: [9650, 9950],
     style: 'wall-brick',
     seen: 'Prabhadevi to Dadar: a low wall of rubble stone below a bank of trees.',
+  },
+  {
+    side: 'east',
+    alongM: [11850, 12650],
+    style: 'wall-brick',
+    seen: 'Matunga Road to Mahim: a low grey plastered wall, stained, with white blocks of flats behind it.',
+  },
+  {
+    side: 'east',
+    alongM: [13800, 14100],
+    style: 'wall-brick',
+    seen: 'Mahim to Bandra: a low dark wall with the mangroves behind it.',
   },
 ]
 
