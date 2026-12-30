@@ -28,12 +28,18 @@ describe('rail shares', () => {
     // Bar the Through Lines, which run on the fast Lines' rails where OSM maps
     // no sixth: a share between Tracks of their own is two trains drawn through
     // each other (90566 and an Up fast between Mumbai Central and Mahim).
+    // And bar Virar's platforms: only the two main lines run on through the
+    // Station (the slow pair runs into roads ending at buffer stops), so each
+    // slow Line joins its fast one over our crossovers south of them
+    // (added-rails.ts) and shares its rail to where the Section narrows.
+    const virar = network.stations.find((s) => s.id === 'virar')!.chainageM
+    const throughVirar = (m: number) => m > virar - 800 && m <= virar
     const apart = (network.railShares ?? [])
       .filter((sh) => sh.b < 4)
       .flatMap((sh) => {
         const bad: number[] = []
         for (let m = sh.fromM; m <= sh.toM; m += 25)
-          if (trackForLineAt(network.sections, sh.a, m) !== trackForLineAt(network.sections, sh.b, m)) bad.push(m)
+          if (!throughVirar(m) && trackForLineAt(network.sections, sh.a, m) !== trackForLineAt(network.sections, sh.b, m)) bad.push(m)
         // A turnout's length either side of where the Tracks merge is the merge itself (Virar's north end).
         return bad.length > 3 ? [`L${sh.a}/L${sh.b} ${bad[0]}–${bad.at(-1)}`] : []
       })
