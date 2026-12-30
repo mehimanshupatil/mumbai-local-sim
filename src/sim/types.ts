@@ -55,6 +55,8 @@ export interface TrainState {
   dwelling: boolean
   /** Station id of the next (or current, while dwelling) stop. */
   nextStopId: string
+  /** Station id of the stop it last left (the current one while dwelling). */
+  lastStopId: string
   speedMps: number
   /**
    * Metres covered since departing the previous stop (0 while dwelling or at

@@ -12,7 +12,9 @@
  *
  * The blocks are between the signals the scene stands (src/sim/signal-chainages.ts,
  * #205): each Track's, each way, by its Lines' stop marks. A train's boundaries
- * are where its cab, as the scene draws it (src/sim/nose-offset.ts), reaches
+ * are where its cab (where the sim runs it, between its stop marks or terminal
+ * roads' noses: src/sim/stop-cabs.ts, #256; src/sim/nose-offset.ts for a run
+ * not placed so) reaches
  * `STAND_SHORT_M` short of each signal of the Track it is on, so a train held
  * back stands with its cab before the red signal, in sight of it: out on the line at an automatic, outside a Station at its
  * home while the platform is taken. A train holds a block from entering it
@@ -30,7 +32,7 @@ import TinyQueue from 'tinyqueue'
 import type { NetworkData } from '../data/network-types'
 import { lineAt } from './line-switch'
 import { trackForLineAt } from './lines'
-import type { Timetable } from './simulate'
+import { cabOf, type Timetable } from './simulate'
 import type { LegProfile } from './kinematics'
 import { PLATFORM_NOSE_OFFSET_M, platformNoseOffsetM } from './nose-offset'
 import type { SignalAt, StopNose } from './signal-chainages'
@@ -42,6 +44,10 @@ export const BLOCK_M = 750
 export const CLEAR_S = 20
 /** How far short of a red signal a held train stands its cab, in metres: in the motorman's sight. */
 export const STAND_SHORT_M = 25
+/** A train leaving a terminal road closer than this short of a signal waits on its road for the block beyond. */
+const PULL_UP_MIN_M = 150
+/** A train running in to a terminal road is not held at a signal closer than this to the road's nose. */
+const RUN_IN_M = 450
 /** How hard a held train brakes to a stand at a signal, and pulls away again, in m/s² (a suburban EMU's service rate). */
 export const SIGNAL_ACCEL_MPS2 = 0.7
 /** The shortest dwell a late train cuts its stops to, in seconds. */
@@ -116,22 +122,24 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   const harbour = isHarbourLine(tt.def.lineId)
   const lineOf = (c: number) => lineAt(tt.def.lineId, tt.switches, c)
   const at: number[] = [], stop: number[] = [], arrive: number[] = [], depart: number[] = [], pass: number[] = [], speed: number[] = []
-  /** Where the cab is drawn at each boundary (src/sim/nose-offset.ts). */
+  /** Where the cab is drawn at each boundary: where it is, for a run placed at its cabs (src/sim/stop-cabs.ts). */
   const drawnAt: number[] = []
   const push = (c: number, d: number, s: number, a: number, dp: number, p = 0, v = 0) => {
     at.push(c); drawnAt.push(d); stop.push(s); arrive.push(a); depart.push(dp); pass.push(p); speed.push(v)
   }
-  // Ahead of the Station in travel, where the cab stops there.
+  // Ahead of the Station in travel, where the cab stops there; nothing more
+  // where the run already stops at its cabs (#256: src/sim/stop-cabs.ts).
   const ahead = (j: number) => {
+    if (stops[j].cabM !== undefined) return 0
     const n = ctx.nose.get(`${stops[j].id}:${lineOf(stops[j].chainageM)}:${tt.def.direction}`)
     return n === undefined ? undefined : sign * n
   }
   for (let i = 0; i < stops.length; i++) {
-    const c0 = stops[i].chainageM
+    const c0 = cabOf(stops[i])
     const departM = ahead(i)
     push(c0, c0 + sign * (departM ?? PLATFORM_NOSE_OFFSET_M), i, stops[i].arriveT, stops[i].departT)
     if (i + 1 === stops.length || !held) continue
-    const c1 = stops[i + 1].chainageM
+    const c1 = cabOf(stops[i + 1])
     const dist = Math.abs(c1 - c0)
     const approachM = ahead(i + 1)
     const drawn = (c: number) => c + sign * platformNoseOffsetM(c, c1, Math.abs(c - c0), approachM, departM)
@@ -170,7 +178,13 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
     between.sort((x, y) => sign * (x.c - y.c))
     let last = c0
     for (const { c, d, p } of between) {
-      if (Math.abs(c - last) < 1 || Math.abs(c1 - c) < 1) continue
+      // A signal just ahead of where it stands (leaving a terminal road, short
+      // of its Line's) is its starter: it waits where it stands, rather than
+      // pulling up over the junction (#256).
+      if (Math.abs(c - last) < (last === c0 && i === 0 && tt.roads?.from ? PULL_UP_MIN_M : 1) || Math.abs(c1 - c) < 1) continue
+      // Nor is it held at its Line's signal just short of the road it runs in to:
+      // the Line's home stands past where the road leaves it (Borivali's bays).
+      if (i + 2 === stops.length && tt.roads?.to && Math.abs(c1 - c) < RUN_IN_M) continue
       push(c, d, -1, timeAt(c), timeAt(c), p, legs[i].at(timeAt(c) - stops[i].departT).speedMps)
       last = c
     }

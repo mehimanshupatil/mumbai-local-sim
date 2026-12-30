@@ -198,9 +198,12 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
           const others = t.ways.filter((o) => o !== w && isFree(roadKey(t, o.road), s, e)).length
           return others >= t.spare
         }
-        // A road whose way in and out cross no other move in the throat then, before any.
+        // At Borivali and Virar, only the road it was held on, where it was held
+        // (#256: their roads stand far from the Lines' stop marks); then one whose
+        // way in and out cross no other move in the throat then, before any.
+        const ways = t.ownLine && (a.held || d.held) ? t.ways.filter((w) => w.road === a.held?.to && w.road === d.held?.from) : t.ways
         const road = runsOut(t, d)
-          ? (t.ways.find((w) => usable(w) && throatFree(t, moveIn(a, w.road, cars), moveOut(d, w.road, cars))) ?? t.ways.find(usable))
+          ? (ways.find((w) => usable(w) && throatFree(t, moveIn(a, w.road, cars), moveOut(d, w.road, cars))) ?? ways.find(usable))
           : undefined
         if (road) {
           book(t, moveIn(a, road.road, cars), moveOut(d, road.road, cars))
@@ -242,8 +245,8 @@ export function planTermini(runs: TurnbackRun[], canTurn: CanTurn, termini: Term
     // A road that leaves the Rake across a platform a turning Rake holds is the last choice.
     const clear = (w: TerminusRoads['ways'][number]) => fouledKeys(c.t, w, cars).every((k) => isFree(k, c.s, c.e))
     const move = (w: TerminusRoads['ways'][number]) => (c.way === 'in' ? moveIn(c.run, w.road, cars) : moveOut(c.run, w.road, cars))
-    const road =
-      c.t.ways.find((w) => fits(w) && clear(w) && throatFree(c.t, move(w))) ?? c.t.ways.find((w) => fits(w) && clear(w)) ?? c.t.ways.find(fits)
+    const ways = c.t.ownLine && c.run.held ? c.t.ways.filter((w) => w.road === (c.way === 'in' ? c.run.held!.to : c.run.held!.from)) : c.t.ways
+    const road = ways.find((w) => fits(w) && clear(w) && throatFree(c.t, move(w))) ?? ways.find((w) => fits(w) && clear(w)) ?? ways.find(fits)
     if (!road) continue
     book(c.t, move(road))
     take(roadKey(c.t, road.road), from(road), c.e)

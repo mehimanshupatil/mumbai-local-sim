@@ -15,7 +15,7 @@ import { StationGlow } from './StationGlow'
 import { Headlight } from './Headlight'
 import { LinesideEquipment } from './LinesideEquipment'
 import { Overhead } from './Overhead'
-import { stopKey, stopMarks } from './stop-marks'
+import { stopMarks } from './stop-marks'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { loading } from '../loading/progress'
 import { MapControls } from '@react-three/drei'
@@ -63,7 +63,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   const platformRings = useMemo(() => railwayContext?.platforms.map((p) => p.ring) ?? [], [railwayContext])
   const bridgeDecks = useMemo(() => railwayContext?.bridges.map((b) => b.dressing) ?? [], [railwayContext])
   // Where each train stops at each halt, at its real platform's end; the
-  // stop marks there, and Fleet's trains pulled up to them.
+  // stop marks there.
   const marks = useMemo(
     () =>
       railwayContext
@@ -71,7 +71,6 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
         : null,
     [railwayContext, centerTrack],
   )
-  const stopNoses = useMemo(() => (marks ? new Map(marks.map((m) => [stopKey(m.stationId, m.lineId, m.direction), m.nose])) : null), [marks])
   // What the platforms' live boards show (#171): the trains stopping at each Station, by Line.
   // The day's trains (WR runs fewer on Sundays and holidays), followed as the date changes.
   const timetables = useDayTimetables()
@@ -240,7 +239,6 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
             heightfield={heightfield}
             timetables={timetables}
             night={daylight.night}
-            stopNoses={stopNoses}
             // The train already followed stays as it is; another one is ridden the same way.
             onSelectTrain={(trainId) => {
               if (focus.mode === 'follow' && focus.trainId === trainId) return

@@ -20,6 +20,10 @@ import { signalChainages, type StopNose } from './sim/signal-chainages'
 import stopNosesJson from './data/stop-noses.json'
 import signalKit from '../public/models/signals/kit.json'
 import { terminiOf } from './sim/terminal-roads'
+import { placeCabs, type CabSpots } from './sim/stop-cabs'
+import { rakeLengthM } from './scene/rake-coaches'
+import { roadNoseM } from './scene/rake-geometry'
+import type { RakeLength } from './sim/types'
 import { platformGroups, roadCrossings, roadFouls, roadReach } from './scene/road-clearance'
 import { TERMINAL_ROADS } from './data/terminal-roads'
 import { isHoliday } from './data/holidays'
@@ -91,8 +95,27 @@ export const signalling = {
 }
 // Lines drawn on one rail at a Station are one platform there, for the Rakes turning round on it (#205).
 const platformOf = platformGroups(trackLayout, network.stations, stopNoses)
-const asRun = (day: Timetable[]): Timetable[] =>
-  relinkTermini(holdAtSignals(network, day, signalling), (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini, platformOf)
+// Each train runs between where its cab stands at each halt, as Fleet draws it
+// (src/sim/stop-cabs.ts, #256): held at the signals where the timetable first
+// plans its roads and turns, which relinkTermini then keeps where they are
+// still free on the times as run.
+const noseByKey = new Map(stopNoses.map((n) => [`${n.stationId}:${n.lineId}:${n.direction}`, n.nose]))
+const cabSpots: CabSpots = {
+  noseOf: (station, line, dir) => noseByKey.get(`${station}:${line}:${dir}`),
+  roadNose: (station, road) => roadNoseM(trackLayout, station, road),
+  length: (cars) => rakeLengthM(cars as RakeLength),
+}
+const relink = (day: Timetable[], keepRoads = false) =>
+  relinkTermini(day, (station, from, to, cars) => turns.has(`${station}:${from}:${to}:${cars}`), termini, platformOf, keepRoads)
+const asRun = (day: Timetable[]): Timetable[] => {
+  const first = new Map(relink(holdAtSignals(network, placeCabs(day, cabSpots, false), signalling)).map((tt) => [tt.def.id, tt]))
+  // Held again on the roads and turns first planned, so most are held where they stand.
+  const planned = day.map((tt) => {
+    const p = first.get(tt.def.id)
+    return p ? { ...tt, roads: p.roads, chain: p.chain } : tt
+  })
+  return placeCabs(relink(holdAtSignals(network, placeCabs(planned, cabSpots), signalling), true), cabSpots, true, true)
+}
 
 /**
  * Every Service of every day at once: for what is the same whichever day it

@@ -7,7 +7,7 @@
  * once the motorman has had time to change ends. Pure and deterministic.
  */
 import type { NetworkData } from '../data/network-types'
-import { DWELL_S, buildRealTimetable, linkTimetables, type Timetable } from './simulate'
+import { DWELL_S, buildRealTimetable, cabOf, linkTimetables, type Timetable } from './simulate'
 import { isHarbourLine, type Direction, type ServiceType } from './types'
 import type { RunningDays } from './running-days'
 import { ROAD_ENTER_S, planTermini, type PlatformOf, type PlatformStand, type TerminusRoads } from './terminal-roads'
@@ -34,6 +34,12 @@ export interface TurnbackRun {
     /** When it was this many metres short of its last stop, as run (held at a signal or not); absent, the planner counts only `ROAD_ENTER_S`. */
     shortT?: (m: number) => number
   }
+  /**
+   * The terminal roads it was held on as run, null for none (block working
+   * holds it at that road's nose: src/sim/stop-cabs.ts, #256): when given, the
+   * only road the planner may give it at that end at Borivali and Virar, or none.
+   */
+  held?: { from: string | null; to: string | null }
 }
 
 const isAc = (r: TurnbackRun) => r.serviceType === 'ac'
@@ -105,7 +111,7 @@ export function buildRealDay(network: NetworkData, services: RealService[], canT
  * only `chain` and `roads` are set afresh. The synthetic expresses are left as
  * they were.
  */
-export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => true, termini: TerminusRoads[] = [], platformOf?: PlatformOf): Timetable[] {
+export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => true, termini: TerminusRoads[] = [], platformOf?: PlatformOf, keepRoads = false): Timetable[] {
   const real = timetables.filter((tt) => tt.def.serviceType !== 'express')
   const services: RealService[] = real.map((tt) => ({
     id: tt.def.id,
@@ -120,8 +126,10 @@ export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => 
     tt.stops.flatMap((stop) => (ends.has(stop.id) ? [{ id: tt.def.id, stationId: stop.id, lineId: lineAt(tt.def.lineId, tt.switches, stop.chainageM), s: stop.arriveT - ROAD_ENTER_S, e: stop.departT }] : [])),
   )
   const shortOf = new Map(real.map((tt) => [tt.def.id, shortT(tt)]))
+  // Keeping the roads it was held on (#256): each run may keep its own or lose it.
+  const heldOf = new Map(keepRoads ? real.map((tt) => [tt.def.id, tt.roads ?? { from: null, to: null }] as const) : [])
   const plan = planTermini(
-    services.map((s) => ({ ...s, first: s.stops[0], last: { ...s.stops[s.stops.length - 1], shortT: shortOf.get(s.id) } })),
+    services.map((s) => ({ ...s, first: s.stops[0], last: { ...s.stops[s.stops.length - 1], shortT: shortOf.get(s.id) }, held: heldOf.get(s.id) })),
     canTurn,
     termini,
     stands,
@@ -140,7 +148,7 @@ export function relinkTermini(timetables: Timetable[], canTurn: CanTurn = () => 
 }
 
 /**
- * When a run was `m` metres short of its last stop, along its last leg as run
+ * When a run was `m` metres short of its last Station, along its last leg as run
  * (its stands at signals included); leaving the stop before, where that is
  * further back than the leg.
  */
@@ -149,7 +157,8 @@ function shortT(tt: Timetable): ((m: number) => number) | undefined {
   if (n < 2) return undefined
   const from = tt.stops[n - 2]
   const leg = tt.legs[n - 2]
-  const length = Math.abs(tt.stops[n - 1].chainageM - from.chainageM)
+  // Short of the Station, though the leg runs to its cab (#256).
+  const length = Math.abs(tt.stops[n - 1].chainageM - cabOf(from))
   return (m) => {
     if (m >= length) return from.departT
     let lo = 0
