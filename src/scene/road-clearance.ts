@@ -12,6 +12,7 @@ import type { PlatformOf } from '../sim/terminal-roads'
 import { WESTERN_LINES } from '../sim/types'
 import { rakeLengthM } from './rake-coaches'
 import { roadPiece, pathLateral, trackLateralAtChainage } from './rake-geometry'
+import { platformNoseOffsetM } from '../sim/nose-offset'
 
 /** Two coaches side by side, body to body: closer than this their bodies meet. */
 export const PASS_CLEAR_M = 3.7
@@ -38,28 +39,32 @@ export function roadFouls(layout: TrackLayout, road: TerminalRoad, path: Termina
 }
 
 /**
- * How far short of its Station a train running in on `path` is already drawn
- * on the road, in metres of its sim chainage (#246): from where the path leaves
- * its Line (the road's points), plus however far Fleet draws its cab ahead of
- * its sim chainage there (a road whose nose is past the Station). The planner
- * keeps the road for it from then, held at a signal or not.
+ * How far short of its Station a train running in on `path` is when Fleet
+ * draws its cab at the tail of a Rake standing on the road, in metres of its
+ * sim chainage (#246): Fleet draws it toward the road's nose over its run in
+ * (platformNoseOffsetM), so one held at Borivali's Down slow home is drawn in
+ * bay 1. The planner keeps the road for it from then, held at a signal or not.
  */
-export function roadReach(layout: TrackLayout, road: TerminalRoad, path: TerminalRoad['paths'][number], stationM: number): number {
-  const piece = roadPiece(layout, road.station, road.road, 'in', path.line, path.cars)
-  if (!piece) return 0
+export function roadReach(_layout: TrackLayout, road: TerminalRoad, path: TerminalRoad['paths'][number], stationM: number): number {
   const sign = path.line % 2 === 0 ? 1 : -1
-  // Back from the nose to the first cut on the Line: the points.
-  let points = road.noseM
-  while (sign * (road.noseM - points) < ROAD_REACH_MAX_M) {
-    if (Math.abs(pathLateral(layout, path.line, [piece], points) - trackLateralAtChainage(layout, path.line, points)) < ON_LINE_M) break
-    points -= sign * STEP_M
+  const approach = sign * (road.noseM - stationM)
+  const tail = sign * (road.noseM - stationM) - rakeLengthM(path.cars as RakeLength) - TAIL_GAP_M
+  // Where its cab is drawn, ahead of the Station, when its sim chainage is m short of it.
+  const cab = (m: number) => -m + platformNoseOffsetM(stationM - sign * m, stationM, Infinity, approach, 0)
+  let lo = 0
+  let hi = ROAD_REACH_MAX_M
+  if (cab(lo) <= tail) return 0
+  for (let n = 0; n < 40; n++) {
+    const mid = (lo + hi) / 2
+    if (cab(mid) > tail) lo = mid
+    else hi = mid
   }
-  return sign * (stationM - points) + Math.max(0, sign * (road.noseM - stationM))
+  return hi
 }
-/** A road's points are within this of its nose; past it, a path still off its Line is a road laid beside it all the way. */
-const ROAD_REACH_MAX_M = 2000
-/** On its Line: within this of the Line's path. */
-const ON_LINE_M = 0.5
+/** Past this a train running in is far enough out to be on its own Line, however it is drawn. */
+const ROAD_REACH_MAX_M = 3000
+/** A cab drawn this close behind a standing Rake's tail meets it (the clearance test samples every 20 m, 10 m either way). */
+const TAIL_GAP_M = 10
 
 /**
  * Which Lines' trains stand on one rail at each Station (src/sim/terminal-roads.ts'
