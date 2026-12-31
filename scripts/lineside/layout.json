@@ -41,12 +41,22 @@
     "BAY": 2.4, "H": 1.2, "POST": 0.05, "FOOT": 0.3, "TOP": [0.05, 0.012], "BOTTOM": 0.16, "RAIL": 0.035,
     "BAR": 0.016, "PITCH": 0.13, "STAY": [0.3, 0.45], "KERB": [0.2, 0.12]
   },
+  "TUFT": {
+    "_": "Tufts of grass on the cess and between the track pairs, as the cab ride shows them all the way out (dry straw mostly, some green after the rains, taller dry stems here and there): blades from a disc SPREAD across, each a tapered strip W wide at its foot, H tall (a range), leaning out by LEAN of its height, BLADES to a tuft; seeded, so a re-bake is the same. One piece per kind, coloured as it is; the sim scatters, turns and sizes them.",
+    "KINDS": {
+      "tuft-dry": {"BLADES": 18, "H": [0.22, 0.5], "COLOUR": "b09a63", "BASE": "7d6c45", "SEED": 1},
+      "tuft-green": {"BLADES": 16, "H": [0.18, 0.42], "COLOUR": "7e8748", "BASE": "56602f", "SEED": 2},
+      "tuft-tall": {"BLADES": 12, "H": [0.5, 0.95], "COLOUR": "c2ad78", "BASE": "8a7750", "SEED": 3}
+    },
+    "SPREAD": 0.32, "W": 0.03, "LEAN": 0.35
+  },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/lineside-equipment.ts reads these from kit.json): gaps from the outermost Track's centre, and the least clearance from any OSM rail. Railings: between neighbouring tracks RAILING_GAP to RAILING_GAP_MAX apart (centre to centre), along each station and RAILING_REACH either side of its middle, a sample every RAILING.BAY, each at least RAILING_CLEAR from every rail.",
+    "_": "Where the sim stands them (src/scene/lineside-equipment.ts reads these from kit.json): gaps from the outermost Track's centre, and the least clearance from any OSM rail. Railings: between neighbouring tracks RAILING_GAP to RAILING_GAP_MAX apart (centre to centre), along each station and RAILING_REACH either side of its middle, a sample every RAILING.BAY, each at least RAILING_CLEAR from every rail. Tufts: a spot every TUFT_STEP along each cess, at least TUFT_CLEAR from every rail (past the ballast's foot), out to TUFT_REACH beyond it where no wall stands (inside the wall where one does), and down the middle of every gap between tracks at least TUFT_GAP_MIN apart; in patches TUFT_PATCH long, TUFT_COVER of the ground grown.",
     "TROUGH_GAP": 3.3, "TROUGH_CLEAR": 3.0,
     "BOX_CLEAR": 2.4,
     "HUT_GAP": 5.0, "HUT_CLEAR": 4.0, "HUT_FROM_STATION": 220,
     "WALL_GAP": 5.0, "WALL_CLEAR": 4.0, "WALL_STEP": 3.0, "STATION_GAP": 250,
-    "RAILING_GAP": 4.0, "RAILING_GAP_MAX": 7.5, "RAILING_REACH": 330, "RAILING_CLEAR": 2.0
+    "RAILING_GAP": 4.0, "RAILING_GAP_MAX": 7.5, "RAILING_REACH": 330, "RAILING_CLEAR": 2.0,
+    "TUFT_STEP": 0.8, "TUFT_CLEAR": 3.0, "TUFT_REACH": 7.0, "TUFT_GAP_MIN": 9.0, "TUFT_PATCH": 30, "TUFT_COVER": 0.7
   }
 }

@@ -12,7 +12,10 @@
  *   buildings, never closer than WALL_CLEAR to any rail;
  * - railings between neighbouring tracks along each station and beyond its
  *   ends (#147), halfway between them, broken wherever a rail comes within
- *   RAILING_CLEAR (a crossover), a platform, a road or a bridge.
+ *   RAILING_CLEAR (a crossover), a platform, a road or a bridge;
+ * - tufts of grass, dry mostly, on both cesses past the ballast's foot (inside
+ *   the wall where one stands) and down the middle of the wide gaps between
+ *   the track pairs, in patches, as the cab ride shows them all the way out.
  *
  * Troughs and boxes stand on the ballast bed, huts and walls on the ground.
  * Pieces are posed by `away`, the unit vector from the track outward: the
@@ -22,6 +25,7 @@ import type { NetworkData } from '../data/network-types'
 import type { TrackLayout } from '../data/track-layout'
 import { surveyedBoundary } from '../data/boundary-survey'
 import { AreaIndex, BED_REACH_M, frameAt, SegGrid, StripIndex, type Pt } from './lineside-place'
+import { mix3 } from './hash'
 import { RailIndex } from './platform-layout'
 import type { TrainTrack } from './track-geometry'
 
@@ -40,6 +44,12 @@ export interface EquipmentPlace {
   RAILING_GAP_MAX: number
   RAILING_REACH: number
   RAILING_CLEAR: number
+  TUFT_STEP: number
+  TUFT_CLEAR: number
+  TUFT_REACH: number
+  TUFT_GAP_MIN: number
+  TUFT_PATCH: number
+  TUFT_COVER: number
 }
 
 export type WallStyle = 'wall-precast' | 'wall-brick' | 'fence' | 'palisade'
@@ -66,7 +76,30 @@ export interface Equipment {
   bays: Bay[]
   /** Railing bays between tracks, from `a` to `b`, standing on the ballast bed. */
   railings: { a: Pt; b: Pt; away: Pt }[]
+  /** Clumps of grass on the ground: which kind (TUFT_KINDS), turned about its foot, sized; TUFT_CLUMP tufts each. */
+  tufts: Tuft[]
 }
+
+export const TUFT_KINDS = ['tuft-dry', 'tuft-green', 'tuft-tall'] as const
+export interface Tuft {
+  x: number
+  z: number
+  kind: number
+  turn: number
+  size: number
+  /** Within the ballast bed's reach: it stands on the bed, not the ground. */
+  bed: boolean
+}
+/** Each spot is a clump of this many tufts (the scene spreads them), within TUFT_CLUMP_R of it. */
+export const TUFT_CLUMP = 6
+export const TUFT_CLUMP_R = 1.0
+/** A clump's spot this far past TUFT_CLEAR: its outer tufts reach onto the ballast's foot, as weeds do. */
+const TUFT_IN_M = 0.3
+/** How the kinds are mixed: dry straw mostly (TUFT_KINDS' order). */
+const TUFT_MIX = [0.66, 0.2, 0.14]
+/** The cut across the line the gaps between tracks are looked for on, every so often. */
+const TUFT_CUT_STEP_M = 6
+const TUFT_GAP_MOST = 6
 
 export interface EquipmentInput {
   place: EquipmentPlace
@@ -226,7 +259,58 @@ export function linesideEquipment(network: NetworkData, layout: TrackLayout, tra
       prev = here
     }
   }
-  return { troughs, boxes, huts, bays, railings }
+  // Tufts: a patchy carpet on each cess, and down the middle of each wide gap
+  // between tracks. Each spot past the ballast's foot, off platforms, roads,
+  // buildings and bridges.
+  const tufts: Tuft[] = []
+  /** How grown the ground is here, 0 to 1, varying smoothly over a patch's length. */
+  const grown = (c: number, side: number) => {
+    const u = c / P.TUFT_PATCH
+    const i = Math.floor(u)
+    const t = u - i
+    const e = t * t * (3 - 2 * t)
+    return mix3(i, side, 41) * (1 - e) + mix3(i + 1, side, 41) * e
+  }
+  const tuftAt = (at: Pt, seed: number) => {
+    const near = rails.nearest(at)
+    if (near < P.TUFT_CLEAR + TUFT_IN_M || platforms.contains(at) || roads.covers(at) || buildings.contains(at)) return
+    const r = mix3(Math.round(at[0] * 10), Math.round(at[1] * 10), seed)
+    const kind = r < TUFT_MIX[0] ? 0 : r < TUFT_MIX[0] + TUFT_MIX[1] ? 1 : 2
+    tufts.push({ x: at[0], z: at[1], kind, turn: mix3(seed, Math.round(at[0] * 10), 7) * Math.PI * 2, size: 0.9 + 0.7 * mix3(Math.round(at[1] * 10), seed, 9), bed: near <= BED_REACH_M })
+  }
+  for (const dir of [1, -1] as const) {
+    for (let c = 0, k = 0; c <= end; c += P.TUFT_STEP, k++) {
+      if (onBridge(c) || grown(c, dir + 2) > P.TUFT_COVER) continue
+      const f = frameAt(track, layout, c, dir)
+      const walled = !atStation(c) && wallStyle(c, dir, stations, fenceFrom) !== null
+      const from = f.outer + P.TUFT_CLEAR + TUFT_IN_M
+      const to = walled ? f.outer + P.WALL_GAP - 0.4 : from + P.TUFT_REACH
+      // Thickest by the ballast, thinning out.
+      const d = from + (to - from) * mix3(k, dir + 2, 5) ** 2
+      const along = (mix3(k, dir + 2, 6) - 0.5) * P.TUFT_STEP
+      tuftAt([f.x + f.lx * d + f.tx * along, f.z + f.lz * d + f.tz * along], k * 2 + (dir > 0 ? 0 : 1))
+    }
+  }
+  for (let c = 0, k = 0; c <= end; c += TUFT_CUT_STEP_M, k++) {
+    if (onBridge(c) || grown(c, 0) > P.TUFT_COVER) continue
+    const f = frameAt(track, layout, c, 1)
+    const at = (u: number, v: number): Pt => [f.x + f.lx * u + f.tx * v, f.z + f.lz * u + f.tz * v]
+    const tracks: number[] = []
+    for (const u of grid.across(at(-RAILING_CUT_M, 0), at(RAILING_CUT_M, 0)).map((d) => d - RAILING_CUT_M))
+      if (!tracks.length || u - tracks[tracks.length - 1] >= SAME_TRACK_M) tracks.push(u)
+    for (let g = 0; g + 1 < tracks.length; g++) {
+      const lo = tracks[g] + P.TUFT_CLEAR + TUFT_IN_M
+      const hi = tracks[g + 1] - P.TUFT_CLEAR - TUFT_IN_M
+      if (tracks[g + 1] - tracks[g] < P.TUFT_GAP_MIN) continue
+      // Sparser than the cess, a clump to every 4 TUFT_STEP squared, and only so many a cut: a yard's gaps are wide.
+      const n = Math.min(TUFT_GAP_MOST, Math.round(((hi - lo) * TUFT_CUT_STEP_M) / (P.TUFT_STEP * P.TUFT_STEP * 4)))
+      for (let j = 0; j < n; j++) {
+        const seed = 100_000 + k * 64 + g * 8 + j
+        tuftAt(at(lo + (hi - lo) * mix3(seed, 1, 5), (mix3(seed, 2, 6) - 0.5) * TUFT_CUT_STEP_M), seed)
+      }
+    }
+  }
+  return { troughs, boxes, huts, bays, railings, tufts }
 }
 
 /** The way across a bay from a to b: its left, unit (the stay's side; either does). */
