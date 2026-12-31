@@ -9,7 +9,7 @@
  * the trains running on them. Past Mumbai Central the ride is a fast train
  * running down the middle, so frames are placed by when each Station's name
  * comes up (Mahalaxmi, Lower Parel, Prabhadevi, Dadar, Matunga Road, Mahim,
- * Bandra, Khar Road) instead.
+ * Bandra, Khar Road, Santacruz, Vile Parle, Andheri) instead.
  */
 export type BoundaryStyle = 'wall-precast' | 'wall-brick' | 'palisade'
 
@@ -101,6 +101,18 @@ export const BOUNDARY_SURVEY: BoundaryStretch[] = [
     alongM: [15750, 15900],
     style: 'palisade',
     seen: 'Into Khar Road: a rusty maroon palisade behind the bushes beyond the eastern track.',
+  },
+  {
+    side: 'east',
+    alongM: [19980, 20080],
+    style: 'wall-precast',
+    seen: 'Past Vile Parle: a dark grey concrete wall beyond the eastern track, blocks of flats behind it.',
+  },
+  {
+    side: 'west',
+    alongM: [20100, 20350],
+    style: 'wall-precast',
+    seen: 'Past Vile Parle, up to the Captain Gore flyover: a long low pale plastered wall beyond the western tracks, posters and graffiti on it, trees and flats behind.',
   },
 ]
 
