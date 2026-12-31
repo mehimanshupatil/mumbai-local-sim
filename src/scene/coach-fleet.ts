@@ -129,7 +129,7 @@ class TierDraw {
           part === 'display_left' ? (displays?.left ?? baked) : part === 'display_right' ? (displays?.right ?? baked) : baked
         // Lit by a Station's tubes at night while it stands at or runs past a platform (tube-light.ts);
         // the lit panes and the destination boards glow on their own.
-        if (part !== 'panes' && !part.startsWith('display_')) withTubeLight(material)
+        if (part !== 'panes' && !part.startsWith('display_')) withTubeLight(material, { trains: false })
         const mesh = new InstancedMesh(geometry, material, capacity)
         mesh.count = 0
         mesh.frustumCulled = false // every instance moves every frame; culled per coach below

@@ -11,6 +11,7 @@
  * became 90 ms with 16 of them). Up to LIT_MAPS Stations' maps are bound at
  * once, the nearest the camera (PlatformKit chooses them).
  */
+import { COACH_HW_M, TRAIN_REACH_M, TRAIN_RUNS, TRAIN_UNIFORMS } from './train-glow'
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, Vector4, type Material, type MeshStandardMaterial } from 'three'
 
 /** How many Stations' light maps are bound at once. */
@@ -23,6 +24,10 @@ const REACH_M = 16
 const FLOOR_BELOW_M = 3.5
 /** How much of the light on the floor comes back up off it (a platform's pale paving, about a third). */
 const BOUNCE = 0.35
+/** A coach's windows' middle over the rail (scripts/coach/layout.json's WIN_LO–WIN_HI). */
+const WINDOW_Y_M = 2.45
+/** The windows' light, warmer than the tubes'. */
+const WINDOW_COLOUR = '1.0, 0.95, 0.85'
 
 /** A Station's light map, and where it lies: its corner (x, z), the inverse of its size, and the tubes' height. */
 export interface TubeLightMap {
@@ -104,8 +109,10 @@ export function bindTubeLightMaps(maps: TubeLightMap[]) {
  * A material lit by the tubes too, in place (chained onto its own onBeforeCompile). Idempotent.
  * With farGlow, its upward faces outside every bound map glow by uFarGlow, as a Station's
  * platforms seen from afar, whose kit and map are not built (the platforms' ribbons).
+ * Without trains, it takes no light from the trains' windows (the coaches: they fill the view
+ * from beside a train, and the loop over the runs cost a quarter of such a frame).
  */
-export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}): M {
+export function withTubeLight<M extends Material>(m: M, { farGlow = false, trains = true } = {}): M {
   const std = m as unknown as MeshStandardMaterial
   if (!std.isMeshStandardMaterial || m.userData.tubeLit) return m
   m.userData.tubeLit = true
@@ -118,6 +125,10 @@ export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}
     shader.uniforms.uLitY = TUBE_UNIFORMS.uLitY
     shader.uniforms.uTubeLight = TUBE_UNIFORMS.uTubeLight
     shader.uniforms.uFarGlow = TUBE_UNIFORMS.uFarGlow
+    shader.uniforms.uTrainRun = TRAIN_UNIFORMS.uTrainRun
+    shader.uniforms.uTrainY = TRAIN_UNIFORMS.uTrainY
+    shader.uniforms.uTrainMid = TRAIN_UNIFORMS.uTrainMid
+    shader.uniforms.uTrainLight = TRAIN_UNIFORMS.uTrainLight
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;')
       .replace(
@@ -149,7 +160,7 @@ export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;\nuniform sampler2D uLitMap[${LIT_MAPS}];\nuniform vec4 uLitRect[${LIT_MAPS}];\nuniform vec4 uLitY;\nuniform float uTubeLight;\nuniform float uFarGlow;`,
+        `#include <common>\nvarying vec3 vTubeWorld;\nvarying vec3 vTubeNormal;\nuniform sampler2D uLitMap[${LIT_MAPS}];\nuniform vec4 uLitRect[${LIT_MAPS}];\nuniform vec4 uLitY;\nuniform float uTubeLight;\nuniform float uFarGlow;\nuniform vec4 uTrainRun[${TRAIN_RUNS}];\nuniform float uTrainY[${TRAIN_RUNS}];\nuniform vec3 uTrainMid[${TRAIN_RUNS}];\nuniform float uTrainLight;`,
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -183,10 +194,43 @@ export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}
           // webs) and nothing beside a lit floor stands black against it.
           lit += floorHere * ${BOUNCE.toFixed(2)} * (0.6 - 0.4 * n.y);
           reflectedLight.directDiffuse += diffuseColor.rgb * lit;
-        }`,
+        }
+        // The trains' lit windows (train-glow.ts): each run of coaches a line of light along each
+        // side at window height, thrown outward, onto whatever stands beside it; a coach's own
+        // body takes none of its own, and nothing inside a coach any (a saloon lit by the train
+        // alongside glared white through its windows).
+        ${trains ? '' : '#if 0'}
+        if (uTrainLight > 0.0) {
+          vec3 tn = normalize(vTubeNormal);
+          float trainLit = 0.0;
+          float outside = 1.0;
+          for (int i = 0; i < ${TRAIN_RUNS}; i++) {
+            vec2 fromMid = vTubeWorld.xz - uTrainMid[i].xy;
+            if (dot(fromMid, fromMid) > uTrainMid[i].z) continue;
+            float dy = uTrainY[i] + ${WINDOW_Y_M.toFixed(2)} - vTubeWorld.y;
+            if (abs(dy) > ${TRAIN_REACH_M.toFixed(1)}) continue;
+            vec4 run = uTrainRun[i];
+            vec2 ab = run.zw - run.xy;
+            float t = clamp(dot(vTubeWorld.xz - run.xy, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0);
+            vec2 off = vTubeWorld.xz - (run.xy + t * ab);
+            float d = length(off);
+            float out_ = d - ${COACH_HW_M.toFixed(2)};
+            if (out_ < -0.05 && abs(dy) < 2.6) outside = 0.0;
+            if (out_ < 0.1 || out_ > ${TRAIN_REACH_M.toFixed(1)}) continue;
+            vec3 v = vec3(-off.x / d * out_, dy, -off.y / d * out_);
+            float dist2 = dot(v, v);
+            if (dist2 > ${(TRAIN_REACH_M * TRAIN_REACH_M).toFixed(1)}) continue;
+            float inv = inversesqrt(dist2);
+            // Facing the windows, and how square on to them (a window throws its light outward).
+            float edge = 1.0 - dist2 / ${(TRAIN_REACH_M * TRAIN_REACH_M).toFixed(1)};
+            trainLit += max(dot(tn, v * inv), 0.0) * (out_ * inv) * edge * edge / (dist2 + 3.0);
+          }
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(${WINDOW_COLOUR}) * uTrainLight * trainLit * outside;
+        }
+        ${trains ? '' : '#endif'}`,
       )
   }
-  m.customProgramCacheKey = () => `${prevKey()}|tube-lit-map${farGlow ? '-far' : ''}`
+  m.customProgramCacheKey = () => `${prevKey()}|tube-lit-map${farGlow ? '-far' : ''}${trains ? '-trains' : ''}`
   m.needsUpdate = true
   return m
 }
