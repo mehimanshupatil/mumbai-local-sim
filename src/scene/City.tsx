@@ -377,13 +377,14 @@ export function City({
     }
     animalsRef.current?.update(camera.position, three.clock.elapsedTime)
     roofsRef.current?.update(camera.position)
-    trafficRef.current?.update(camera.position, simClock.t, nightRef.current)
+    const fov = camera instanceof PerspectiveCamera ? camera.fov : 50
+    const pixelScale = gl.domElement.height / (2 * Math.tan((fov * Math.PI) / 360))
+    trafficRef.current?.update(camera.position, simClock.t, nightRef.current, pixelScale)
     const lit = lightsOn.current ? nightRef.current : 0
     materials.buildings.userData.night.value = lit
     if (lightsRef.current) {
       lightsRef.current.group.visible = lightsOn.current
-      const fov = camera instanceof PerspectiveCamera ? camera.fov : 50
-      lightsRef.current.update(camera.position, lit, gl.domElement.height / (2 * Math.tan((fov * Math.PI) / 360)))
+      lightsRef.current.update(camera.position, lit, pixelScale)
     }
     if (!s.tiles) {
       loading.owe('city', 1)
