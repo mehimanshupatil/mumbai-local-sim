@@ -13,7 +13,8 @@
  * texture filter, not at the terrain mesh's ~290 m grid, and heights no
  * longer decide it.
  */
-import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, Texture, TextureLoader, Vector4 } from 'three'
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, Texture, TextureLoader, Vector4 } from 'three'
+import { creekGrid } from './sea-creek'
 import type { Projection } from './projection'
 
 export interface WaterMaskInfo {
@@ -29,6 +30,8 @@ export interface WaterMask {
   texture: Texture
   /** Scene x, z of the mask's north-west corner, and 1 / its width and depth in metres. */
   box: Vector4
+  /** Where the water is a creek (sea-creek.ts), over the same bounds, for the sea's shader. */
+  creek: Texture
 }
 
 export async function loadWaterMask(projection: Projection): Promise<WaterMask> {
@@ -48,7 +51,21 @@ export async function loadWaterMask(projection: Projection): Promise<WaterMask> 
   texture.needsUpdate = true
   const [x0, z0] = projection.toScene([info.west, info.north])
   const [x1, z1] = projection.toScene([info.east, info.south])
-  return { texture, box: new Vector4(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)) }
+  const image = texture.image as HTMLImageElement
+  const canvas = new OffscreenCanvas(image.width, image.height)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('water mask: no 2d context')
+  ctx.drawImage(image, 0, 0)
+  const rgba = ctx.getImageData(0, 0, image.width, image.height).data
+  const water = new Uint8Array(image.width * image.height)
+  for (let i = 0; i < water.length; i++) water[i] = rgba[i * 4]
+  const grid = creekGrid(water, image.width, image.height, [Math.abs(x1 - x0) / image.width, Math.abs(z1 - z0) / image.height])
+  const creek = new DataTexture(grid.data, grid.width, grid.height, RedFormat)
+  creek.wrapS = creek.wrapT = ClampToEdgeWrapping
+  creek.magFilter = creek.minFilter = LinearFilter
+  creek.unpackAlignment = 1
+  creek.needsUpdate = true
+  return { texture, box: new Vector4(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0)), creek }
 }
 
 /**
