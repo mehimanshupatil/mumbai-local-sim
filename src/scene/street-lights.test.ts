@@ -52,6 +52,13 @@ describe('street lights along a road', () => {
     const railDistance = ([x]: [number, number]) => Math.abs(x - 150)
     const lights = roadLights(road([[0, 0], [300, 0]], 8, 3), place, flat, railDistance)
     expect(lights.every((l) => Math.abs(l.x - 150) >= RAIL_CLEAR_M)).toBe(true)
+    // A deck clear over the wires keeps its lamps across the rails; a low one does not.
+    // (Tracks from x = 100 to 200, as a yard's.)
+    const yard = ([x]: [number, number]) => Math.max(0, Math.abs(x - 150) - 50)
+    const over = roadLights(road([[0, 0], [300, 0]], 8, 3, true), place, flat, yard)
+    expect(over.some((l) => yard([l.x, l.z]) < RAIL_CLEAR_M)).toBe(true)
+    const low = roadLights(road([[0, 0], [300, 0]], 8, 3, true), place, () => 6, yard)
+    expect(low.every((l) => yard([l.x, l.z]) >= RAIL_CLEAR_M)).toBe(true)
   })
 })
 
