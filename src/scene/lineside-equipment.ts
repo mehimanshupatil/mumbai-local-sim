@@ -50,6 +50,11 @@ export interface EquipmentPlace {
   TUFT_GAP_MIN: number
   TUFT_PATCH: number
   TUFT_COVER: number
+  BOX_FENCE_SHARE: number
+  CLUTTER_STEP: number
+  CLUTTER_SHARE: number
+  CLUTTER_GAP: number
+  CLUTTER_CLEAR: number
 }
 
 export type WallStyle = 'wall-precast' | 'wall-brick' | 'fence' | 'palisade'
@@ -59,6 +64,21 @@ export interface Spot {
   x: number
   z: number
   away: Pt
+  /** A location box inside a picket fence. */
+  fenced?: boolean
+}
+
+/** What lies about the cess: spare sleepers stacked, spare rails, rubble. */
+export const CLUTTER_KINDS = ['sleeper-stack', 'spare-rails', 'rubble'] as const
+const CLUTTER_MIX = [0.35, 0.25, 0.4]
+/** The box fence's reach toward the track past the box's own face (kit: its GAP). */
+const BOX_FENCE_REACH_M = 0.35
+export interface Clutter extends Spot {
+  kind: (typeof CLUTTER_KINDS)[number]
+  /** Its length along the line, for the ends' clearance. */
+  length: number
+  /** Within the ballast bed's reach: it lies on the bed, not the ground. */
+  bed: boolean
 }
 
 /** One bay of a wall or fence, from `a` to `b`, `away` from the track. */
@@ -78,6 +98,8 @@ export interface Equipment {
   railings: { a: Pt; b: Pt; away: Pt }[]
   /** Clumps of grass on the ground: which kind (TUFT_KINDS), turned about its foot, sized; TUFT_CLUMP tufts each. */
   tufts: Tuft[]
+  /** Spare sleepers, rails and rubble lying in the cess. */
+  clutter: Clutter[]
 }
 
 export const TUFT_KINDS = ['tuft-dry', 'tuft-green', 'tuft-tall'] as const
@@ -115,6 +137,8 @@ export interface EquipmentInput {
   fenceFrom: string
   /** The railing's bay: one sample along the line per bay. */
   railingBay: number
+  /** Each clutter piece's length along the line. */
+  clutterLength?: Partial<Record<(typeof CLUTTER_KINDS)[number], number>>
 }
 
 const TROUGH_STEP_M = 10
@@ -170,15 +194,21 @@ export function linesideEquipment(network: NetworkData, layout: TrackLayout, tra
     const nx = t.heading[1]
     const nz = -t.heading[0]
     let best: Spot | null = null
-    for (let d = P.BOX_CLEAR; d <= BED_REACH_M && !best; d += 0.4)
-      for (const s of [1, -1]) {
-        const at: Pt = [t.x + nx * s * d, t.z + nz * s * d]
-        const near = rails.nearest(at)
-        if (near >= P.BOX_CLEAR && near <= BED_REACH_M && !platforms.contains(at) && !roads.covers(at)) {
-          best = { x: at[0], z: at[1], away: [nx * s, nz * s] }
-          break
+    // Fenced at some, standing out the fence's reach further so it keeps the box's own clearance; else bare.
+    const want = mix3(Math.round(t.x * 10), Math.round(t.z * 10), 23) < P.BOX_FENCE_SHARE
+    for (const fenced of want ? [true, false] : [false]) {
+      const clear = P.BOX_CLEAR + (fenced ? BOX_FENCE_REACH_M : 0)
+      for (let d = clear; d <= BED_REACH_M && !best; d += 0.4)
+        for (const s of [1, -1]) {
+          const at: Pt = [t.x + nx * s * d, t.z + nz * s * d]
+          const near = rails.nearest(at)
+          if (near >= clear && near <= BED_REACH_M && !platforms.contains(at) && !roads.covers(at)) {
+            best = { x: at[0], z: at[1], away: [nx * s, nz * s], ...(fenced && { fenced }) }
+            break
+          }
         }
-      }
+      if (best) break
+    }
     if (best && !boxes.some((b) => Math.hypot(b.x - best.x, b.z - best.z) < BOX_MERGE_M)) boxes.push(best)
   }
 
@@ -310,7 +340,23 @@ export function linesideEquipment(network: NetworkData, layout: TrackLayout, tra
       }
     }
   }
-  return { troughs, boxes, huts, bays, railings, tufts }
+  // Clutter: a spot every CLUTTER_STEP along each cess, beyond the trough, kept by chance; clear at its ends and middle.
+  const clutter: Clutter[] = []
+  for (const dir of [1, -1] as const)
+    for (let c = P.CLUTTER_STEP / 2, k = 0; c <= end; c += P.CLUTTER_STEP, k++) {
+      if (onBridge(c) || mix3(k, dir + 3, 31) >= P.CLUTTER_SHARE) continue
+      const r = mix3(k, dir + 3, 32)
+      const kind = CLUTTER_KINDS[r < CLUTTER_MIX[0] ? 0 : r < CLUTTER_MIX[0] + CLUTTER_MIX[1] ? 1 : 2]
+      const length = input.clutterLength?.[kind] ?? 3
+      const f = frameAt(track, layout, c, dir)
+      const d = f.outer + P.CLUTTER_GAP
+      const at: Pt = [f.x + f.lx * d, f.z + f.lz * d]
+      const ends: Pt[] = [at, [at[0] + (f.tx * length) / 2, at[1] + (f.tz * length) / 2], [at[0] - (f.tx * length) / 2, at[1] - (f.tz * length) / 2]]
+      const clear = ends.every((p) => rails.nearest(p) >= P.CLUTTER_CLEAR && !platforms.contains(p) && !roads.covers(p) && !buildings.contains(p))
+      if (!clear || boxes.some((b) => Math.hypot(b.x - at[0], b.z - at[1]) < length / 2 + 2) || huts.some((h) => Math.hypot(h.x - at[0], h.z - at[1]) < length / 2 + 6)) continue
+      clutter.push({ x: at[0], z: at[1], away: [f.lx, f.lz], kind, length, bed: rails.nearest(at) <= BED_REACH_M })
+    }
+  return { troughs, boxes, huts, bays, railings, tufts, clutter }
 }
 
 /** The way across a bay from a to b: its left, unit (the stay's side; either does). */

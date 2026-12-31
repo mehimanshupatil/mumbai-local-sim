@@ -50,13 +50,22 @@
     },
     "SPREAD": 0.32, "W": 0.03, "LEAN": 0.35
   },
+  "CLUTTER": {
+    "_": "What lies about the cess and round the boxes, as the cab ride shows it all the way out (narrow enough to lie between the cable trough and the boundary wall; about 1290 s: a location box inside a brown steel picket fence, a yellow warning plate on its door; spare concrete sleepers, chair plates and broken concrete lying beside the ballast throughout): a box's FENCE, pickets PICKET apart on two rails, H high, GAP clear of the box on each side; its PLATE; a stack of spare SLEEPER sleepers, LAYERS high of ROW each on timber packing; a few spare rails RAIL_L long lying side by side; and a heap of rubble, broken sleepers and plates.",
+    "FENCE": {"H": 1.0, "GAP": 0.35, "PICKET": 0.13},
+    "PLATE": {"W": 0.22, "H": 0.16, "COLOUR": "e8c21e"},
+    "SLEEPER": {"L": 2.75, "W": 0.25, "H": 0.21, "ROW": 3, "LAYERS": 3},
+    "RAIL_L": 13.0,
+    "RUST": "6e4c38"
+  },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/lineside-equipment.ts reads these from kit.json): gaps from the outermost Track's centre, and the least clearance from any OSM rail. Railings: between neighbouring tracks RAILING_GAP to RAILING_GAP_MAX apart (centre to centre), along each station and RAILING_REACH either side of its middle, a sample every RAILING.BAY, each at least RAILING_CLEAR from every rail. Tufts: a spot every TUFT_STEP along each cess, at least TUFT_CLEAR from every rail (past the ballast's foot), out to TUFT_REACH beyond it where no wall stands (inside the wall where one does), and down the middle of every gap between tracks at least TUFT_GAP_MIN apart; in patches TUFT_PATCH long, TUFT_COVER of the ground grown.",
+    "_": "Where the sim stands them (src/scene/lineside-equipment.ts reads these from kit.json): gaps from the outermost Track's centre, and the least clearance from any OSM rail. Railings: between neighbouring tracks RAILING_GAP to RAILING_GAP_MAX apart (centre to centre), along each station and RAILING_REACH either side of its middle, a sample every RAILING.BAY, each at least RAILING_CLEAR from every rail. Tufts: a spot every TUFT_STEP along each cess, at least TUFT_CLEAR from every rail (past the ballast's foot), out to TUFT_REACH beyond it where no wall stands (inside the wall where one does), and down the middle of every gap between tracks at least TUFT_GAP_MIN apart; in patches TUFT_PATCH long, TUFT_COVER of the ground grown. A box is fenced at BOX_FENCE_SHARE of turnouts where its fence keeps BOX_CLEAR from every rail. Clutter: a spot every CLUTTER_STEP along each cess, CLUTTER_GAP beyond the outermost Track, CLUTTER_SHARE of them kept by chance, each CLUTTER_CLEAR from every rail and off platforms, roads, buildings and bridges.",
     "TROUGH_GAP": 3.3, "TROUGH_CLEAR": 3.0,
     "BOX_CLEAR": 2.4,
     "HUT_GAP": 5.0, "HUT_CLEAR": 4.0, "HUT_FROM_STATION": 220,
     "WALL_GAP": 5.0, "WALL_CLEAR": 4.0, "WALL_STEP": 3.0, "STATION_GAP": 250,
     "RAILING_GAP": 4.0, "RAILING_GAP_MAX": 7.5, "RAILING_REACH": 330, "RAILING_CLEAR": 2.0,
-    "TUFT_STEP": 0.8, "TUFT_CLEAR": 3.0, "TUFT_REACH": 7.0, "TUFT_GAP_MIN": 9.0, "TUFT_PATCH": 30, "TUFT_COVER": 0.7
+    "TUFT_STEP": 0.8, "TUFT_CLEAR": 3.0, "TUFT_REACH": 7.0, "TUFT_GAP_MIN": 9.0, "TUFT_PATCH": 30, "TUFT_COVER": 0.7,
+    "BOX_FENCE_SHARE": 0.45, "CLUTTER_STEP": 35, "CLUTTER_SHARE": 0.3, "CLUTTER_GAP": 4.25, "CLUTTER_CLEAR": 3.4
   }
 }

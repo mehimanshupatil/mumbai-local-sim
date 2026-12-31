@@ -42,6 +42,23 @@
   "tuft-tall": {
    "length": 0.32,
    "height": 0.95
+  },
+  "box-fence": {
+   "length": 0.8,
+   "width": 1.2,
+   "reach": 0.6
+  },
+  "sleeper-stack": {
+   "length": 2.75,
+   "width": 1.09
+  },
+  "spare-rails": {
+   "length": 13.0,
+   "width": 0.9
+  },
+  "rubble": {
+   "length": 3.0,
+   "width": 1.2
   }
  },
  "place": {
@@ -64,7 +81,12 @@
   "TUFT_REACH": 7.0,
   "TUFT_GAP_MIN": 9.0,
   "TUFT_PATCH": 30,
-  "TUFT_COVER": 0.7
+  "TUFT_COVER": 0.7,
+  "BOX_FENCE_SHARE": 0.45,
+  "CLUTTER_STEP": 35,
+  "CLUTTER_SHARE": 0.3,
+  "CLUTTER_GAP": 4.25,
+  "CLUTTER_CLEAR": 3.4
  },
  "trough": {
   "w": 0.45,

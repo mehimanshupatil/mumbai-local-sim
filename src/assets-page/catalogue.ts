@@ -287,6 +287,10 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
     entries: [
       kit('lineside', 'trough', 'Cable trough', [['Section', `${mm(LS.TROUGH.W)} × ${mm(LS.TROUGH.H)}`], ['From the outer track', m(LS.PLACE.TROUGH_GAP)]]),
       kit('lineside', 'location-box', 'Location box', [['Cabinet', `${LS.BOX.L} × ${LS.BOX.W} × ${LS.BOX.H} m`], ['Where', 'beside turnouts and level crossings']]),
+      kit('lineside', 'box-fence', 'Box fence', [['Pickets', `${m(LS.CLUTTER.FENCE.H)} high, ${m(LS.CLUTTER.FENCE.PICKET)} apart`], ['Where', 'round some location boxes, a gate on the far side']]),
+      kit('lineside', 'sleeper-stack', 'Spare sleepers', [['Stack', `${LS.CLUTTER.SLEEPER.LAYERS} layers of ${LS.CLUTTER.SLEEPER.ROW}`], ['Sleeper', `${m(LS.CLUTTER.SLEEPER.L)} long`]]),
+      kit('lineside', 'spare-rails', 'Spare rails', [['Length', m(LS.CLUTTER.RAIL_L)], ['Where', 'lying in the cess']]),
+      kit('lineside', 'rubble', 'Rubble', [['What', 'broken concrete and old sleepers'], ['Where', 'lying in the cess']]),
       kit('lineside', 'relay-hut', 'Relay hut', [['Building', `${LS.HUT.L} × ${LS.HUT.W} m, ${m(LS.HUT.H)} high`], ['Where', `one near each station, ${LS.PLACE.HUT_FROM_STATION} m out`]]),
       kit('lineside', 'wall-precast', 'Wall, precast panels', [['Bay', m(LS.WALL.BAY)], ['Height', m(LS.WALL.PRECAST.H)], ['Panels', String(LS.WALL.PRECAST.PANELS)]]),
       kit('lineside', 'wall-brick', 'Wall, brick', [['Bay', m(LS.WALL.BAY)], ['Height', m(LS.WALL.BRICK.H)]]),
