@@ -10,7 +10,9 @@
  * its head and tail lamps are points a pixel or two across however far, so a
  * road at night reads as streams of white and red.
  */
+import { beamTexture } from './beam-texture'
 import { mix1 } from './hash'
+import { towardCamera } from './view-bias'
 import { glowMaterial } from './StreetLightMeshes'
 import {
   AdditiveBlending,
@@ -65,6 +67,8 @@ const HEAD_ON = new Color(1, 0.93, 0.78)
 const TAIL_ON = new Color(1, 0.08, 0.04)
 /** The beam lies this far over the road, clear of its surface. */
 const BEAM_LIFT_M = 0.12
+/** …and drawn this share of its distance nearer the camera, so it never fights the road for depth (`towardCamera`). */
+const BEAM_TOWARD = 0.006
 const MOST_ALL = Object.values(MOST).reduce((a, b) => a + b, 0)
 
 /** The route boards' atlas: tiles of BOARD_W × BOARD_H, BOARD_COLS across. */
@@ -84,30 +88,6 @@ export async function loadTrafficKit(): Promise<TrafficKit> {
 }
 
 const hash = mix1
-
-/** A headlamp beam seen from above, the vehicle at the left edge: brightest just ahead, spreading and fading out. */
-function beamTexture(): CanvasTexture {
-  const W = 128
-  const H = 64
-  const c = document.createElement('canvas')
-  c.width = W
-  c.height = H
-  const g = c.getContext('2d')!
-  const img = g.createImageData(W, H)
-  for (let j = 0; j < H; j++)
-    for (let i = 0; i < W; i++) {
-      const t = (i + 0.5) / W
-      const across = Math.abs((j + 0.5) / H - 0.5) * 2
-      const half = 0.3 + 0.7 * Math.sqrt(t)
-      const side = 1 - MathUtils.smoothstep(across, half * 0.55, half)
-      const a = side * MathUtils.smoothstep(t, 0, 0.06) * (1 - t) ** 1.6
-      const k = (j * W + i) * 4
-      img.data[k] = img.data[k + 1] = img.data[k + 2] = 255
-      img.data[k + 3] = Math.round(a * 255)
-    }
-  g.putImageData(img, 0, 0)
-  return new CanvasTexture(c)
-}
 
 /** The buses' route boards, a tile per station: a made-up route number and the station, in amber. */
 function boardAtlas(names: string[]): CanvasTexture {
@@ -205,18 +185,18 @@ export class TrafficMeshes {
   private boards: { value: CanvasTexture }
   private materials: MeshLambertMaterial[] = []
   private beams: InstancedMesh
-  private beamMat = new MeshBasicMaterial({
-    map: beamTexture(),
-    color: HEAD_ON.clone(),
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    toneMapped: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-  })
+  private beamMat = towardCamera(
+    new MeshBasicMaterial({
+      map: beamTexture(),
+      color: HEAD_ON.clone(),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+    }),
+    BEAM_TOWARD,
+  )
   private nBeams = 0
   private heads = this.lamps(HEAD_ON, 2 * MOST_ALL)
   private tails = this.lamps(TAIL_ON, 2 * MOST_ALL)
