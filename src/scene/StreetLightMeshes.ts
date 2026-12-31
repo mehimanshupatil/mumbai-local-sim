@@ -36,15 +36,15 @@ const base = `${import.meta.env.BASE_URL}models/streetlights/`
 const PIECE: Record<StreetLightKind, string> = { single: 'pole-single', double: 'pole-double', mast: 'high-mast' }
 /** Poles drawn within this of the camera; refilled once it has moved REFILL_M. */
 const POLE_M = 900
-const POOL_M = 700
+const POOL_M = 1300
 const REFILL_M = 120
 /** New tiles' lights are taken in at most this often, seconds, while the city fills in. */
 const TAKE_IN_S = 0.5
 /** A lamp's glow: this wide in metres up close, never under GLOW_MIN_PX on screen. */
 const GLOW_M = { single: 2.2, double: 2.2, mast: 6 }
-const GLOW_MIN_PX = 2
+const GLOW_MIN_PX = 2.5
 /** The pool of light under a lamp: its radius, and its height over the foot (clears the road's lift). */
-const POOL_R = { single: 9, double: 11, mast: 32 }
+const POOL_R = { single: 13, double: 15, mast: 36 }
 const POOL_LIFT_M = 0.55
 /** The lamps' colour, lit: a warm white, the newer LEDs a touch cooler than the old sodium. */
 const LAMP_ON = new Color(1, 0.86, 0.62)
@@ -163,7 +163,7 @@ export class StreetLightMeshes {
   private meshes = new Map<StreetLightKind, InstancedMesh[]>()
   private lampMaterial = new MeshBasicMaterial({ color: LAMP_OFF.clone(), toneMapped: false })
   private glow: Points
-  private glowMat = glowMaterial()
+  private glowMat = glowMaterial(LAMP_ON, GLOW_MIN_PX, 0.6)
   private pools: InstancedMesh
   private poolMat = new MeshBasicMaterial({
     map: spot(0.5),
@@ -322,7 +322,7 @@ export class StreetLightMeshes {
     this.night = on
     this.lampMaterial.color.copy(LAMP_OFF).lerp(LAMP_ON, on).multiplyScalar(1 + on * 1.5)
     this.glowMat.uniforms.uNight.value = on
-    this.poolMat.opacity = on * 0.4
+    this.poolMat.opacity = on * 0.6
     this.glow.visible = on > 0
     this.pools.visible = on > 0
   }
