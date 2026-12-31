@@ -50,7 +50,7 @@
     "LAMP_R": 0.04
   },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/signal-layout.ts reads these from kit.json): a starter this far beyond the stop mark at a platform end, a home this far before the platform's near end (a 12-car Rake's length short of the stop mark), automatics no further apart than BLOCK between them, none within GAP of another on its Line, CLEAR from the Track's centre to a post, a gantry where a post would stand nearer a rail than RAIL_CLEAR.",
+    "_": "Where the sim stands them (src/scene/signal-layout.ts reads these from kit.json): a starter this far beyond the stop mark at a platform end, a home this far before the platform's near end (a 12-car Rake's length short of the stop mark), automatics no further apart than BLOCK between them, none within GAP of another on its Line, CLEAR from the Track's centre to a post where it stands RAIL_CLEAR from every rail; else a post in the gap left of the Track, where widest (signal-layout.ts: GAP_POST_CLEAR_M); a gantry only where even that fouls a rail.",
     "STARTER": 25,
     "HOME": 220,
     "BLOCK": 1000,

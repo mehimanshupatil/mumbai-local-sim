@@ -9,7 +9,7 @@ import { RailIndex } from './platform-layout'
 import { createProjection } from './projection'
 import { corridorLocator, osmRails, platformOutlines } from './railway-context'
 import { DOUBLE_YELLOW, type DrawnRake, GREEN, RED, signalAspects, signalChains, YELLOW } from './signal-aspects'
-import { JUNCTIONS, signalLayout } from './signal-layout'
+import { GAP_POST_CLEAR_M, JUNCTIONS, signalLayout } from './signal-layout'
 import { stopMarks } from './stop-marks'
 import { buildTrainTrack } from './track-geometry'
 
@@ -70,7 +70,10 @@ describe('signal placement', () => {
 
   it('stands every post clear of the rails and off the platforms', () => {
     const index = new RailIndex(rails)
-    for (const s of signals.filter((s) => s.gantry === null)) expect(index.nearest([s.x, s.z])).toBeGreaterThanOrEqual(P.RAIL_CLEAR - 1e-6)
+    for (const s of signals.filter((s) => s.gantry === null)) expect(index.nearest([s.x, s.z])).toBeGreaterThanOrEqual(GAP_POST_CLEAR_M - 1e-6)
+    // Most signals stand on their own post, as along the real line (cab ride):
+    // gantries only where the tracks are packed too close for one.
+    expect(signals.filter((s) => s.gantry !== null).length / signals.length).toBeLessThan(0.08)
     for (const g of gantries) {
       expect(index.nearest(g.a)).toBeGreaterThanOrEqual(P.RAIL_CLEAR - 1e-6)
       expect(index.nearest(g.b)).toBeGreaterThanOrEqual(P.RAIL_CLEAR - 1e-6)
