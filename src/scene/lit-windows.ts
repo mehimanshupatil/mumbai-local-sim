@@ -34,6 +34,17 @@ const SHOPS_LIT = 0.75
 const SHOP_GLOW = 0.5
 /** A lit window's brightness. */
 const GLOW = 0.9
+/** The street lights' glow on a wall facing a road at night, at its foot (`StreetLightMeshes`' pools' colour), */
+const STREET_WASH = 1.2
+/** …gone by this many storeys up, */
+const STREET_WASH_STOREYS = 3
+/** …a share of it on a wall facing no road, */
+const STREET_WASH_LANE = 0.3
+/** …and brightest every this many metres along the wall, as the lamps stand. */
+const STREET_LAMP_EVERY_M = 30
+/** The wash's strength, shared by every building; `window.streetWash.value = 0` (DEV) turns it off, to compare. */
+const STREET_WASH_UNIFORM = { value: STREET_WASH }
+if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { streetWash: typeof STREET_WASH_UNIFORM }).streetWash = STREET_WASH_UNIFORM
 /** Steps of the march into the relief, near and at its farthest, and of the shadow's toward the sun. */
 const STEPS_NEAR = 16
 const STEPS_FAR = 4
@@ -316,6 +327,7 @@ export function litWindows(material: MeshStandardMaterial): MeshStandardMaterial
   }
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = night
+    shader.uniforms.uStreetWash = STREET_WASH_UNIFORM
     shader.uniforms.uFacadeAtlas = atlas
     shader.uniforms.uFacadeRelief = relief
     shader.uniforms.uFacadeSigns = signs
@@ -338,6 +350,7 @@ export function litWindows(material: MeshStandardMaterial): MeshStandardMaterial
         varying vec4 vFacade;
         varying vec2 vFacadeWall;
         uniform float uNight;
+        uniform float uStreetWash;
         uniform float uFacadeOn;
         float fHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`,
       )
@@ -399,6 +412,16 @@ export function litWindows(material: MeshStandardMaterial): MeshStandardMaterial
           totalEmissiveRadiance += warm * glow * bright * wall * uNight * ${GLOW.toFixed(2)};
           // The signboards, lit from below.
           totalEmissiveRadiance += diffuseColor.rgb * fSign * fDetail * uNight * 0.5;
+          // The street lights' glow up the lower storeys of a wall (StreetLightMeshes draws their
+          // pools on the road, not the walls): full on a wall facing a road (one with shop fronts),
+          // a little on the rest, which face lanes and gaps; brighter under each lamp along it.
+          if (uFacadeOn > 0.5 && vFacade.z > -0.5) {
+            float fromRoad = vFacade.z > 7.5 ? 1.0 : ${STREET_WASH_LANE.toFixed(2)};
+            float up = 1.0 - smoothstep(0.0, ${STREET_WASH_STOREYS.toFixed(1)}, vFacade.y);
+            float alongM = vFacade.x * ${f(FACADE_BAY_M)};
+            float lamps = 0.55 + 0.45 * cos(6.2832 * alongM / ${STREET_LAMP_EVERY_M.toFixed(1)} + fract(vFacade.w * 13.7) * 6.2832);
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * fromRoad * up * up * lamps * wall * uNight * uStreetWash;
+          }
         }`,
       )
   }
