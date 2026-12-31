@@ -110,6 +110,8 @@ mat('fan', 'dcd9d2', 0.5)                  # ceiling fans
 mat('gutter', '7d8186', 0.45, 0.6)
 mat('tube', 'f4f6f8', 0.3, 0.0, 0.0)      # tube lights; the sim lights them after dark
 mat('column', '3d4b55', 0.5, 0.4)
+mat('lamp_pole', '9aa0a4', 0.5, 0.5)       # the open stretch's lamp posts, galvanised
+mat('lamp_head', '3a3e42', 0.5, 0.4)       # their LED heads' housings
 mat('column_red', 'a8322b', 0.6)
 mat('column_white', 'ece9e2', 0.6)
 mat('bench', 'c9ced2', 0.22, 0.9)           # stainless steel
@@ -858,7 +860,28 @@ def shed_ridge_column():
     b.box('shed_steel', (-h - 0.08, y - h - 0.08, G['TIE'] - 0.05), (h + 0.08, y + h + 0.08, G['TIE'] + 0.1))
     return b
 
+def lamp_post(arms=(1, -1)):
+    """A lamp post on a platform's open stretch (layout.json LAMP_POST): its arms out
+    along +x and/or -x (the sim turns a one-armed post's over the track)."""
+    K = L['LAMP_POST']
+    b = Build()
+    H, A, R = K['H'], K['ARM'], K['RISE']
+    b.box('steel', (-0.15, -0.15, 0), (0.15, 0.15, 0.02))
+    b.pipe('lamp_pole', (0, 0, 0.02), (0, 0, H * 0.5), K['POLE_R'], 10)
+    b.pipe('lamp_pole', (0, 0, H * 0.5), (0, 0, H), K['TOP_R'], 10)
+    hl, hw, ht = K['HEAD_L'], K['HEAD_W'] / 2, K['HEAD_T']
+    for a in arms:
+        b.pipe('lamp_pole', (0, 0, H - 0.15), (a * A, 0, H + R), 0.025, 8)
+        x0, x1 = sorted((a * (A - 0.05), a * (A - 0.05 + hl)))
+        b.box('lamp_head', (x0, -hw, H + R - 0.02), (x1, hw, H + R - 0.02 + ht))
+        # The lens under the housing: the kit's tube material, lit after dark.
+        b.box('tube', (x0 + 0.03, -hw + 0.03, H + R - 0.035), (x1 - 0.03, hw - 0.03, H + R - 0.02))
+    b.pipe('lamp_pole', (0, 0, H), (0, 0, H + 0.03), K['TOP_R'] + 0.01, 10)
+    return b
+
 PIECES = [
+    ('lamp-post', lamp_post),
+    ('lamp-post-single', lambda: lamp_post((1,))),
     ('canopy-bay', canopy_bay),
     ('canopy-bay-striped', lambda: canopy_bay(True)),
     ('canopy-bay-single', lambda: canopy_bay(single=True)),

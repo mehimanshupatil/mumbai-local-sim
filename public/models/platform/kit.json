@@ -32,7 +32,10 @@
   "COPING": 0.3,
   "HANG_AT": 0.62,
   "SIDE_BENCH_IN": 2.93,
-  "BLUE_SHARE": 0.2
+  "BLUE_SHARE": 0.2,
+  "LAMP_EVERY": 15,
+  "LAMP_CLEAR": 3.5,
+  "LAMP_BACK_IN": 0.45
  },
  "shed": {
   "bay": 6.0,

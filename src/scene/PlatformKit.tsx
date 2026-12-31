@@ -44,7 +44,7 @@ import { formatSimTime } from '../sim/clock'
 import { simClock } from './sim-clock'
 import { boardLines, boardTrains, entranceTrains, stationTrains, type BoardTrain } from './board-rows'
 import { drawClock, drawEntrance, drawIndicator, drawTrainBoard, LiveAtlas, type BoardField } from './live-boards'
-import { bindTubeLightMaps, LIT_MAPS, openLamps, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withFobGlow, withTubeLight } from './tube-light'
+import { bindTubeLightMaps, LIT_MAPS, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withFobGlow, withTubeLight } from './tube-light'
 import { weatherSurface } from './surface-weather'
 import { platformPeople, peopleShare, type PersonSpot, type PlatformSide } from './platform-people'
 import { loadPeopleKit, StationPeople, type PeopleKit } from './people-meshes'
@@ -114,6 +114,8 @@ export const PIECES = [
   'shed-ridge-bay',
   'shed-ridge-column',
   'shed-ridge-hanger',
+  'lamp-post',
+  'lamp-post-single',
 ] as const
 /** The foot-over-bridge kit's pieces (`pnpm bake:fob`), drawn with the platforms they cross. */
 const fobBase = `${import.meta.env.BASE_URL}models/fob/`
@@ -568,8 +570,8 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
   })
   s.tubes = new Float32Array(tubes)
   s.light?.texture.dispose()
-  // And lamps down the platforms' open stretches, past their roofs.
-  s.light = tubeLightMap(s.tubes, openLamps(s.outlines.map((p) => p.ring), s.tubes))
+  // (The open stretches' lamp posts carry the same tube material, so they light it too.)
+  s.light = tubeLightMap(s.tubes)
   return group
 }
 

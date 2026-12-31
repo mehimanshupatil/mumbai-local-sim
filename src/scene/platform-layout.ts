@@ -44,6 +44,10 @@ export interface PlatformKitInfo {
     BENCH_EVERY: number
     SIDE_BENCH_IN: number
     BLUE_SHARE: number
+    /** Lamp posts beyond the roof this far apart, none this near another piece, and a one-armed post this far in from the back (optional: an older kit has none). */
+    LAMP_EVERY?: number
+    LAMP_CLEAR?: number
+    LAMP_BACK_IN?: number
   }
 }
 
@@ -397,7 +401,32 @@ export function dressPlatform(
 
   const minW = Math.min(...sp.map((q) => q.w))
   const midW = at(sp, length / 2).w
-  if (midW < MIN_ROOF_W || length < 3 * kit.bay) return { placements: out, floor, length, facing }
+  // Lamp posts down the open stretches (the whole platform, where it has no roof): down an
+  // island's middle with an arm over each side, or in from the back of a platform with a track
+  // along one side only with one arm over the track; clear of the stairs and of every piece
+  // already standing (boards, shelters, benches).
+  const lampPosts = (from: number, to: number) => {
+    const every = P.LAMP_EVERY
+    if (!every) return
+    const one = facing.length === 1 ? facing[0] : 0
+    const near = P.LAMP_CLEAR ?? 3.5
+    const standing = out.length
+    for (let s = from + every / 2; s < to; s += every) {
+      if (cleared(s - 1, s + 1)) continue
+      const q = at(sp, s)
+      if (q.w < 2.5) continue
+      const off = one ? -one * (q.w / 2 - (P.LAMP_BACK_IN ?? 0.45)) : 0
+      const r = right(q.d)
+      const x = q.c[0] + r[0] * off
+      const z = q.c[1] + r[1] * off
+      if (out.slice(0, standing).some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < near * near)) continue
+      put(one ? 'lamp-post-single' : 'lamp-post', s, off, one > 0 ? 0 : one < 0 ? Math.PI : 0)
+    }
+  }
+  if (midW < MIN_ROOF_W || length < 3 * kit.bay) {
+    lampPosts(P.END_BOARD_IN, length - P.END_BOARD_IN)
+    return { placements: out, floor, length, facing }
+  }
 
   // The roof over the middle share, a bay at a time.
   const roofLen = Math.floor((length * P.CANOPY_SHARE) / kit.bay) * kit.bay
@@ -631,6 +660,9 @@ export function dressPlatform(
         if (near < equip.place.CLEAR) continue
         put('shelter', s, off, 0)
       }
+
+  lampPosts(P.END_BOARD_IN, r0 - 3)
+  lampPosts(r0 + roofLen + 3, length - P.END_BOARD_IN)
 
   return { placements: out, floor, length, facing }
 }
