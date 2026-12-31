@@ -101,8 +101,18 @@
     "RAILING": {"H": 1.1, "POST": 0.05, "KERB": [0.2, 0.15], "RAILS": [0.55, 1.05], "TUBE": 0.022, "PANEL": [0.6, 0.98], "PANEL_W": 0.95, "COLOURS": ["e9e8e2", "2f6fb3"], "STEEL": "2c3236"},
     "SHEET": {"H": 2.1, "PITCH": 0.076, "DEPTH": 0.018, "RAILS": [0.3, 1.05, 1.8], "POST": 0.06, "COLOUR": "8d9497", "RUST": "7a5a44"}
   },
+  "HAWKER": {
+    "_": "The hawkers outside a Station's entrance (read off photos of Mumbai's street vendors on Wikimedia Commons, kept out of the repo): a handcart, a flat wooden tray CART.L by CART.W at CART.H on four big spoked steel wheels CART.WHEEL across, a cloth over the tray (CLOTH, which the sim paints per cart), push handles at the back, heaped with bananas, mixed fruit, or a steel snack box with a glass case and a stove under a big umbrella (TARP, painted per cart); a spread on the pavement, baskets of fruit and a crate on a cloth, SPREAD.L by SPREAD.W; and a stall of a table under a tarp on bamboo poles, STALL.L by STALL.W and STALL.H high at the front. TARPS and CLOTHS name the station kit materials each may be painted instead.",
+    "CART": {"L": 1.9, "W": 0.95, "H": 0.85, "WHEEL": 0.62, "HANDLE": 0.45},
+    "SPREAD": {"L": 2.2, "W": 1.4},
+    "STALL": {"L": 2.4, "W": 1.8, "H": 2.2},
+    "UMBRELLA": {"R": 1.05, "H": 2.25},
+    "COLOURS": {"TARP": "2d62b0", "CLOTH": "b8342a", "BAMBOO": "a8874f", "WOOD": "6b4a30", "STEEL": "3a3f44", "BASKET": "a6834a", "APPLE": "b52a22"},
+    "TARPS": ["hk_tarp", "st_awning", "st_bin_wet", "st_orange", "st_banana"],
+    "CLOTHS": ["hk_cloth", "st_atvm_blue", "st_bin_wet", "st_awning"]
+  },
   "PLACE": {
-    "_": "Where the sim stands them (platform-layout.ts and fob-layout.ts read these from kit.json). Under a platform's roof, down its middle between the benches (or along its back, beside a track on one side), a stall every STALL_EVERY where it leaves CLEAR to each track edge; a water cooler every COOLER_EVERY and dustbins every BIN_EVERY beside the columns; beyond the roof, a shelter every SHELTER_EVERY. At each entrance (the foot of a bridge's stair beyond the tracks): the booking office past the stair's foot, facing it, ATVMS ticket machines beside the foot, the entrance indicator across from them; all clear of every rail by RAIL_CLEAR. One Station One Product kiosk to a platform, in place of the first stall whose slot fits its footprint. A canteen stall too, one to a platform, in the first slot after the kiosk's that its footprint fits. Along the back of a platform with a track along one side only, a BACK bay every BACK.BAY, BACK_IN in from its edge, out of every stair's stretch; the sheeting in place of the railing at SHEET_SHARE of Stations.",
+    "_": "Where the sim stands them (platform-layout.ts and fob-layout.ts read these from kit.json). Under a platform's roof, down its middle between the benches (or along its back, beside a track on one side), a stall every STALL_EVERY where it leaves CLEAR to each track edge; a water cooler every COOLER_EVERY and dustbins every BIN_EVERY beside the columns; beyond the roof, a shelter every SHELTER_EVERY. At each entrance (the foot of a bridge's stair beyond the tracks): the booking office past the stair's foot, facing it, ATVMS ticket machines beside the foot, the entrance indicator across from them; all clear of every rail by RAIL_CLEAR. One Station One Product kiosk to a platform, in place of the first stall whose slot fits its footprint. A canteen stall too, one to a platform, in the first slot after the kiosk's that its footprint fits. Along the back of a platform with a track along one side only, a BACK bay every BACK.BAY, BACK_IN in from its edge, out of every stair's stretch; the sheeting in place of the railing at SHEET_SHARE of Stations. Hawkers along both sides of each entrance's way in, HAWKER_OUT beyond its office and machines, one every HAWKER_EVERY, between HAWKERS[0] and HAWKERS[1] of them by the entrance's hash, each facing the way in and clear of every rail.",
     "STALL_EVERY": 48,
     "CLEAR": 2.4,
     "COOLER_EVERY": 90,
@@ -111,6 +121,9 @@
     "ATVMS": 2,
     "RAIL_CLEAR": 2.0,
     "BACK_IN": 0.08,
-    "SHEET_SHARE": 0.25
+    "SHEET_SHARE": 0.25,
+    "HAWKERS": [3, 8],
+    "HAWKER_EVERY": 2.9,
+    "HAWKER_OUT": 2.0
   }
 }

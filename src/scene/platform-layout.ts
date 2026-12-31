@@ -61,12 +61,14 @@ export interface StationKitInfo {
   shelter: { l: number; w: number }
   /** What stands along a platform's back: a bay's length. */
   back?: { bay: number }
+  /** The hawkers outside an entrance: each piece's footprint [along, across], and the materials a tarp or cloth may be painted. */
+  hawkers?: { pieces: Record<string, [number, number]>; tarps: string[]; cloths: string[] }
   /** How many made-up names the stalls' atlas holds. */
   stalls: number
   /** Each name's kind (its piece: `stall-<kind>`) and the material its body is painted, by tile. */
   stallKinds: string[]
   stallBodies: string[]
-  place: { STALL_EVERY: number; CLEAR: number; COOLER_EVERY: number; BIN_EVERY: number; SHELTER_EVERY: number; ATVMS: number; RAIL_CLEAR: number; BACK_IN?: number; SHEET_SHARE?: number }
+  place: { STALL_EVERY: number; CLEAR: number; COOLER_EVERY: number; BIN_EVERY: number; SHELTER_EVERY: number; ATVMS: number; RAIL_CLEAR: number; BACK_IN?: number; SHEET_SHARE?: number; HAWKERS?: [number, number]; HAWKER_EVERY?: number; HAWKER_OUT?: number }
 }
 
 /** Which tile of the face atlases each Station and number is (faces.json). */

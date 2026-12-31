@@ -241,6 +241,11 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { kind: 'platform', id: 'shelter', title: 'Shelter', piece: 'shelter', facts: [['Roof', `${ST.SHELTER.L} × ${ST.SHELTER.W} m over a bench`], ['Where', 'beyond the end of a platform\'s roof']], note: HOW.station },
       { kind: 'platform', id: 'back-railing', title: 'Railing along a platform\'s back', piece: 'back-railing', facts: [['Bay', m(ST.BACK.BAY)], ['Height', `${m(ST.BACK.RAILING.H)}, white and blue panels between its tubes`], ['Where', 'along the back of a platform with a track along one side, out of the stairs']], note: HOW.station },
       { kind: 'platform', id: 'back-sheet', title: 'Corrugated sheeting', piece: 'back-sheet', facts: [['Bay', m(ST.BACK.BAY)], ['Height', m(ST.BACK.SHEET.H)], ['Where', `in place of the railing at ${Math.round(ST.PLACE.SHEET_SHARE * 100)}% of Stations`]], note: HOW.station },
+      { kind: 'platform', id: 'handcart-banana', title: 'Handcart, bananas', piece: 'handcart-banana', facts: [['Tray', `${m(ST.HAWKER.CART.L)} by ${m(ST.HAWKER.CART.W)}, on four spoked wheels`], ['Where', "along the way in to a Station's entrance"], ['Read off', "photos of Mumbai's street vendors"]], note: HOW.station },
+      { kind: 'platform', id: 'handcart-fruit', title: 'Handcart, fruit', piece: 'handcart-fruit', facts: [['Heaped with', 'oranges, apples and limes'], ['Cloth', 'painted per cart']], note: HOW.station },
+      { kind: 'platform', id: 'handcart-snack', title: 'Handcart, snacks', piece: 'handcart-snack', facts: [['On it', 'a glass case of snacks and a stove'], ['Umbrella', `${m(2 * ST.HAWKER.UMBRELLA.R)} across, painted per cart`]], note: HOW.station },
+      { kind: 'platform', id: 'hawker-spread', title: 'Fruit on the pavement', piece: 'hawker-spread', facts: [['Cloth', `${m(ST.HAWKER.SPREAD.L)} by ${m(ST.HAWKER.SPREAD.W)}`], ['On it', 'baskets of fruit and a crate']], note: HOW.station },
+      { kind: 'platform', id: 'hawker-stall', title: 'Tarp stall', piece: 'hawker-stall', facts: [['Size', `${m(ST.HAWKER.STALL.L)} by ${m(ST.HAWKER.STALL.W)}`], ['Roof', 'a tarp on bamboo poles, painted per stall']], note: HOW.station },
     ],
   },
   {
