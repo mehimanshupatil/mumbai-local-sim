@@ -6,8 +6,9 @@
  * than a block apart. Lines sharing a Track at a spot share its signals.
  *
  * A signal stands on a post on its Track's left, as Indian Railways places
- * them, where a post fits clear of every rail and off every platform;
- * elsewhere (a Track with another close on its left) its head hangs from a
+ * them, where a post fits clear of every rail and off every platform; with
+ * another Track close on its left, on a post in the gap between them, where
+ * it is widest; only where even that fouls a rail does its head hang from a
  * gantry over all the Tracks there, the girder above the overhead wires, the
  * head on a rod between the Tracks, clear of the pantographs. Gantries a few
  * metres apart in one direction are one gantry.
@@ -72,6 +73,15 @@ export interface SignalPlaceOptions {
   junctions?: string[]
 }
 
+/**
+ * A post in the gap left of its Track: searched this far from the Track's
+ * centre, and standing only this far from every rail's centre (a coach is
+ * 1.83 m half-wide, the post 0.16 m thick; its head overhangs above the body).
+ */
+const GAP_POST_FROM_M = 1.8
+const GAP_POST_TO_M = 4
+export const GAP_POST_CLEAR_M = 2.0
+
 /** Gantry candidates within this of each other, one way, are one gantry. */
 const GANTRY_MERGE_M = 90
 /** How far beyond the outermost Track a gantry leg starts, and how far it may move out to get clear. */
@@ -132,7 +142,20 @@ export function signalLayout(
       railX: f.x,
       railZ: f.z,
     }
-    if (clearAt(post)) signals.push(place)
+    if (clearAt(post)) {
+      signals.push(place)
+      continue
+    }
+    // A Track with another close on its left: a post in the gap between them,
+    // where it is widest, as most signals stand there (cab ride, maintainer).
+    let best: Pt | null = null
+    let room = 0
+    for (let d = GAP_POST_FROM_M; d <= GAP_POST_TO_M + 1e-6; d += 0.1) {
+      const at: Pt = [f.x + f.lx * d, f.z + f.lz * d]
+      const r = platforms.contains(at) ? 0 : rails ? rails.nearest(at) : Infinity
+      if (r > room) [best, room] = [at, r]
+    }
+    if (best && room >= GAP_POST_CLEAR_M) signals.push({ ...place, x: best[0], z: best[1] })
     else wantGantry.push(place)
   }
 
