@@ -25,7 +25,7 @@ import { network, trackLayout } from '../app-data'
 import { areaRings, roadWidth } from './city-geometry'
 import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
-import { linesideEquipment, TUFT_CLUMP, TUFT_CLUMP_R, TUFT_KINDS, type Bay, type Equipment, type EquipmentInput, type EquipmentPlace, type Spot, type Tuft } from './lineside-equipment'
+import { CLUTTER_KINDS, linesideEquipment, TUFT_CLUMP, TUFT_CLUMP_R, TUFT_KINDS, type Bay, type Equipment, type EquipmentInput, type EquipmentPlace, type Spot, type Tuft } from './lineside-equipment'
 import { BED_DEPTH_M, type Pt } from './lineside-place'
 import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
 import type { Projection } from './projection'
@@ -33,7 +33,7 @@ import type { Crossing } from './railway-context'
 import type { TrainTrack } from './track-geometry'
 
 const base = import.meta.env.BASE_URL
-const PIECES = ['relay-hut', 'location-box', 'wall-precast', 'wall-brick', 'fence', 'palisade', 'railing', ...TUFT_KINDS] as const
+const PIECES = ['relay-hut', 'location-box', 'box-fence', 'wall-precast', 'wall-brick', 'fence', 'palisade', 'railing', ...TUFT_KINDS, ...CLUTTER_KINDS] as const
 type Piece = (typeof PIECES)[number]
 const TILE_M = 1000
 const NEAR_M = 1200
@@ -100,6 +100,7 @@ async function load(projection: Projection, track: TrainTrack, rails: Pt[][], pl
     crossings,
     fenceFrom: 'virar',
     railingBay: kit.pieces.railing.length,
+    clutterLength: Object.fromEntries(CLUTTER_KINDS.map((k) => [k, kit.pieces[k]?.length ?? 3])),
   })
   return { kit, parts: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])), equipment }
 }
@@ -275,7 +276,11 @@ export function LinesideEquipment({
   const fixed = useMemo(() => {
     if (!loaded) return []
     const { equipment: eq } = loaded
-    return [...spots(loaded, 'relay-hut', eq.huts, heightfield.groundY), ...spots(loaded, 'location-box', eq.boxes, bed)]
+    return [
+      ...spots(loaded, 'relay-hut', eq.huts, heightfield.groundY),
+      ...spots(loaded, 'location-box', eq.boxes, bed),
+      ...spots(loaded, 'box-fence', eq.boxes.filter((b) => b.fenced), bed),
+    ]
   }, [loaded, heightfield, bed])
   useEffect(() => () => fixed.forEach((m) => m.dispose()), [fixed])
 
@@ -286,7 +291,8 @@ export function LinesideEquipment({
     const bays = byTile(loaded.equipment.bays, (b) => b.a, TILE_M)
     const railings = byTile(loaded.equipment.railings, (b) => b.a, TILE_M)
     const troughs = polylinesByTile(loaded.equipment.troughs, (p) => p, TILE_M)
-    return { bays, railings, troughs, keys: new Set([...bays.keys(), ...railings.keys(), ...troughs.keys()]) }
+    const clutter = byTile(loaded.equipment.clutter, (c) => [c.x, c.z], TILE_M)
+    return { bays, railings, troughs, clutter, keys: new Set([...bays.keys(), ...railings.keys(), ...troughs.keys(), ...clutter.keys()]) }
   }, [loaded])
   const build = useCallback(
     (k: string) => {
@@ -294,6 +300,13 @@ export function LinesideEquipment({
       g.name = `lineside:${k}`
       if (!loaded || !tiles) return g
       for (const m of bayMeshes(loaded, tiles.bays.get(k) ?? [], tiles.railings.get(k) ?? [], heightfield.groundY, bed)) g.add(m)
+      // The cess's clutter, on the bed or the ground as it lies.
+      const lying = tiles.clutter.get(k) ?? []
+      for (const kind of CLUTTER_KINDS)
+        for (const onBed of [true, false]) {
+          const list = lying.filter((c) => c.kind === kind && c.bed === onBed)
+          if (list.length) for (const m of spots(loaded, kind, list, onBed ? bed : heightfield.groundY)) g.add(m)
+        }
       const tg = troughGeometry(tiles.troughs.get(k) ?? [], loaded.kit.trough, heightfield.railY)
       if (tg) g.add(new Mesh(tg, troughMaterial))
       return g
@@ -326,6 +339,7 @@ export function LinesideEquipment({
       railings: loaded.equipment.railings,
       troughs: loaded.equipment.troughs,
       tufts: loaded.equipment.tufts,
+      clutter: loaded.equipment.clutter,
       get built() {
         return [...built.current.keys()]
       },

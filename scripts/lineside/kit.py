@@ -52,7 +52,11 @@ mat('palisade', '7a3e3a', 0.7, 0.3)    # faded maroon paint on steel
 mat('grime', '6e695f', 0.95)          # the wet, dirty foot of a wall (#156)
 for _k, _t in L['TUFT']['KINDS'].items():
     mat(_k, _t['COLOUR'], 0.9)
-mat('glass', '2a3033', 0.2)   # painted steel, dark brown-black, weathered
+mat('glass', '2a3033', 0.2)
+CL = L['CLUTTER']
+mat('plate', CL['PLATE']['COLOUR'], 0.5)
+mat('rust', CL['RUST'], 0.85, 0.4)
+mat('timber', '5a4634', 0.9)   # painted steel, dark brown-black, weathered
 
 class Build:
     def __init__(self):
@@ -171,7 +175,85 @@ def location_box():
         for k in range(B['LOUVRES']):
             z = p + h * 0.55 + k * 0.06
             b.box('iron', (-w / 2 + 0.08, min(ye, ye + s * 0.02), z), (w / 2 - 0.08, max(ye, ye + s * 0.02), z + 0.025), top_dx=0.015, bottom=False)
+    # The yellow warning plate on the door, beside the seam.
+    PL = CL['PLATE']
+    b.box('plate', (-w / 2 - 0.012, l / 2 + 0.05, p + h * 0.62), (-w / 2 - 0.002, l / 2 + 0.05 + PL['W'], p + h * 0.62 + PL['H']), bottom=False)
     KIT['pieces']['location-box'] = {'length': l, 'width': w}
+    return b
+
+def box_fence():
+    """A steel picket fence round a location box (its frame: the track at -x, the box from y = 0 to its length), a gate on the far side."""
+    B, F = L['BOX'], CL['FENCE']
+    b = Build()
+    l, w, g, h = B['L'], B['W'], F['GAP'], F['H']
+    x0, x1, y0, y1 = -w / 2 - g, w / 2 + g, -g, l + g
+    def run(a, c, gate=False):
+        (ax, ay), (cx, cy) = a, c
+        n = max(1, round(math.hypot(cx - ax, cy - ay) / F['PICKET']))
+        for k in range(n + 1):
+            f = k / n
+            if gate and 0.3 < f < 0.7:
+                continue
+            x, y = ax + (cx - ax) * f, ay + (cy - ay) * f
+            b.box('palisade', (x - 0.012, y - 0.012, 0), (x + 0.012, y + 0.012, h))
+        for z in (0.15, h - 0.12):
+            b.box('palisade', (min(ax, cx) - 0.015, min(ay, cy) - 0.015, z), (max(ax, cx) + 0.015, max(ay, cy) + 0.015, z + 0.035))
+    run((x0, y0), (x0, y1)); run((x0, y1), (x1, y1)); run((x1, y1), (x1, y0), gate=True); run((x1, y0), (x0, y0))
+    for x, y in ((x0, y0), (x0, y1), (x1, y0), (x1, y1)):
+        b.box('palisade', (x - 0.03, y - 0.03, -0.1), (x + 0.03, y + 0.03, h + 0.05))
+    KIT['pieces']['box-fence'] = {'length': l, 'width': x1 - x0, 'reach': w / 2 + g}
+    return b
+
+def sleeper_stack():
+    """Spare concrete sleepers stacked on timber packing, along y."""
+    S_ = CL['SLEEPER']
+    b = Build()
+    gap = 0.12
+    span = S_['ROW'] * S_['W'] + (S_['ROW'] - 1) * gap
+    z = 0.0
+    for t in range(S_['LAYERS']):
+        for y in (0.4, S_['L'] - 0.5):     # the packing, across the row
+            b.box('timber', (-span / 2 - 0.05, y - 0.05, z), (span / 2 + 0.05, y + 0.05, z + 0.06))
+        z += 0.06
+        for k in range(S_['ROW'] - (t == S_['LAYERS'] - 1)):
+            x = -span / 2 + k * (S_['W'] + gap)
+            b.box('concrete_dark', (x, 0.0, z), (x + S_['W'], S_['L'], z + S_['H']))
+            for y in (0.55, S_['L'] - 0.75):     # the rail seats
+                b.box('iron', (x + 0.03, y, z + S_['H']), (x + S_['W'] - 0.03, y + 0.2, z + S_['H'] + 0.02))
+        z += S_['H']
+    KIT['pieces']['sleeper-stack'] = {'length': S_['L'], 'width': span + 0.1}
+    return b
+
+def spare_rails():
+    """Three spare rails lying side by side along y, rusty, on two sleeper offcuts."""
+    b = Build()
+    for k in range(3):
+        x = (k - 1) * 0.32
+        y0 = k * 0.6
+        y1 = y0 + CL['RAIL_L'] - 1.2
+        b.box('rust', (x - 0.075, y0, 0.0), (x + 0.075, y1, 0.012))       # foot
+        b.box('rust', (x - 0.009, y0, 0.012), (x + 0.009, y1, 0.13))      # web
+        b.box('rust', (x - 0.036, y0, 0.13), (x + 0.036, y1, 0.172))      # head
+    for y in (2.0, CL['RAIL_L'] - 3.0):
+        b.box('concrete_dark', (-0.6, y, -0.06), (0.6, y + 0.24, 0.0))
+    KIT['pieces']['spare-rails'] = {'length': CL['RAIL_L'], 'width': 0.9}
+    return b
+
+def rubble():
+    """A heap of rubble about 3 m along y: broken sleepers, chair plates and lumps of concrete."""
+    import random
+    rnd = random.Random(7)
+    b = Build()
+    b.box('concrete_dark', (-0.5, 0.2, 0.0), (-0.25, 1.6, 0.2))
+    b.box('concrete_dark', (0.15, 1.1, 0.0), (0.4, 2.5, 0.2))
+    b.box('concrete_dark', (-0.35, 1.3, 0.2), (0.3, 1.55, 0.38))
+    for _ in range(14):     # lumps
+        x, y, s_ = rnd.uniform(-0.4, 0.4), rnd.uniform(0.0, 3.0), rnd.uniform(0.08, 0.18)
+        b.box('concrete', (x - s_, y - s_ * 0.8, 0), (x + s_, y + s_ * 0.8, s_ * rnd.uniform(0.6, 1.2)), top_dx=s_ * 0.4)
+    for _ in range(8):      # chair plates and bits of iron
+        x, y = rnd.uniform(-0.45, 0.45), rnd.uniform(0.2, 2.8)
+        b.box('rust', (x - 0.09, y - 0.17, 0), (x + 0.09, y + 0.17, 0.02))
+    KIT['pieces']['rubble'] = {'length': 3.0, 'width': 1.2}
     return b
 
 def trough():
@@ -351,7 +433,8 @@ def preview(name, objs):
 
 pieces = [('relay-hut', relay_hut), ('location-box', location_box), ('trough', trough),
           ('wall-precast', wall_precast), ('wall-brick', wall_brick), ('fence', fence), ('palisade', palisade), ('railing', railing),
-          ('tuft-dry', lambda: tuft('tuft-dry')), ('tuft-green', lambda: tuft('tuft-green')), ('tuft-tall', lambda: tuft('tuft-tall'))]
+          ('tuft-dry', lambda: tuft('tuft-dry')), ('tuft-green', lambda: tuft('tuft-green')), ('tuft-tall', lambda: tuft('tuft-tall')),
+          ('box-fence', box_fence), ('sleeper-stack', sleeper_stack), ('spare-rails', spare_rails), ('rubble', rubble)]
 only = argv[2:] if len(argv) > 2 else None
 for name, make in pieces:
     if only and name not in only:

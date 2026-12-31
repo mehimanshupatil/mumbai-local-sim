@@ -39,6 +39,7 @@ const eq = linesideEquipment(network, trackLayout, track, {
   crossings: crossings(railway, ctx('water'), projection, locate),
   fenceFrom: 'virar',
   railingBay: kit.pieces.railing.length,
+  clutterLength: { 'sleeper-stack': kit.pieces['sleeper-stack'].length, 'spare-rails': kit.pieces['spare-rails'].length, rubble: kit.pieces.rubble.length },
 })
 const end = Math.max(...network.stations.map((s) => s.chainageM))
 const railIndex = new RailIndex(rails)
@@ -59,6 +60,30 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
     const near = index.turnouts.filter((t: { x: number; z: number }) => eq.boxes.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < 20))
     expect(near.length / index.turnouts.length).toBeGreaterThan(0.6)
     for (const b of eq.boxes) expect(railIndex.nearest([b.x, b.z])).toBeGreaterThanOrEqual(P.BOX_CLEAR)
+  })
+
+  it('fences some boxes in, only where the fence keeps the box\'s clearance from every rail', () => {
+    const fenced = eq.boxes.filter((b) => b.fenced)
+    expect(fenced.length / eq.boxes.length).toBeGreaterThan(0.15)
+    expect(fenced.length).toBeLessThan(eq.boxes.length)
+    for (const b of fenced) expect(railIndex.nearest([b.x, b.z]) - kit.pieces['box-fence'].reach + kit.pieces['location-box'].width / 2).toBeGreaterThanOrEqual(P.BOX_CLEAR - 0.01)
+  })
+
+  it('leaves spare sleepers, rails and rubble along the cess, each end clear of the rails and off platforms, roads and buildings', () => {
+    const plat = new AreaIndex(platforms)
+    const kinds = new Set(eq.clutter.map((c) => c.kind))
+    expect(kinds.size).toBe(3)
+    // Along both cesses: a few hundred over the Route, at most one to a CLUTTER_STEP each side.
+    expect(eq.clutter.length).toBeGreaterThan(300)
+    expect(eq.clutter.length).toBeLessThan((2 * end) / P.CLUTTER_STEP)
+    for (const c of eq.clutter) {
+      const t: Pt = [-c.away[1], c.away[0]]
+      for (const f of [-0.5, 0, 0.5]) {
+        const p: Pt = [c.x + t[0] * c.length * f, c.z + t[1] * c.length * f]
+        expect(railIndex.nearest(p), c.kind).toBeGreaterThanOrEqual(P.CLUTTER_CLEAR)
+        expect(plat.contains(p) || road.covers(p) || built.contains(p), c.kind).toBe(false)
+      }
+    }
   })
 
   it('has a relay hut at nearly every station, near it and off its platforms', () => {
