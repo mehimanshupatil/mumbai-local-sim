@@ -73,7 +73,12 @@ function ramp(stops: [number, string][], e: number): Color {
   return new Color(stops[stops.length - 1][1])
 }
 
-/** The horizon: deep night blue, the blue hour, the pink and orange of the sun at the horizon, hazy day blue. */
+/**
+ * The horizon: deep night blue, the blue hour, the pink and orange of the sun
+ * at the horizon, and by day a pale, milky blue, nearly white low down, as the
+ * cab ride shows Mumbai's horizon in the dry months (#cbd6e3 at the horizon
+ * there, the towers a kilometre or two off washed out to nearly the same).
+ */
 const SKY: [number, string][] = [
   [-18, '#050d1a'],
   [-12, '#0a1830'],
@@ -81,10 +86,10 @@ const SKY: [number, string][] = [
   [-4, '#5a5f92'],
   [-1, '#c48a86'],
   [1.5, '#e8956a'],
-  [5, '#e4b493'],
-  [12, '#b9cfdc'],
-  [30, '#8fc0de'],
-  [60, '#7db6dc'],
+  [5, '#e2b799'],
+  [12, '#cfd5d8'],
+  [30, '#c3d3df'],
+  [60, '#b8cfe2'],
 ]
 /** The sun's light: red at the horizon, gold low, near-white high. */
 const SUN: [number, string][] = [
@@ -132,7 +137,7 @@ function rampN(stops: [number, number][], e: number): number {
 /**
  * The look of each part of the day (#234), as a grade over the frame: night
  * cool and a touch flat, the blue hour clear, sunrise and sunset rich, the
- * golden hours warm, midday crisp. The colours themselves come from the
+ * golden hours warm, midday soft in its haze. The colours themselves come from the
  * ramps above; this only sets how much they sing.
  */
 const SATURATION: [number, number][] = [
@@ -140,15 +145,16 @@ const SATURATION: [number, number][] = [
   [-6, 0.1],
   [0, 0.22],
   [6, 0.22],
-  [18, 0.16],
-  [40, 0.1],
+  [18, 0.14],
+  [40, 0.05],
 ]
+/** By day only a touch: the haze takes the edge off Mumbai's noon (the cab ride's frames are soft, not crisp). */
 const CONTRAST: [number, number][] = [
   [-14, 0.06],
   [-6, 0.05],
   [0, 0.1],
-  [18, 0.12],
-  [40, 0.14],
+  [18, 0.1],
+  [40, 0.07],
 ]
 const BRIGHTNESS: [number, number][] = [
   [-14, 0],

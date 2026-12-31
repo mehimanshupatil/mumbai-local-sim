@@ -92,10 +92,14 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
   })
 
   it('stands what the cab ride saw where it saw it, from Churchgate to Virar', () => {
-    const at = (b: (typeof eq.bays)[number]) => {
-      const p = projectOnTrack(track, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2)
-      return { c: p.alongM / track.scale, side: p.lateralM > 0 ? 'east' : 'west' }
-    }
+    // Each bay projected onto the track once: the checks below go over every bay several times.
+    const placed = new Map(
+      eq.bays.map((b) => {
+        const p = projectOnTrack(track, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2)
+        return [b, { c: p.alongM / track.scale, side: p.lateralM > 0 ? 'east' : 'west' }]
+      }),
+    )
+    const at = (b: (typeof eq.bays)[number]) => placed.get(b)!
     const palisade = eq.bays.filter((b) => b.style === 'palisade').map(at)
     for (const p of palisade) expect(surveyedBoundary(p.c, p.side as 'east' | 'west') === 'palisade' || BOUNDARY_SURVEY.some((s) => s.style === 'palisade' && p.c >= s.alongM[0] - 10 && p.c <= s.alongM[1] + 10), `${p.c.toFixed(0)} m ${p.side}`).toBe(true)
     // Most of the way from Churchgate to Marine Lines is fenced so on the east.
