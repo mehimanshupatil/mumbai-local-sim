@@ -74,6 +74,9 @@ function along(points: XZ[], ys: number[], cum: number[], s: number): { p: XZ; y
   }
 }
 
+/** A bridge's deck this high over the ground stands clear of the overhead wires, metres. */
+export const DECK_OVER_WIRES_M = 6
+
 /** The heading (about +y, from +x toward -z) of a direction in the ground plane. */
 const headingOf = ([dx, dz]: XZ) => Math.atan2(-dz, dx)
 
@@ -103,8 +106,11 @@ export function roadLights(
     // Left of the direction of travel: (dz, -dx) in x, z.
     const left: XZ = [d[1], -d[0]]
     const stand = (kind: StreetLightKind, at: XZ, toward: XZ) => {
-      if (railDistance(at) < RAIL_CLEAR_M) return
-      out.push({ kind, x: at[0], z: at[1], y: road.bridge ? y : ground(at[0], at[1]), heading: headingOf(toward) })
+      const foot = ground(at[0], at[1])
+      // A deck standing clear over the wires carries its lamps across the rails, as the road bridges over the line do.
+      const over = road.bridge && y - foot >= DECK_OVER_WIRES_M
+      if (!over && railDistance(at) < RAIL_CLEAR_M) return
+      out.push({ kind, x: at[0], z: at[1], y: road.bridge ? y : foot, heading: headingOf(toward) })
     }
     if (median) stand('double', p, left)
     else {
