@@ -38,6 +38,34 @@
     "EAVES": 2.4,
     "BURY": 0.6
   },
+  "ESCALATOR": {
+    "_": "An escalator up from a platform to the deck's side, beside its stair's other way along the platform (read off photos of Dadar's on Wikimedia Commons, kept out of the repo): steps STEP_W wide at ANGLE degrees between brushed-steel balustrades BALUSTRADE high under black handrails, WIDTH over its cladding, flat for FLAT_TOP at the deck and FLAT_FOOT at the platform, its truss DEPTH deep under the steps' line; the steps dark, their front edges yellow, RISER apart up the slope; a roof of the bridge's sheet over it EAVES above the steps' line, on posts, and at some Stations a wall of corrugated sheet along one side.",
+    "ANGLE": 30,
+    "STEP_W": 1.0,
+    "WIDTH": 1.65,
+    "BALUSTRADE": 0.95,
+    "FLAT_TOP": 2.4,
+    "FLAT_FOOT": 2.6,
+    "DEPTH": 1.1,
+    "RISER": 0.2,
+    "EAVES": 2.5,
+    "CLAD": "c4c8ca",
+    "STEP": "34373a",
+    "EDGE": "e1b21f",
+    "HANDRAIL": "141516"
+  },
+  "LIFT": {
+    "_": "A lift up from a platform to the deck's side, standing against it on the stair's other side where no escalator does (newer bridges along the line carry them): a shaft WIDTH across and DEPTH along the platform, steel corner posts POST square and bands at each level, glazed between, rising HEAD above the walk for its machinery under a flat roof; doors DOOR wide and DOOR_H high onto the platform, away from the deck, and onto the walk, toward it.",
+    "WIDTH": 2.4,
+    "DEPTH": 2.4,
+    "POST": 0.15,
+    "HEAD": 2.6,
+    "DOOR": 1.1,
+    "DOOR_H": 2.1,
+    "FRAME": "6f7d86",
+    "GLASS": "3e5a63",
+    "DOOR_STEEL": "c4c8ca"
+  },
   "COLOURS": {
     "_": "Read off the reference footage: the girders and fascia a light blue-grey, the railings darker, the roofs a pale blue sheet, the older bridges' cladding a bright blue.",
     "GIRDER": "9cb8c6",
@@ -49,11 +77,13 @@
     "TREAD": "8d8a84"
   },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/fob-layout.ts reads these from kit.json): a bridge where OSM maps one across a Station's platforms (a footway or steps on a bridge), at most MAX a Station, none nearer another than APART along the platforms; a Station OSM maps none at gets one, AT of the way along its longest platform. Over a track beyond the outermost platform the deck runs on END past it. A stair needs a platform STAIR_CLEAR wider than itself either side (or, along one side only, on the side away from its track).",
+    "_": "Where the sim stands them (src/scene/fob-layout.ts reads these from kit.json): a bridge where OSM maps one across a Station's platforms (a footway or steps on a bridge), at most MAX a Station, none nearer another than APART along the platforms; a Station OSM maps none at gets one, AT of the way along its longest platform. Over a track beyond the outermost platform the deck runs on END past it. A stair needs a platform STAIR_CLEAR wider than itself either side (or, along one side only, on the side away from its track). At ESCALATOR_SHARE of bridges, an escalator down onto each platform the other way from its stair, where it fits as a stair does; where none does, a lift against the deck there at LIFT_SHARE of the rest.",
     "MAX": 4,
     "APART": 25,
     "AT": 0.35,
     "END": 3.0,
-    "STAIR_CLEAR": 1.6
+    "STAIR_CLEAR": 1.6,
+    "ESCALATOR_SHARE": 0.7,
+    "LIFT_SHARE": 0.5
   }
 }

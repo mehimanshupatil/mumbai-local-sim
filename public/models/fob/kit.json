@@ -10,11 +10,21 @@
   "run": 15.040000000000001,
   "risers": 45
  },
+ "escalator": {
+  "width": 2.3499999999999996,
+  "run": 18.16358613752347
+ },
+ "lift": {
+  "width": 2.6999999999999997,
+  "depth": 2.55
+ },
  "place": {
   "MAX": 4,
   "APART": 25,
   "AT": 0.35,
   "END": 3.0,
-  "STAIR_CLEAR": 1.6
+  "STAIR_CLEAR": 1.6,
+  "ESCALATOR_SHARE": 0.7,
+  "LIFT_SHARE": 0.5
  }
 }
