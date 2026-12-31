@@ -31,7 +31,7 @@ import { setBridgeZones, type BridgeZone } from './bridge-zones'
  */
 
 const base = `${import.meta.env.BASE_URL}models/bridges/`
-const PIECES = ['span', 'pier-cap', 'pier', 'abutment', 'creek-span', 'creek-cap', 'creek-column', 'creek-drum', 'slab-span', 'slab-cap', 'slab-pier', 'stone-pier', 'truss-bay'] as const
+const PIECES = ['span', 'pier-cap', 'pier', 'abutment', 'creek-span', 'flyover-span', 'creek-cap', 'creek-column', 'creek-drum', 'slab-span', 'slab-cap', 'slab-pier', 'stone-pier', 'truss-bay'] as const
 type Piece = (typeof PIECES)[number]
 interface BridgeKit {
   pieces: {
@@ -39,6 +39,7 @@ interface BridgeKit {
     'pier-cap': { bottom: number; seat: number }
     abutment: { width: number }
     'creek-span': { length: number; width: number }
+    'flyover-span': { length: number; width: number }
     'creek-cap': { bottom: number }
     'creek-drum': { above: number }
     'slab-span': { length: number; width: number }
@@ -102,8 +103,8 @@ interface Placed {
 
 /** Ways closer than this at mid-crossing share one creek deck: Vasai's pairs, each pair ~25 m from the next. */
 const SAME_DECK_M = 7
-/** A creek deck's width beyond its outer tracks' centres: the cess, the kerbs and railings. */
-const CREEK_DECK_MARGIN_M = 6.4
+/** A creek deck's width beyond its outer tracks' centres: the ballast, a walkway, kerb and railing each side (cab ride over Vasai creek). */
+const CREEK_DECK_MARGIN_M = 9
 /** A slab deck's width beyond its outer tracks' centres: the ballast shoulders (3 m each side) and walls. */
 const SLAB_DECK_MARGIN_M = 6.6
 
@@ -291,7 +292,7 @@ export function Bridges({
         return h > Math.min(...ws) - FLYOVER_PIER_CLEAR_M && h < Math.max(...ws) + FLYOVER_PIER_CLEAR_M
       }
       const plan = from < to ? planViaduct(from, to, 'flyover', blocked) : { spans: [], piers: [], abutments: [] as number[] }
-      const across = (m: number) => (at(m).spread + FLYOVER_DECK_MARGIN_M) / K['creek-span'].width
+      const across = (m: number) => (at(m).spread + FLYOVER_DECK_MARGIN_M) / K['flyover-span'].width
       for (const sp of plan.spans) {
         const len = sp.toM - sp.fromM
         // A span longer than the viaduct's is the one over the Western line: the truss.
@@ -306,11 +307,11 @@ export function Bridges({
           const a = lerp(k / n)
           const b = lerp((k + 1) / n)
           const flat = Math.hypot(b.x - a.x, b.z - a.z)
-          out[truss ? 'truss-bay' : 'creek-span'].push({
+          out[truss ? 'truss-bay' : 'flyover-span'].push({
             x: a.x, y: a.y, z: a.z,
             heading: heading([a.x, a.z], [b.x, b.z]),
             pitch: Math.atan2(b.y - a.y, flat),
-            along: Math.hypot(flat, b.y - a.y) / (truss ? K['truss-bay'].length : K['creek-span'].length),
+            along: Math.hypot(flat, b.y - a.y) / (truss ? K['truss-bay'].length : K['flyover-span'].length),
             down: 1,
             across: truss ? ((a0.spread + b0.spread) / 2 + FLYOVER_DECK_MARGIN_M) / K['truss-bay'].width : wide,
           })

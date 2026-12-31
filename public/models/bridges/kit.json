@@ -18,11 +18,16 @@
   },
   "creek-span": {
    "length": 30.5,
-   "width": 11.0,
+   "width": 14.0,
+   "bottom": -2.63
+  },
+  "flyover-span": {
+   "length": 30.5,
+   "width": 14.0,
    "bottom": -2.63
   },
   "creek-cap": {
-   "width": 11.0,
+   "width": 14.0,
    "bottom": -3.83
   },
   "creek-column": {
@@ -46,7 +51,7 @@
   },
   "truss-bay": {
    "length": 10.0,
-   "width": 11.0
+   "width": 14.0
   }
  }
 }

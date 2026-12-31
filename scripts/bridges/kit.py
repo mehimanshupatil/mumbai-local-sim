@@ -53,6 +53,7 @@ mat('concrete_dark', '7a766d', 0.95)    # the wet foot of a pier
 mat('abutment_paint', '6f8d9b', 0.9)    # abutments painted the girders' blue (Mahim photo 2)
 mat('deck_paint', '9fb0ba', 0.85)       # the creek bridge's pale grey-blue deck (Bhayander photo)
 mat('deck_under', '7f8f98', 0.9)
+mat('walkway_slab', '8d8b87', 0.95)    # the creek deck's walkway slabs: concrete, a cooler grey a shade darker than the ballast (cab ride)
 mat('railing_white', 'e6e8e6', 0.5, 0.2)
 mat('drum', '8d8a82', 0.95)             # the drum pier, darker where the tide reaches
 mat('slab', 'b2ada2', 0.95)             # precast slabs, fresh concrete
@@ -188,9 +189,10 @@ def abutment():
     KIT['pieces']['abutment'] = {'width': w, 'height': 1}
     return b
 
-def creek_span():
-    """One creek span across its tracks: the deck with a narrower soffit, kerbs and white
-    pipe railings along both edges (posts every POST, two rails)."""
+def creek_span(walkway=True, key='creek-span'):
+    """One creek span across its tracks: the deck with a narrower soffit, a concrete walkway
+    along each edge, above the ballast's slope, and on it a kerb and white pipe railings
+    (posts every POST, two rails)."""
     C = L['CREEK']; b = Build()
     l, w, d, top = C['L'], C['W'], C['DEPTH'], C['DECK_TOP']
     si = C['SOFFIT_IN']
@@ -198,17 +200,26 @@ def creek_span():
     b.box('deck_under', (-w / 2 + si, 0, top - d), (w / 2 - si, l, top - 0.5), bottom=True)
     kw, kh = C['KERB']
     n = int(l / C['POST'])
+    ww, wt = (C['WALKWAY'], C['WALKWAY_TOP']) if walkway else (0, top)
     for sx in (1, -1):
+        if walkway:
+            edge = sx * w / 2
+            inner = sx * (w / 2 - kw - ww)
+            b.box('walkway_slab', (min(edge, inner), 0, top), (max(edge, inner), l, wt))
         x0 = sx * (w / 2 - kw / 2)
-        b.box('deck_paint', (x0 - kw / 2, 0, top), (x0 + kw / 2, l, top + kh))
-        z0 = top + kh
+        b.box('deck_paint', (x0 - kw / 2, 0, wt), (x0 + kw / 2, l, wt + kh))
+        z0 = wt + kh
         for i in range(n + 1):
             y = i * l / n
             b.box('railing_white', (x0 - C['POST_D'] / 2, y - C['POST_D'] / 2, z0), (x0 + C['POST_D'] / 2, y + C['POST_D'] / 2, z0 + C['RAIL_H']))
         for zr in (0.5, 1.0):
             b.box('railing_white', (x0 - C['BAR_D'] / 2, 0, z0 + zr * C['RAIL_H'] - C['BAR_D']), (x0 + C['BAR_D'] / 2, l, z0 + zr * C['RAIL_H']))
-    KIT['pieces']['creek-span'] = {'length': l, 'width': w, 'bottom': top - d}
+    KIT['pieces'][key] = {'length': l, 'width': w, 'bottom': top - d}
     return b
+
+def flyover_span():
+    """The Harbour flyover's deck: the creek span with no walkways, its tracks close to its kerbs."""
+    return creek_span(False, 'flyover-span')
 
 def creek_cap():
     """The cap under a creek span's joint: fixed, its top at the deck's soffit; stretched across with the deck."""
@@ -385,7 +396,7 @@ def preview(name, objs):
     bpy.ops.render.render(write_still=True)
 
 pieces = [('span', span), ('pier-cap', pier_cap), ('pier', pier), ('abutment', abutment),
-          ('creek-span', creek_span), ('creek-cap', creek_cap), ('creek-column', creek_column), ('creek-drum', creek_drum),
+          ('creek-span', creek_span), ('flyover-span', flyover_span), ('creek-cap', creek_cap), ('creek-column', creek_column), ('creek-drum', creek_drum),
           ('slab-span', slab_span), ('slab-cap', slab_cap), ('slab-pier', slab_pier), ('stone-pier', stone_pier),
           ('truss-bay', truss_bay)]
 only = argv[2:] if len(argv) > 2 else None
