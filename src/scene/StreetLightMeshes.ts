@@ -7,6 +7,7 @@
  * light on the road under each lamp within POOL_M. Not a real light per lamp:
  * the glow and the pools are additive, unlit quads, faded in by the night.
  */
+import { towardCamera } from './view-bias'
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -46,6 +47,8 @@ const GLOW_MIN_PX = 2.5
 /** The pool of light under a lamp: its radius, and its height over the foot (clears the road's lift). */
 const POOL_R = { single: 13, double: 15, mast: 36 }
 const POOL_LIFT_M = 0.55
+/** …and drawn this share of its distance nearer the camera, so it never fights the road for depth (`towardCamera`). */
+const POOL_TOWARD = 0.006
 /** The lamps' colour, lit: a warm white, the newer LEDs a touch cooler than the old sodium. */
 const LAMP_ON = new Color(1, 0.86, 0.62)
 const LAMP_OFF = new Color(0.32, 0.31, 0.29)
@@ -165,18 +168,19 @@ export class StreetLightMeshes {
   private glow: Points
   private glowMat = glowMaterial(LAMP_ON, GLOW_MIN_PX, 0.6)
   private pools: InstancedMesh
-  private poolMat = new MeshBasicMaterial({
-    map: spot(0.5),
-    color: POOL_COLOUR.clone(),
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    toneMapped: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-  })
+  private poolMat = towardCamera(
+    new MeshBasicMaterial({
+      map: spot(0.5),
+      color: POOL_COLOUR.clone(),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+    }),
+    POOL_TOWARD,
+  )
+
   private night = -1
   private readonly kit: StreetLightKit
 
