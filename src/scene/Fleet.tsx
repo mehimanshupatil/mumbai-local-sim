@@ -12,6 +12,7 @@ import { LAMP_UNIFORMS, showTvSlide } from './coach-livery'
 import { COACH_TYPES, type CoachModelType, loadCoachModel } from './coach-model'
 import { coachSettings } from './coach-settings'
 import { drawnRakes } from './drawn-rakes'
+import { TrainBeams } from './train-beams'
 import { addTrainRun, bindTrainRuns, COACHES_PER_RUN, startTrainRuns } from './train-glow'
 import { followedRake, publishFollowed } from './followed-rake'
 import type { Heightfield } from './heightfield'
@@ -97,6 +98,13 @@ export function Fleet({
   onSelectTrain: (trainId: string) => void
 }) {
   const [fleet, setFleet] = useState<CoachFleet | null>(null)
+  // Every other train's headlamps as a beam on the track ahead (train-beams.ts).
+  const beams = useMemo(() => {
+    const b = new TrainBeams(MAX_RAKES)
+    if (import.meta.env.DEV) (window as unknown as { trainBeams: TrainBeams }).trainBeams = b
+    return b
+  }, [])
+  useEffect(() => () => beams.dispose(), [beams])
   /** What each Service's destination displays read: its end station, length and type. */
   const displayOf = useMemo(() => {
     const byId = new Map(network.stations.map((s) => [s.id, s]))
@@ -244,6 +252,7 @@ export function Fleet({
     markers.sizePx = MARKER_PX * gl.getPixelRatio()
     let markerN = 0
     startTrainRuns()
+    beams.begin()
     for (const { state, dirSign: baseDirSign, refOffset: baseRefOffset, lengthM, turn } of rakes) {
       // Parked rakes (ticket #17) pose on their own yard siding instead of
       // the Route: a fixed nose-to-tail slot, no platform or Track geometry.
@@ -312,6 +321,13 @@ export function Fleet({
         }
         // The cab at the nose shows its headlights, the one at the tail its red lamps.
         const leads = !yardTrack && (i === 0 ? dirSign === -1 : i === coaches.length - 1 && dirSign === 1)
+        if (leads && !followed) {
+          // Its beam from the nose, a half coach ahead of the middle, the way it runs.
+          const fx = (front.x - rear.x) * dirSign
+          const fz = (front.z - rear.z) * dirSign
+          const fl = Math.hypot(fx, fz) || 1
+          beams.add(px + (fx / fl) * COACH_HALF_M, dummy.position.y, pz + (fz / fl) * COACH_HALF_M, fx / fl, fz / fl)
+        }
         fleet.place({
           type,
           matrix: dummy.matrix,
@@ -339,6 +355,7 @@ export function Fleet({
       }
     }
     fleet?.end()
+    beams.end(night)
     bindTrainRuns(camera.position.x, camera.position.z, night > LIT_FROM_NIGHT ? WINDOW_LIGHT * night : 0)
     markers.count = markerN
     markerIds.current.length = markerN
@@ -355,6 +372,7 @@ export function Fleet({
           if (id) onSelectTrain(id)
         }}
       />
+      <primitive object={beams.mesh} />
       {fleet && (
         <primitive
           object={fleet.group}
