@@ -3,6 +3,7 @@
  * expanded service day, and the camera-focus state shape.
  */
 import { railShares } from './sim/rail-shares'
+import { lineCrossings } from './sim/line-crossings'
 import westernJson from './data/western.json'
 import westernTracksJson from './data/western-tracks.json'
 import realTimetableJson from './data/western-real-timetable.json'
@@ -95,6 +96,12 @@ export const signalling = {
   // Where each way out of a road at Borivali and Virar joins its Line, and each
   // way in leaves it: short of there a train is on none of its blocks (#247).
   roadJoins: roadJoins(trackLayout, ['borivali', 'virar']),
+  // Where two Lines cross on the level, each held as a block of its own (#260):
+  // out of Churchgate and at Virar. Not yet the Up slow's crossing of the Down
+  // fast at Mumbai Central (one of our own rails, src/data/added-rails.ts):
+  // held, it put 9 in 10 trains within 8.2 min of time rather than 6.9.
+  crossings: lineCrossings(trackLayoutJson.lines, trackLayoutJson.stepM).filter((x) => Math.abs(x.atM - network.stations.find((st) => st.id === 'mumbaicentral')!.chainageM) > 1000),
+  rakeLength: (cars: number) => rakeLengthM(cars as RakeLength),
 }
 // Lines drawn on one rail at a Station are one platform there, for the Rakes turning round on it (#205).
 const platformOf = platformGroups(trackLayout, network.stations, stopNoses)
