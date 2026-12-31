@@ -9,14 +9,19 @@
  * outward until it is clear of every OSM rail (yards and sidings reach past
  * the running Tracks), and is left out where it would stand on a platform or
  * cannot get clear.
+ *
+ * And past each end of every station's platforms, a notice board (the cab ride,
+ * about 1380 s): the first spot clear of them, on the right of the train
+ * leaving, facing it; which notice by the station's hash.
  */
 import type { NetworkData } from '../data/network-types'
 import type { TrackLayout } from '../data/track-layout'
+import { fnv1a } from './hash'
 import { AreaIndex, BED_REACH_M, frameAt, type Pt } from './lineside-place'
 import { RailIndex } from './platform-layout'
 import type { TrainTrack } from './track-geometry'
 
-export type SignPiece = 'km-post' | 'half-post' | 'warning-board'
+export type SignPiece = 'km-post' | 'half-post' | 'warning-board' | 'notice-board'
 
 export interface SignPlace {
   piece: SignPiece
@@ -25,7 +30,7 @@ export interface SignPlace {
   z: number
   /** For a mesh whose trains come along its local -z: they meet its face. */
   heading: number
-  /** The plate's tile in km.png (posts only). */
+  /** The plate's tile in km.png (posts), or the notice's in notice.png (notice boards). */
   tile: number
   /** The station a warning board announces. */
   stationId?: string
@@ -44,7 +49,12 @@ export interface SignPlaceOptions {
   rails?: Pt[][]
   /** Platform outlines, scene metres: no sign stands on one. */
   platforms?: Pt[][]
+  /** The notice boards: how far past a station's middle the first spot is looked for, the last, and how many notices there are. */
+  notices?: { from: number; to: number; count: number }
 }
+
+/** How far apart along the line spots for a notice board are tried. */
+const NOTICE_STEP_M = 15
 
 /** A sign's closest approach to any rail: a train's widest part is 1.83 m off its track's centre. */
 export const RAIL_CLEAR_M = 2.6
@@ -61,15 +71,17 @@ export function linesideSigns(network: NetworkData, layout: TrackLayout, track: 
    * down, -1 up), or null where no clear spot is found.
    */
   const platforms = new AreaIndex(o.platforms ?? [])
-  const beside = (c: number, dir: 1 | -1): { x: number; z: number; heading: number; onBed: boolean } | null => {
-    const f = frameAt(track, layout, c, dir)
+  const beside = (c: number, dir: 1 | -1, right = false): { x: number; z: number; heading: number; onBed: boolean } | null => {
+    // On the right of a train going dir is on the left of one going the other way.
+    const f = frameAt(track, layout, c, right ? (-dir as 1 | -1) : dir)
     for (let d = f.outer + o.clear; d <= f.outer + o.clear + MAX_PUSH_M; d += 1) {
       const at: Pt = [f.x + f.lx * d, f.z + f.lz * d]
       if (platforms.contains(at)) return null
       const near = rails ? rails.nearest(at) : d
       if (near < RAIL_CLEAR_M) continue
-      // Facing back along the line, toward the train coming.
-      return { x: at[0], z: at[1], heading: Math.atan2(-f.tx, -f.tz), onBed: near <= BED_REACH_M }
+      // Facing back along the line, toward the train going dir.
+      const k = right ? 1 : -1
+      return { x: at[0], z: at[1], heading: Math.atan2(k * f.tx, k * f.tz), onBed: near <= BED_REACH_M }
     }
     return null
   }
@@ -87,5 +99,16 @@ export function linesideSigns(network: NetworkData, layout: TrackLayout, track: 
       if (at) out.push({ piece: 'warning-board', chainageM: c, tile: 0, stationId: s.id, ...at })
     }
   }
+  if (o.notices?.count)
+    for (const s of network.stations)
+      for (const dir of [1, -1] as const)
+        for (let d = o.notices.from; d <= o.notices.to; d += NOTICE_STEP_M) {
+          const c = s.chainageM + dir * d
+          if (c < 0 || c > end) break
+          const at = beside(c, dir, true)
+          if (!at) continue
+          out.push({ piece: 'notice-board', chainageM: c, tile: fnv1a(`${s.id}:${dir}`) % o.notices.count, stationId: s.id, ...at })
+          break
+        }
   return out
 }

@@ -29,15 +29,34 @@
     "POST_D": 0.08,
     "POST_GAP": 0.8
   },
+  "NOTICE": {
+    "_": "A notice board past a platform's end, beside the cess, as the cab ride shows one (about 1380 s): a white board with black lettering on two square posts painted in black and yellow bands, facing the trains leaving; its wording our own, in Marathi, Hindi and English.",
+    "BOARD_W": 1.2,
+    "BOARD_H": 0.9,
+    "BOARD_T": 0.04,
+    "BOARD_Z": 1.3,
+    "POST": 0.1,
+    "POST_GAP": 1.0,
+    "BAND": 0.3,
+    "RIM": 0.03
+  },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/lineside-signs.ts reads these from kit.json): the gap from the outermost Track's centre to the sign, and how far before a station its warning board stands.",
+    "_": "Where the sim stands them (src/scene/lineside-signs.ts reads these from kit.json): the gap from the outermost Track's centre to the sign, how far before a station its warning board stands, and how far past a station's middle its notice boards may stand (the first spot from NOTICE_FROM out past its platforms, every 15 m, up to NOTICE_TO).",
     "CLEAR": 3.2,
-    "WARNING_BEFORE": 900
+    "WARNING_BEFORE": 900,
+    "NOTICE_FROM": 150,
+    "NOTICE_TO": 330
   },
   "FACE": {
     "_": "The kilometre plates' atlas (faces.ts): one tile per kilometre, then the half-kilometre tile.",
     "TILE_W": 192,
     "TILE_H": 138,
     "COLS": 16
+  },
+  "NOTICE_FACE": {
+    "_": "The notice boards' atlas (faces.ts): a tile per notice, our own wording.",
+    "TILE_W": 640,
+    "TILE_H": 480,
+    "COLS": 3
   }
 }

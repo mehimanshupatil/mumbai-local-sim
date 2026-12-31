@@ -5,5 +5,12 @@
  "cols": 16,
  "rows": 8,
  "kms": 124,
- "half": 125
+ "half": 125,
+ "notices": {
+  "tileW": 640,
+  "tileH": 480,
+  "cols": 3,
+  "rows": 1,
+  "count": 3
+ }
 }

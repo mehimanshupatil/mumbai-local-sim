@@ -43,10 +43,53 @@ const tile = (label: string, i: number) => {
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${labels.map(tile).join('')}</svg>`
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
-const page = await browser.newPage({ deviceScaleFactor: 1, viewport: { width: W, height: H } })
-await page.setContent(`<html><body style="margin:0;background:#000">${svg}</body></html>`)
-await page.evaluate(() => document.fonts.ready)
-await page.screenshot({ path: path.join(out, 'km.png'), clip: { x: 0, y: 0, width: W, height: H } })
+const shoot = async (body: string, w: number, h: number, file: string) => {
+  const page = await browser.newPage({ deviceScaleFactor: 1, viewport: { width: w, height: h } })
+  await page.setContent(`<html><body style="margin:0;background:#000">${body}</body></html>`)
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: path.join(out, file), clip: { x: 0, y: 0, width: w, height: h } })
+  await page.close()
+}
+await shoot(svg, W, H, 'km.png')
+
+// The notice boards: a tile per notice, our own wording, Marathi and Hindi over English.
+const N = L.NOTICE_FACE as { TILE_W: number; TILE_H: number; COLS: number }
+const DEVA = 'Kohinoor Devanagari, Devanagari Sangam MN, sans-serif'
+const LATIN = 'Helvetica Neue, Helvetica, Arial, sans-serif'
+const NOTICES: { title: [string, string, string]; body: [string, string, string] }[] = [
+  {
+    title: ['रूळ ओलांडू नका', 'पटरी पार न करें', 'DO NOT CROSS THE LINE'],
+    body: ['पादचारी पुलाचा वापर करा', 'पैदल पुल का उपयोग करें', 'Use the foot over bridge'],
+  },
+  {
+    title: ['धोका! वरच्या तारांमध्ये वीज', 'खतरा! ऊपर के तारों में बिजली', 'DANGER: 25,000 VOLTS'],
+    body: ['खांबांवर चढू नका', 'खंभों पर न चढ़ें', 'Keep off the masts and wires'],
+  },
+  {
+    title: ['रुळांवरून चालू नका', 'पटरी पर न चलें', 'DO NOT WALK ON THE LINE'],
+    body: ['गाड्या दोन्ही दिशेने धावतात', 'गाड़ियाँ दोनों ओर से आती हैं', 'Trains run both ways on every track'],
+  },
+]
+const notice = (n: (typeof NOTICES)[number], i: number) => {
+  const x = (i % N.COLS) * N.TILE_W
+  const y = Math.floor(i / N.COLS) * N.TILE_H
+  const w = N.TILE_W
+  const line = (t: string, yy: number, size: number, fill: string, font: string, weight = 700) =>
+    `<text x="${w / 2}" y="${yy}" text-anchor="middle" font-family="${font}" font-weight="${weight}" font-size="${size}" fill="${fill}" textLength="${Math.min(w - 60, t.length * size * 0.62)}" lengthAdjust="spacingAndGlyphs">${t}</text>`
+  return `<g transform="translate(${x} ${y})">
+    <rect width="${w}" height="${N.TILE_H}" fill="#f1efe8"/>
+    <rect x="10" y="10" width="${w - 20}" height="${N.TILE_H - 20}" fill="none" stroke="#1a1a1a" stroke-width="6"/>
+    ${line(n.title[0], 92, 54, '#b3261e', DEVA)}
+    ${line(n.title[1], 162, 50, '#b3261e', DEVA)}
+    ${line(n.title[2], 226, 44, '#1a1a1a', LATIN)}
+    <rect x="60" y="256" width="${w - 120}" height="4" fill="#1a1a1a"/>
+    ${line(n.body[0], 318, 38, '#1a1a1a', DEVA, 600)}
+    ${line(n.body[1], 374, 36, '#1a1a1a', DEVA, 600)}
+    ${line(n.body[2], 428, 32, '#1a1a1a', LATIN, 500)}
+  </g>`
+}
+const nRows = Math.ceil(NOTICES.length / N.COLS)
+await shoot(`<svg xmlns="http://www.w3.org/2000/svg" width="${N.COLS * N.TILE_W}" height="${nRows * N.TILE_H}">${NOTICES.map(notice).join('')}</svg>`, N.COLS * N.TILE_W, nRows * N.TILE_H, 'notice.png')
 await browser.close()
 writeFileSync(
   path.join(out, 'faces.json'),
@@ -59,6 +102,7 @@ writeFileSync(
       rows,
       kms,
       half: labels.length - 1,
+      notices: { tileW: N.TILE_W, tileH: N.TILE_H, cols: N.COLS, rows: nRows, count: NOTICES.length },
     },
     null,
     1,

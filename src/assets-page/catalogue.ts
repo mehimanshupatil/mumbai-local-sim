@@ -281,6 +281,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       kit('signs', 'km-post', 'Kilometre post', [['Post', `${mm(S.POST.SECTION)} square, ${m(S.POST.HEIGHT)} high`], ['Plate', `${S.POST.PLATE_W} × ${S.POST.PLATE_H} m`], ['From the outer track', m(S.PLACE.CLEAR)]]),
       kit('signs', 'half-post', 'Half-kilometre post', [['Post', `${mm(S.HALF_POST.SECTION)} square, ${m(S.HALF_POST.HEIGHT)} high`], ['Plate', `${S.HALF_POST.PLATE_W} × ${S.HALF_POST.PLATE_H} m`]]),
       kit('signs', 'warning-board', 'Warning board', [['Board', `${S.WARNING.BOARD_W} × ${S.WARNING.BOARD_H} m`], ['Board centre', `${m(S.WARNING.BOARD_Z)} up`], ['Where', `${S.PLACE.WARNING_BEFORE} m before a station, each way`]]),
+      kit('signs', 'notice-board', 'Notice board', [['Board', `${S.NOTICE.BOARD_W} × ${S.NOTICE.BOARD_H} m`], ['Notices', 'our own wording, Marathi, Hindi and English'], ['Where', "past each end of a station's platforms"]]),
     ],
   },
   {

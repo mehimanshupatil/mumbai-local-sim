@@ -14,6 +14,8 @@
 #                  of the atlas per post)
 #   half-post      the same, smaller, for the half kilometres
 #   warning-board  a banded yellow board on two posts, before a station
+#   notice-board   a white notice on two banded posts past a platform's end
+#                  (material `notice`: the sim shows one tile of notice.png)
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector
 
@@ -48,6 +50,7 @@ mat('paint_black', '1a1a1a', 0.6)
 mat('paint_yellow', 'f0c419', 0.55)
 mat('steel', '5c5f62', 0.5, 0.6)
 mat('face', 'ffffff', 0.6)        # the sim paints it with the atlas
+mat('notice', 'ffffff', 0.6)      # the sim paints it with the notices' atlas
 
 class Build:
     """Geometry of one piece, one bmesh per material."""
@@ -82,10 +85,10 @@ class Build:
             j = (k + 1) % seg
             bm.faces.new((a[k], a[j], b[j], b[k]))
 
-    def face(self, y, x0, x1, z0, z1, toward):
+    def face(self, y, x0, x1, z0, z1, toward, m='face'):
         """A UV-mapped quad in the plane y, facing -y (toward=-1) or +y (toward=1),
         its texture upright and unmirrored as seen from that side."""
-        bm = self.get('face')
+        bm = self.get(m)
         uv = bm.loops.layers.uv.verify()
         if toward < 0:
             corners = [((x0, y, z0), (0, 0)), ((x1, y, z0), (1, 0)), ((x1, y, z1), (1, 1)), ((x0, y, z1), (0, 1))]
@@ -148,6 +151,26 @@ def warning_board():
     KIT['pieces']['warning-board'] = {'kind': 'board', 'height': z + h}
     return b
 
+def notice_board():
+    N = L['NOTICE']
+    b = Build()
+    w, h, t, z, p = N['BOARD_W'], N['BOARD_H'], N['BOARD_T'], N['BOARD_Z'], N['POST']
+    # Two square posts behind the board, banded black and yellow from the ground to its top.
+    for sx in (-1, 1):
+        x, y = sx * N['POST_GAP'] / 2, t / 2 + p / 2
+        k, z0 = 0, -0.2
+        while z0 < z + h:
+            z1 = min(z + h, z0 + N['BAND'])
+            b.box('paint_yellow' if k % 2 else 'paint_black', (x, y, z0), (p, p, z1 - z0))
+            z0, k = z1, k + 1
+    # The board, its back grey steel, its face the notice inside a white rim.
+    b.box('paint_white', (0, 0, z), (w, t, h))
+    b.box('steel', (0, t / 2 + 0.003, z + 0.02), (w - 0.04, 0.006, h - 0.04))
+    r = N['RIM']
+    b.face(-(t / 2 + 0.006), -w / 2 + r, w / 2 - r, z + r, z + h - r, -1, 'notice')
+    KIT['pieces']['notice-board'] = {'kind': 'board', 'height': z + h, 'board': [w, h]}
+    return b
+
 def export(name, build):
     for o in list(bpy.context.scene.collection.objects):
         bpy.data.objects.remove(o)
@@ -191,7 +214,7 @@ def preview(name, objs):
     scene.render.filepath = os.path.join(OUT, f'{name}.jpg')
     bpy.ops.render.render(write_still=True)
 
-pieces = [('km-post', km_post), ('half-post', half_post), ('warning-board', warning_board)]
+pieces = [('km-post', km_post), ('half-post', half_post), ('warning-board', warning_board), ('notice-board', notice_board)]
 only = argv[2:] if len(argv) > 2 else None
 for name, make in pieces:
     if only and name not in only:
