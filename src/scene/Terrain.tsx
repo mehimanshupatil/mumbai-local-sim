@@ -359,7 +359,7 @@ export function Terrain({
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[sea.cx, SEA_LEVEL_Y, sea.cz]}>
         <planeGeometry args={[sea.w, sea.h]} />
-        <WaterMaterial color="#1e6a89" daylight={daylight} water={water} />
+        <WaterMaterial daylight={daylight} water={water} />
       </mesh>
     </group>
   )

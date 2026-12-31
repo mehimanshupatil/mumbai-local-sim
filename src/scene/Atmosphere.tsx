@@ -6,9 +6,8 @@
  * from what it's orbiting — haze always starts to bite a couple of view
  * distances out, whatever the scale.
  *
- * The sea has its own fog (see WaterMaterial) because it's a raw
- * ShaderMaterial; both take their colour from daylight.skyColor, so land,
- * sea and sky stay one atmosphere.
+ * The sea (WaterMaterial) takes this same fog, so land and sea fade alike;
+ * its colour is daylight.skyColor, so land, sea and sky stay one atmosphere.
  */
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'

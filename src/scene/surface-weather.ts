@@ -35,8 +35,11 @@ export function weatherSurface<M extends Material>(material: M, kind: SurfaceKin
 }
 
 const tinted = new Color()
+/** The wetness last applied, for what follows the rain in a shader of its own (the sea). */
+export const surfaceWetness = { wet: 0 }
 /** Set every surface for a wetness (0 dry to 1 soaked) and the season's tint of the ground and leaves. */
 export function applySurfaceWeather(wet: number, tint: Color): void {
+  surfaceWetness.wet = wet
   for (const [m, s] of surfaces) {
     const w = WET[s.kind]
     tinted.copy(s.color)
