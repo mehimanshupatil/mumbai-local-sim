@@ -44,7 +44,7 @@ import { formatSimTime } from '../sim/clock'
 import { simClock } from './sim-clock'
 import { boardLines, boardTrains, entranceTrains, stationTrains, type BoardTrain } from './board-rows'
 import { drawClock, drawEntrance, drawIndicator, drawTrainBoard, LiveAtlas, type BoardField } from './live-boards'
-import { bindTubeLightMaps, LIT_MAPS, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withFobGlow, withTubeLight } from './tube-light'
+import { bindTubeLightMaps, LIT_MAPS, openLamps, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withFobGlow, withTubeLight } from './tube-light'
 import { weatherSurface } from './surface-weather'
 import { platformPeople, peopleShare, type PersonSpot, type PlatformSide } from './platform-people'
 import { loadPeopleKit, StationPeople, type PeopleKit } from './people-meshes'
@@ -568,7 +568,8 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
   })
   s.tubes = new Float32Array(tubes)
   s.light?.texture.dispose()
-  s.light = tubeLightMap(s.tubes)
+  // And lamps down the platforms' open stretches, past their roofs.
+  s.light = tubeLightMap(s.tubes, openLamps(s.outlines.map((p) => p.ring), s.tubes))
   return group
 }
 
