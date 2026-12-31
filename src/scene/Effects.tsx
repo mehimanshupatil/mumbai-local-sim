@@ -10,7 +10,7 @@
  * There was a tilt-shift blur for a model-railway look; it blurred the top and
  * bottom of every close view, and the scene is meant to read clearly.
  */
-import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, Vignette } from '@react-three/postprocessing'
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, SMAA, Vignette } from '@react-three/postprocessing'
 import type { Daylight } from './daylight'
 
 /** Lights drawn unlit by tone mapping (headlights, a lit saloon) sit well
@@ -48,6 +48,10 @@ export function Effects({ daylight }: { daylight: Daylight }) {
       <HueSaturation saturation={daylight.grade.saturation} />
       <BrightnessContrast brightness={daylight.grade.brightness} contrast={daylight.grade.contrast} />
       <Vignette offset={0.32} darkness={0.34} />
+      {/* With no MSAA (a retina screen), the edges a pixel or two wide (lit windows, a light pool's
+          rim, rails, wires) snapped from pixel to pixel as the camera moved, and the screen seemed
+          to flicker at middle zoom: SMAA smooths them for a fraction of MSAA's cost. */}
+      {MSAA_SAMPLES === 0 ? <SMAA /> : <></>}
     </EffectComposer>
   )
 }
