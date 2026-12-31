@@ -166,12 +166,14 @@ export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}
           float lit = 0.0;
           if (floorLit > 0.0) {
             float dy = tubeY - vTubeWorld.y;
-            // Facing the tubes (up below them, down above them) takes it all; a wall about half.
+            // Facing the tubes (up below them, down above them) takes it all; a wall, which the light
+            // from overhead strikes at a slant, about a third (the floor's bounce adds to it below).
             // A face turned away (a roof's top, above its tubes) none.
             float toward = n.y * sign(dy);
-            float facing = toward < -0.5 ? 0.0 : 0.2 + 0.8 * max(toward, 0.0) + 0.35 * (1.0 - abs(n.y));
+            float facing = toward < -0.5 ? 0.0 : 0.2 + 0.8 * max(toward, 0.0) + 0.15 * (1.0 - abs(n.y));
             // Nearer the tubes' height than the floor is, brighter, as the falloff would make it.
-            float near = clamp((${(FLOOR_BELOW_M * FLOOR_BELOW_M + 1).toFixed(2)}) / (dy * dy + 1.0), 0.0, 1.4);
+            // Only a little: a stall's top near the roof glared white at 1.4.
+            float near = clamp((${(FLOOR_BELOW_M * FLOOR_BELOW_M + 1).toFixed(2)}) / (dy * dy + 1.0), 0.0, 1.1);
             lit = uTubeLight * floorLit * facing * near;
           }${farGlow ? `
           // A platform's top is lit at least as the floor is.

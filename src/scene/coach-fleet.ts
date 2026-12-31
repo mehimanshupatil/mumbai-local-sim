@@ -5,6 +5,7 @@
  * `far` version; beyond BOX_M, where a coach is a few pixels, a box in its colours.
  * Fleet.tsx poses the coaches and hands each one here, every frame.
  */
+import { withTubeLight } from './tube-light'
 import {
   BoxGeometry,
   BufferGeometry,
@@ -126,6 +127,9 @@ class TierDraw {
         geometry.setAttribute(DISPLAY_ATTRIBUTE, this.display)
         const material =
           part === 'display_left' ? (displays?.left ?? baked) : part === 'display_right' ? (displays?.right ?? baked) : baked
+        // Lit by a Station's tubes at night while it stands at or runs past a platform (tube-light.ts);
+        // the lit panes and the destination boards glow on their own.
+        if (part !== 'panes' && !part.startsWith('display_')) withTubeLight(material)
         const mesh = new InstancedMesh(geometry, material, capacity)
         mesh.count = 0
         mesh.frustumCulled = false // every instance moves every frame; culled per coach below
