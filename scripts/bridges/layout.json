@@ -52,9 +52,9 @@
     ]
   },
   "CREEK": {
-    "_": "A creek's bridge, after the maintainer's photo of the Bhayander bridge over Vasai creek: a concrete deck carrying two tracks on ballast, painted pale grey-blue, white pipe railings along both edges, long spans; round drum piers in the water, a rectangular column on each and a cap under the deck. L long and W wide (the sim stretches it along y to its span and across x to its tracks); its top DECK_TOP below the rail foot, where the ballast lies on it.",
+    "_": "A creek's bridge, after the maintainer's photo of the Bhayander bridge over Vasai creek: a concrete deck carrying two tracks on ballast, painted pale grey-blue, white pipe railings along both edges, a concrete walkway WALKWAY wide (its top WALKWAY_TOP from the rail foot) inside each, between the railing and the ballast (cab ride over Vasai creek), long spans; round drum piers in the water, a rectangular column on each and a cap under the deck. L long and W wide (the sim stretches it along y to its span and across x to its tracks); its top DECK_TOP below the rail foot, where the ballast lies on it.",
     "L": 30.5,
-    "W": 11.0,
+    "W": 14.0,
     "DEPTH": 2.0,
     "DECK_TOP": -0.63,
     "SOFFIT_IN": 0.8,
@@ -62,6 +62,8 @@
       0.35,
       0.3
     ],
+    "WALKWAY": 1.9,
+    "WALKWAY_TOP": -0.15,
     "RAIL_H": 1.1,
     "POST": 2.0,
     "POST_D": 0.06,
