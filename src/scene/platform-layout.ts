@@ -90,6 +90,8 @@ export interface Placement {
   paint?: Record<string, string>
   /** Where its standing height is read, when not at (x, z): a bridge's pieces all stand at one level. */
   ground?: Pt
+  /** Stands on the ground under its own spot (the street), not at the platform's height. */
+  onGround?: boolean
   /** A board hung over one side: that side's edge beside it, and the outward unit vector (which Lines it serves, board-rows.ts). */
   beside?: { at: Pt; out: Pt }
 }

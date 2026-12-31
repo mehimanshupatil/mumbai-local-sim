@@ -226,7 +226,7 @@ const facingYaw = (v: Pt) => Math.atan2(-v[1], v[0])
  * foot facing across it; the entrance indicator across from them. None without
  * the office.
  */
-function entrance(foot: Pt, d: Pt, stairW: number, equip: StationKitInfo, rails: RailIndex, ground?: Pt, platforms: Pt[][] = []) {
+function entrance(foot: Pt, d: Pt, stairW: number, equip: StationKitInfo, rails: RailIndex, ground?: Pt, platforms: Pt[][] = [], onRoad?: (p: Pt) => boolean) {
   const P = equip.place
   const n = right(d)
   const at = (u: number, v: number): Pt => [foot[0] + d[0] * u + n[0] * v, foot[1] + d[1] * u + n[1] * v]
@@ -257,7 +257,8 @@ function entrance(foot: Pt, d: Pt, stairW: number, equip: StationKitInfo, rails:
     placements.push({ piece: 'entrance-indicator', x: ind[0], z: ind[1], yaw: facingYaw(n), scaleX: 1, ...(ground && { ground }) })
     outlines.push(indOutline)
   }
-  placements.push(...hawkers(at, n, side, equip, ok, outlines, ground))
+  // The hawkers off the streets' roads and footpaths, which the city lays above the ground.
+  placements.push(...hawkers(at, n, side, equip, (o) => ok(o) && !(onRoad && o.some(onRoad)), outlines))
   return { placements, office, outlines }
 }
 
@@ -271,9 +272,10 @@ function overlaps(a: Pt[], b: Pt[]): boolean {
  * The hawkers along both sides of an entrance's way in, past its machines and
  * indicator: handcarts, spreads and tarp stalls, each facing the way in, a
  * number and kinds and colours by the entrance's hash, each kept clear (`ok`)
- * and off every footprint already there, which it joins.
+ * and off every footprint already there, which it joins; on the street's
+ * ground under its own spot (`onGround`), not at the platform's height.
  */
-function hawkers(at: (u: number, v: number) => Pt, n: Pt, side: number, equip: StationKitInfo, ok: (o: Pt[]) => boolean, outlines: Pt[][], ground?: Pt): Placement[] {
+function hawkers(at: (u: number, v: number) => Pt, n: Pt, side: number, equip: StationKitInfo, ok: (o: Pt[]) => boolean, outlines: Pt[][]): Placement[] {
   const H = equip.hawkers
   const P = equip.place
   if (!H || !P.HAWKERS) return []
@@ -299,7 +301,7 @@ function hawkers(at: (u: number, v: number) => Pt, n: Pt, side: number, equip: S
     const outline = box(c, face, across / 2, along / 2)
     if (!ok(outline) || outlines.some((o) => overlaps(o, outline))) continue
     const paint: Record<string, string> = { hk_tarp: H.tarps[Math.floor(next() * H.tarps.length)], hk_cloth: H.cloths[Math.floor(next() * H.cloths.length)] }
-    out.push({ piece, x: c[0], z: c[1], yaw: facingYaw(face), scaleX: 1, paint, ...(ground && { ground }) })
+    out.push({ piece, x: c[0], z: c[1], yaw: facingYaw(face), scaleX: 1, paint, onGround: true })
     outlines.push(outline)
   }
   return out
@@ -327,7 +329,7 @@ function sAt(sp: Sample[], p: Pt): number {
 }
 
 /** One bridge across a Station's platforms: its pieces, and what it keeps clear on them. */
-export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: FobKitInfo, rails: RailIndex, equip?: StationKitInfo): BridgeDressing | null {
+export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: FobKitInfo, rails: RailIndex, equip?: StationKitInfo, onRoad?: (p: Pt) => boolean): BridgeDressing | null {
   const { o, b } = line
   const P = kit.place
   const cache = new Map<Pt[], Sample[]>()
@@ -472,7 +474,7 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
       out.push({ piece: 'fob-stair', x: w.top[0], z: w.top[1], yaw: yawOf(w.d), scaleX: 1, ground: mid })
       stairs.push({ foot, top: w.top, platform: -1 })
       if (equip) {
-        const e = entrance(foot, w.d, sw, equip, rails, mid, platforms.map((q) => q.ring))
+        const e = entrance(foot, w.d, sw, equip, rails, mid, platforms.map((q) => q.ring), onRoad)
         if (e) {
           out.push(...e.placements)
           entrances.push({ office: e.office, outlines: e.outlines })
@@ -485,14 +487,14 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
 }
 
 /** Every Station's bridges, placed: from OSM's footbridges (footbridgeWays) and the platforms. */
-export function stationBridges(platforms: Platformish[], rails: Pt[][], ways: Pt[][], kit: FobKitInfo, equip?: StationKitInfo): { line: BridgeLine; dressing: BridgeDressing }[] {
+export function stationBridges(platforms: Platformish[], rails: Pt[][], ways: Pt[][], kit: FobKitInfo, equip?: StationKitInfo, onRoad?: (p: Pt) => boolean): { line: BridgeLine; dressing: BridgeDressing }[] {
   const index = new RailIndex(rails)
   const out: { line: BridgeLine; dressing: BridgeDressing }[] = []
   for (const line of bridgeLines(platforms, ways, kit.place)) {
-    const dressing = dressBridge(line, platforms, kit, index, equip)
+    const dressing = dressBridge(line, platforms, kit, index, equip, onRoad)
     if (dressing) out.push({ line, dressing })
   }
-  if (equip) for (const b of out) if (!out.some((o) => o.line.stationId === b.line.stationId && o.dressing.entrances.length)) streetEntrance(b, out, platforms, index, equip)
+  if (equip) for (const b of out) if (!out.some((o) => o.line.stationId === b.line.stationId && o.dressing.entrances.length)) streetEntrance(b, out, platforms, index, equip, onRoad)
   return out
 }
 
@@ -502,7 +504,7 @@ export function stationBridges(platforms: Platformish[], rails: Pt[][], ways: Pt
  * platform's back edge, on the street, the office facing the platform; failing
  * that, past the end of a platform where its tracks end (a terminus's concourse).
  */
-function streetEntrance(first: { line: BridgeLine; dressing: BridgeDressing }, all: { line: BridgeLine; dressing: BridgeDressing }[], platforms: Platformish[], rails: RailIndex, equip: StationKitInfo) {
+function streetEntrance(first: { line: BridgeLine; dressing: BridgeDressing }, all: { line: BridgeLine; dressing: BridgeDressing }[], platforms: Platformish[], rails: RailIndex, equip: StationKitInfo, onRoad?: (p: Pt) => boolean) {
   const rings = platforms.map((p) => p.ring)
   for (const b of all) {
     if (b.line.stationId !== first.line.stationId) continue
@@ -517,7 +519,7 @@ function streetEntrance(first: { line: BridgeLine; dressing: BridgeDressing }, a
       const r = right(q.d)
       const back: Pt = [-r[0] * facing[0], -r[1] * facing[0]]
       const edge: Pt = [q.c[0] + back[0] * (q.w / 2), q.c[1] + back[1] * (q.w / 2)]
-      const e = entrance(edge, back, 0, equip, rails, undefined, rings)
+      const e = entrance(edge, back, 0, equip, rails, undefined, rings, onRoad)
       if (!e) continue
       b.dressing.placements.push(...e.placements)
       b.dressing.entrances.push({ office: e.office, outlines: e.outlines })
@@ -531,7 +533,7 @@ function streetEntrance(first: { line: BridgeLine; dressing: BridgeDressing }, a
     for (const q of [sp[0], sp[sp.length - 1]]) {
       const out: Pt = q === sp[0] ? [-q.d[0], -q.d[1]] : q.d
       const edge: Pt = [q.c[0] + out[0] * 1.5, q.c[1] + out[1] * 1.5]
-      const e = entrance(edge, out, 0, equip, rails, undefined, rings)
+      const e = entrance(edge, out, 0, equip, rails, undefined, rings, onRoad)
       if (!e) continue
       first.dressing.placements.push(...e.placements)
       first.dressing.entrances.push({ office: e.office, outlines: e.outlines })

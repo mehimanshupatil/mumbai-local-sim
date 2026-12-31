@@ -530,7 +530,7 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
   // A train shed over the tracks between its platforms, at the Stations that have one.
   if (shed === 'arch' && k.kit.shed) placements.push(...trainSheds(rings, shed, k.kit.shed, k.kit.platform.CANOPY_SHARE, decks))
   const top = (x: number, z: number) => heightfield.railY(x, z) + PLATFORM_H
-  for (const o of placeKit(k, placements, top, bands)) group.add(o)
+  for (const o of placeKit(k, placements, top, bands, heightfield.groundY)) group.add(o)
   const equipment = new Set<string>(STATION_PIECES)
   s.equipment = placements.filter((p) => equipment.has(p.piece)).map(({ piece, x, z }) => ({ piece, x, z }))
   s.placements = placements
@@ -555,7 +555,7 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
 }
 
 /** Every placement as instanced meshes, standing on `top`; the floor bands as one ribbon. */
-export function placeKit(k: Kitset, placements: Placement[], top: (x: number, z: number) => number, bands: FloorBand[] = []): Mesh[] {
+export function placeKit(k: Kitset, placements: Placement[], top: (x: number, z: number) => number, bands: FloorBand[] = [], ground: (x: number, z: number) => number = top): Mesh[] {
   const out: Mesh[] = []
   const byPiece = new Map<string, Placement[]>()
   for (const p of placements) byPiece.set(p.piece, [...(byPiece.get(p.piece) ?? []), p])
@@ -569,7 +569,7 @@ export function placeKit(k: Kitset, placements: Placement[], top: (x: number, z:
       const tiles = part.face ? new Float32Array(list.length * 2) : null
       const atlas = part.face ? (k.faces[FACE_ATLAS[part.face].atlas] as Atlas) : null
       list.forEach((p, i) => {
-        at.set(p.x, p.ground ? top(p.ground[0], p.ground[1]) : top(p.x, p.z), p.z)
+        at.set(p.x, p.onGround ? ground(p.x, p.z) : p.ground ? top(p.ground[0], p.ground[1]) : top(p.x, p.z), p.z)
         q.setFromAxisAngle(UP, p.yaw)
         sc.set(p.scaleX, 1, 1)
         m.compose(at, q, sc).multiply(part.own)

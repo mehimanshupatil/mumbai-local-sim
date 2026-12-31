@@ -21,6 +21,7 @@ import {
   platformOutlines,
   osmRails,
   isBridge,
+  streetCover,
   type Crossing,
   type PlatformOutline,
 } from './railway-context'
@@ -63,7 +64,7 @@ export interface RailwayContextData {
 
 /** The OSM railway layers, loaded once and turned into scene geometry. */
 export function useRailwayContext(network: NetworkData, projection: Projection): RailwayContextData | null {
-  const [layers, setLayers] = useState<{ railway: ContextCollection; water: ContextCollection; footbridges: ContextCollection | null; fobKit: FobKitInfo | null; stationKit: StationKitInfo | null } | null>(null)
+  const [layers, setLayers] = useState<{ railway: ContextCollection; water: ContextCollection; footbridges: ContextCollection | null; fobKit: FobKitInfo | null; stationKit: StationKitInfo | null; roads: ContextCollection | null; buildings: ContextCollection | null } | null>(null)
   useEffect(() => {
     let cancelled = false
     // The bridges are extras: without their layer or kit, the platforms stand without them.
@@ -90,9 +91,11 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
         }),
         'the station equipment kit',
       ),
+      optional(loadContextLayer('roads'), 'the roads'),
+      optional(loadContextLayer('buildings'), 'the buildings'),
     ])
-      .then(([railway, water, footbridges, fobKit, stationKit]) => {
-        if (!cancelled) setLayers({ railway, water, footbridges, fobKit, stationKit })
+      .then(([railway, water, footbridges, fobKit, stationKit, roads, buildings]) => {
+        if (!cancelled) setLayers({ railway, water, footbridges, fobKit, stationKit, roads, buildings })
       })
       .catch((err) => console.error('railway context failed to load, the running Tracks stand alone:', err))
     return () => {
@@ -108,7 +111,7 @@ export function useRailwayContext(network: NetworkData, projection: Projection):
       rails,
       // The rails on solid ground: a bridge's own deck carries the rest (#122), no ballast under it.
       groundRails: osmRails(layers.railway, projection, (t) => !isBridge(t)),
-      bridges: layers.footbridges && layers.fobKit ? stationBridges(platforms, rails, footbridgeWays(layers.footbridges, projection), layers.fobKit, layers.stationKit ?? undefined) : [],
+      bridges: layers.footbridges && layers.fobKit ? stationBridges(platforms, rails, footbridgeWays(layers.footbridges, projection), layers.fobKit, layers.stationKit ?? undefined, layers.roads ? streetCover(layers.roads, projection, layers.buildings ?? undefined) : undefined) : [],
       fobKit: layers.fobKit,
       platforms,
       crossings: crossings(layers.railway, layers.water, projection, locate),
