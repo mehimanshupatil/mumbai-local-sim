@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BufferAttribute,
   BufferGeometry,
+  DoubleSide,
   Group,
   InstancedMesh,
   Matrix4,
@@ -24,7 +25,7 @@ import { network, trackLayout } from '../app-data'
 import { areaRings, roadWidth } from './city-geometry'
 import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
-import { linesideEquipment, type Bay, type Equipment, type EquipmentInput, type EquipmentPlace, type Spot } from './lineside-equipment'
+import { linesideEquipment, TUFT_CLUMP, TUFT_CLUMP_R, TUFT_KINDS, type Bay, type Equipment, type EquipmentInput, type EquipmentPlace, type Spot, type Tuft } from './lineside-equipment'
 import { BED_DEPTH_M, type Pt } from './lineside-place'
 import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
 import type { Projection } from './projection'
@@ -32,10 +33,13 @@ import type { Crossing } from './railway-context'
 import type { TrainTrack } from './track-geometry'
 
 const base = import.meta.env.BASE_URL
-const PIECES = ['relay-hut', 'location-box', 'wall-precast', 'wall-brick', 'fence', 'palisade', 'railing'] as const
+const PIECES = ['relay-hut', 'location-box', 'wall-precast', 'wall-brick', 'fence', 'palisade', 'railing', ...TUFT_KINDS] as const
 type Piece = (typeof PIECES)[number]
 const TILE_M = 1000
 const NEAR_M = 1200
+/** The tufts of grass: small tiles, drawn only close by, where a tuft is more than a speck. */
+const TUFT_TILE_M = 250
+const TUFT_NEAR_M = 320
 /** A road counts as under a spot this far beyond its edge. */
 const ROAD_MARGIN_M = 1.5
 
@@ -64,6 +68,8 @@ function parts(root: Object3D): Part[] {
     const material = (o.material as MeshStandardMaterial).clone()
     // No environment map to shine with: metal reads black.
     material.metalness = Math.min(material.metalness, 0.15)
+    // A tuft's blades are single faces, seen from either side.
+    if ((TUFT_KINDS as readonly string[]).includes(material.name)) material.side = DoubleSide
     out.push({ geometry: o.geometry, material, own: new Matrix4().copy(inv).multiply(o.matrixWorld) })
   })
   return out
@@ -175,6 +181,32 @@ function bayMeshes(
   return out
 }
 
+/** One tile's tufts, an instanced mesh per kind, each turned about its foot and sized. */
+function tuftMeshes(ld: Loaded, tufts: Tuft[], ground: (x: number, z: number) => number, bed: (x: number, z: number) => number): InstancedMesh[] {
+  return TUFT_KINDS.flatMap((kind, i) => {
+    const list = tufts.filter((t) => t.kind === i)
+    return instanced(
+      (ld.parts.get(kind) ?? []).map((part) => ({
+        part,
+        matrices: list.flatMap((t) =>
+          Array.from({ length: TUFT_CLUMP }, (_, j) => {
+            // Spread round the clump's spot by its own turn, each a little smaller than the last.
+            const a = t.turn + (j * Math.PI * 2) / TUFT_CLUMP
+            const r = j ? TUFT_CLUMP_R * (0.45 + 0.5 * ((t.size * 7.3 * j) % 1)) : 0
+            const x = t.x + Math.cos(a) * r
+            const z = t.z + Math.sin(a) * r
+            return m4
+              .compose(pos.set(x, (t.bed ? bed : ground)(x, z), z), q.setFromAxisAngle(UP, a * 1.7), scale.setScalar(t.size * (1 - 0.15 * j)))
+              .clone()
+              .multiply(part.own)
+          }),
+        ),
+      })),
+      `lineside:${kind}`,
+    )
+  })
+}
+
 /** The troughs crossing one tile, swept as a box section on the ballast. */
 function troughGeometry(runs: Pt[][], t: Kit['trough'], railY: (x: number, z: number) => number): BufferGeometry | null {
   const P: number[] = []
@@ -269,6 +301,22 @@ export function LinesideEquipment({
     [loaded, tiles, heightfield, troughMaterial, bed],
   )
   const built = useNearTiles(root, tiles?.keys ?? null, build, TILE_M, NEAR_M, 'lineside')
+
+  const tuftRoot = useMemo(() => new Group(), [])
+  const tuftTiles = useMemo(() => (loaded ? byTile(loaded.equipment.tufts, (t) => [t.x, t.z], TUFT_TILE_M) : null), [loaded])
+  const tuftKeys = useMemo(() => (tuftTiles ? new Set(tuftTiles.keys()) : null), [tuftTiles])
+  const buildTufts = useCallback(
+    (k: string) => {
+      const g = new Group()
+      g.name = `lineside-tufts:${k}`
+      // Small and many: they take the sun's shadows but cast none worth their cost.
+      g.userData.noCast = true
+      if (loaded && tuftTiles) for (const m of tuftMeshes(loaded, tuftTiles.get(k) ?? [], heightfield.groundY, bed)) g.add(m)
+      return g
+    },
+    [loaded, tuftTiles, heightfield, bed],
+  )
+  const tuftsBuilt = useNearTiles(tuftRoot, tuftKeys, buildTufts, TUFT_TILE_M, TUFT_NEAR_M, 'lineside-tufts')
   useEffect(() => {
     if (!loaded || !import.meta.env.DEV) return
     ;(window as unknown as { lineside?: unknown }).lineside = {
@@ -277,15 +325,20 @@ export function LinesideEquipment({
       bays: loaded.equipment.bays,
       railings: loaded.equipment.railings,
       troughs: loaded.equipment.troughs,
+      tufts: loaded.equipment.tufts,
       get built() {
         return [...built.current.keys()]
       },
+      get tuftsBuilt() {
+        return [...tuftsBuilt.current.keys()]
+      },
     }
-  }, [loaded, built])
+  }, [loaded, built, tuftsBuilt])
 
   return (
     <>
       <primitive object={root} />
+      <primitive object={tuftRoot} />
       {fixed.map((m) => (
         <primitive key={m.uuid} object={m} />
       ))}

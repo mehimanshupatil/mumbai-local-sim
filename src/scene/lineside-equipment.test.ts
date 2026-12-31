@@ -150,4 +150,19 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
       }
     }
   })
+  it('grows tufts of grass along the whole line, past the ballast, off platforms, roads and buildings', () => {
+    // A clump every few metres of the 60 km, both sides, the patches left bare aside.
+    expect(eq.tufts.length).toBeGreaterThan((2 * end) / 3)
+    const kinds = [0, 1, 2].map((k) => eq.tufts.filter((t) => t.kind === k).length)
+    expect(kinds[0]).toBeGreaterThan(kinds[1] + kinds[2])
+    const plats = new AreaIndex(platforms)
+    // Every thousandth: a whole-Route sweep is too slow for each.
+    for (const t of eq.tufts.filter((_, i) => i % 1000 === 0)) {
+      const p: Pt = [t.x, t.z]
+      expect(railIndex.nearest(p)).toBeGreaterThanOrEqual(P.TUFT_CLEAR)
+      expect(plats.contains(p)).toBe(false)
+      expect(road.covers(p)).toBe(false)
+      expect(built.contains(p)).toBe(false)
+    }
+  })
 })

@@ -30,6 +30,18 @@
   "palisade": {
    "length": 2.5,
    "height": 2.0
+  },
+  "tuft-dry": {
+   "length": 0.32,
+   "height": 0.5
+  },
+  "tuft-green": {
+   "length": 0.32,
+   "height": 0.42
+  },
+  "tuft-tall": {
+   "length": 0.32,
+   "height": 0.95
   }
  },
  "place": {
@@ -46,7 +58,13 @@
   "RAILING_GAP": 4.0,
   "RAILING_GAP_MAX": 7.5,
   "RAILING_REACH": 330,
-  "RAILING_CLEAR": 2.0
+  "RAILING_CLEAR": 2.0,
+  "TUFT_STEP": 0.8,
+  "TUFT_CLEAR": 3.0,
+  "TUFT_REACH": 7.0,
+  "TUFT_GAP_MIN": 9.0,
+  "TUFT_PATCH": 30,
+  "TUFT_COVER": 0.7
  },
  "trough": {
   "w": 0.45,

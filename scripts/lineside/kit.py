@@ -9,8 +9,9 @@
 # little along y to meet the next.
 #
 # Pieces: relay-hut, location-box, trough (2 m of the section the sim sweeps),
-# wall-precast, wall-brick, fence, railing (between tracks).
-import bpy, bmesh, json, math, os, sys
+# wall-precast, wall-brick, fence, railing (between tracks), and grass tufts
+# (tuft-dry, tuft-green, tuft-tall) centred on their foot.
+import bpy, bmesh, json, math, os, random, sys
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:]
@@ -49,6 +50,8 @@ mat('iron', '4a4844', 0.6, 0.5)
 mat('railing', '35302c', 0.6, 0.4)
 mat('palisade', '7a3e3a', 0.7, 0.3)    # faded maroon paint on steel
 mat('grime', '6e695f', 0.95)          # the wet, dirty foot of a wall (#156)
+for _k, _t in L['TUFT']['KINDS'].items():
+    mat(_k, _t['COLOUR'], 0.9)
 mat('glass', '2a3033', 0.2)   # painted steel, dark brown-black, weathered
 
 class Build:
@@ -94,6 +97,14 @@ class Build:
             me = bpy.data.meshes.new(f'{name}:{m}')
             bm.to_mesh(me)
             bm.free()
+            soft = getattr(self, 'soft', None)
+            if soft and len(soft) == len(me.polygons):
+                # Soft normals for a tuft: each blade's own, mostly up (glTF keeps them).
+                ns = []
+                for poly in me.polygons:
+                    n = Vector(soft[poly.index][1]).normalized()
+                    ns.extend([n] * poly.loop_total)
+                me.normals_split_custom_set(ns)
             me.materials.append(MATS[m])
             o = bpy.data.objects.new(f'{name}:{m}', me)
             bpy.context.scene.collection.objects.link(o)
@@ -256,6 +267,44 @@ def railing():
     KIT['pieces']['railing'] = {'length': bay, 'height': h}
     return b
 
+
+def tuft(kind):
+    """A tuft of grass: blades from a small disc, each a strip tapering to a point,
+    leaning out and bowing as it rises; shaded soft, its normals mostly up, so it
+    reads as a clump rather than as flat blades."""
+    T = L['TUFT']; K = T['KINDS'][kind]; b = Build()
+    rnd = random.Random(K['SEED'])
+    bm = b.get(kind)
+    soft = []
+    for _ in range(K['BLADES']):
+        r = T['SPREAD'] / 2 * math.sqrt(rnd.random())
+        a = rnd.random() * 2 * math.pi
+        x0, y0 = r * math.cos(a), r * math.sin(a)
+        h = rnd.uniform(*K['H'])
+        out = a + rnd.uniform(-0.6, 0.6)
+        ox, oy = math.cos(out), math.sin(out)
+        lean = T['LEAN'] * h * rnd.uniform(0.5, 1.3)
+        face = out + math.pi / 2 + rnd.uniform(-0.5, 0.5)
+        fx, fy = math.cos(face), math.sin(face)
+        w = T['W'] * rnd.uniform(0.7, 1.3)
+        rows = []
+        for i, t in enumerate((0.0, 0.45, 0.8, 1.0)):
+            cx = x0 + ox * lean * t * t
+            cy = y0 + oy * lean * t * t
+            z = h * t * (1 - 0.15 * t)
+            hw = w / 2 * (1 - t)
+            if t < 1:
+                rows.append((bm.verts.new((cx - fx * hw, cy - fy * hw, z)), bm.verts.new((cx + fx * hw, cy + fy * hw, z))))
+            else:
+                rows.append((bm.verts.new((cx, cy, z)),))
+        for i in range(len(rows) - 1):
+            lo, hi = rows[i], rows[i + 1]
+            f = bm.faces.new((lo[0], lo[1], hi[1], hi[0]) if len(hi) == 2 else (lo[0], lo[1], hi[0]))
+            soft.append((f, (ox * 0.35, oy * 0.35, 1.0)))
+    b.soft = soft
+    KIT['pieces'][kind] = {'length': T['SPREAD'], 'height': max(K['H'])}
+    return b
+
 def export(name, build):
     for o in list(bpy.context.scene.collection.objects):
         bpy.data.objects.remove(o)
@@ -301,7 +350,8 @@ def preview(name, objs):
     bpy.ops.render.render(write_still=True)
 
 pieces = [('relay-hut', relay_hut), ('location-box', location_box), ('trough', trough),
-          ('wall-precast', wall_precast), ('wall-brick', wall_brick), ('fence', fence), ('palisade', palisade), ('railing', railing)]
+          ('wall-precast', wall_precast), ('wall-brick', wall_brick), ('fence', fence), ('palisade', palisade), ('railing', railing),
+          ('tuft-dry', lambda: tuft('tuft-dry')), ('tuft-green', lambda: tuft('tuft-green')), ('tuft-tall', lambda: tuft('tuft-tall'))]
 only = argv[2:] if len(argv) > 2 else None
 for name, make in pieces:
     if only and name not in only:

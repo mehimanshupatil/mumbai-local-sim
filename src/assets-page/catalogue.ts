@@ -280,6 +280,9 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       kit('lineside', 'wall-brick', 'Wall, brick', [['Bay', m(LS.WALL.BAY)], ['Height', m(LS.WALL.BRICK.H)]]),
       kit('lineside', 'fence', 'Fence', [['Bay', m(LS.FENCE.BAY)], ['Height', m(LS.FENCE.H)], ['Strands', String(LS.FENCE.STRANDS)], ['Where', 'north of Virar']]),
       kit('lineside', 'railing', 'Railing between tracks', [['Bay', m(LS.RAILING.BAY)], ['Height', m(LS.RAILING.H)], ['Bars', `every ${mm(LS.RAILING.PITCH)}`], ['Where', `between neighbouring tracks at every station, ${LS.PLACE.RAILING_REACH} m each way`]]),
+      kit('lineside', 'tuft-dry', 'Dry grass tuft', [['Blades', String(LS.TUFT.KINDS['tuft-dry'].BLADES)], ['Height', `${m(LS.TUFT.KINDS['tuft-dry'].H[0])} to ${m(LS.TUFT.KINDS['tuft-dry'].H[1])}`], ['Where', `in patches along both cesses, ${m(LS.PLACE.TUFT_CLEAR)} or more from a rail, and between tracks ${m(LS.PLACE.TUFT_GAP_MIN)} or more apart`]]),
+      kit('lineside', 'tuft-green', 'Green grass tuft', [['Blades', String(LS.TUFT.KINDS['tuft-green'].BLADES)], ['Height', `${m(LS.TUFT.KINDS['tuft-green'].H[0])} to ${m(LS.TUFT.KINDS['tuft-green'].H[1])}`]]),
+      kit('lineside', 'tuft-tall', 'Tall dry stems', [['Blades', String(LS.TUFT.KINDS['tuft-tall'].BLADES)], ['Height', `${m(LS.TUFT.KINDS['tuft-tall'].H[0])} to ${m(LS.TUFT.KINDS['tuft-tall'].H[1])}`]]),
     ],
   },
   {
