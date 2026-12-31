@@ -91,7 +91,7 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
     }
   })
 
-  it('stands what the cab ride saw where it saw it, from Churchgate to Khar Road', () => {
+  it('stands what the cab ride saw where it saw it, from Churchgate to Andheri', () => {
     const at = (b: (typeof eq.bays)[number]) => {
       const p = projectOnTrack(track, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2)
       return { c: p.alongM / track.scale, side: p.lateralM > 0 ? 'east' : 'west' }
