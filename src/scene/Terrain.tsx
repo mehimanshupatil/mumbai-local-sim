@@ -1,33 +1,39 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BufferAttribute, BufferGeometry, Color, Vector2, Vector4, type WebGLProgramParametersWithUniforms, MathUtils } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Vector2, Vector4, type WebGLProgramParametersWithUniforms, MathUtils } from 'three'
 import { SEA_LEVEL_Y } from './config'
 import type { Daylight } from './daylight'
 import { smooth } from './daylight'
 import { TERRAIN_STRIDE, type Heightfield } from './heightfield'
 import type { Projection } from './projection'
+import { FIELDS_M, FIELDS_SIZE, fieldsTile, hinterlandCover, hinterlandHeight } from './hinterland'
 import { WaterMaterial } from './WaterMaterial'
 import { weatherSurface } from './surface-weather'
 import { loadWaterMask, WATER_GLSL, type WaterMask } from './water-mask'
 
 const STRIDE = TERRAIN_STRIDE
+/** How far the sea plane reaches west of the terrain's east edge (and half its north–south span): past the camera's far plane from its highest view. */
+const SEA_REACH_M = 1_500_000
 /**
- * How far the terrain's border ring is extruded outward, flat, at its own
- * edge height and colour. The baked heightfield is a finite ~90x180 km plate,
- * and past its edge the world simply stopped: a pale band of bare sky sat
- * east of the Sahyadris even in the default top-down view, and any tilt
- * turned it into a cliff hanging in mid-air. A skirt continues the land to
- * well past the far plane, where haze finishes the job (see Atmosphere).
+ * The skirt round the plate: rings out from its border, each this far out,
+ * metres, out past the far plane. The baked heightfield is a finite plate, and
+ * past its edge the world simply stopped (a band of bare sky east of the
+ * Sahyadris, a cliff at any tilt); then a flat skirt carried it on, which read
+ * as one green slab to the horizon. Now the rings stand on made-up land
+ * (hinterland.ts), close enough together to draw its hills out to ~130 km,
+ * the haze taking the rest (Atmosphere).
  */
-const SKIRT_M = 400_000
-/**
- * The skirt is two rings, not one: a short blend band, then flat ground all
- * the way out. Carrying each border vertex's own colour across the whole
- * skirt stretches the terrain ramp into 400 km-long stripes fanning off the
- * plate — the horizon read as a smeared copy of the coast rather than as more
- * land. Confining the blend to this first band leaves everything past it a
- * single flat tone with nothing to stretch.
- */
-const SKIRT_BLEND_M = 9_000
+const SKIRT_RINGS_M = [
+  400, 1_000, 2_000, 3_500, 5_000, 7_000, 9_500, 12_000,
+  ...Array.from({ length: 7 }, (_, i) => 14_500 + i * 2_500),
+  // Closer across the outliers and the escarpment, where the hills are steepest.
+  ...Array.from({ length: 52 }, (_, i) => 31_000 + i * 1_000),
+  ...Array.from({ length: 10 }, (_, i) => 85_000 + i * 5_000),
+  140_000, 170_000, 210_000, 260_000, 330_000, 450_000, 700_000, SEA_REACH_M,
+]
+/** How far out the skirt blends from the plate's own edge into the made-up land. */
+const BLEND_M = 12_000
+/** Directions each corner of the plate fans round through, so its wedge of skirt is no coarser than the rest. */
+const CORNER_FAN = 16
 /**
  * Grid cells (about 290 m each at STRIDE 2) over which the plate's colour
  * fades into HORIZON_COLOR at its edge: the heightfield is cropped 10 km round
@@ -36,6 +42,9 @@ const SKIRT_BLEND_M = 9_000
 const EDGE_FADE_CELLS = 12
 /** Distant land: the coastal plain's own green, dulled a little for haze. */
 const HORIZON_COLOR = new Color('#6d7d55')
+/** The made-up land's forest (the escarpment's face and crest) and dry grass (the plateau). */
+const FOREST_COLOR = new Color('#4b5d3a')
+const DRY_COLOR = new Color('#8b8559')
 
 /**
  * Clearance above the sea plane for the whole terrain mesh. The water mask
@@ -130,6 +139,23 @@ bool inPit(vec2 p) {
 }
 `
 
+/**
+ * The made-up land's patchwork, so it isn't one tone under the haze: fields a
+ * few hundred metres across, groves a shade darker, from one read of a tile
+ * (hinterland.ts' fieldsTile) turned off the compass so its repeat doesn't line up
+ * with the coast; its mips fade it out with distance.
+ */
+const FIELDS_GLSL = /* glsl */ `
+  uniform sampler2D uFields;
+  vec3 fields(vec3 col, vec2 p, float far) {
+    vec4 f = texture2D(uFields, mat2(0.94, 0.34, -0.34, 0.94) * p / ${FIELDS_M.toFixed(1)});
+    vec3 dry = col * vec3(1.18, 1.1, 0.86);
+    vec3 c = mix(col, dry, clamp((f.b - 0.5) * 0.9 + 0.15, 0.0, 1.0) * 0.6);
+    c *= 1.0 - (f.r * 0.6 + f.g * 0.4 - 0.5) * 0.28;
+    return mix(col, c, far);
+  }
+`
+
 export function Terrain({
   heightfield,
   projection,
@@ -163,6 +189,16 @@ export function Terrain({
     pitUniforms.uPits.value = list.length
   }, [pits, pitUniforms])
   const corridorGrid = useMemo(() => buildCorridorGrid(corridor), [corridor])
+  const fieldsTexture = useMemo(() => {
+    const t = new DataTexture(fieldsTile(), FIELDS_SIZE, FIELDS_SIZE, RGBAFormat)
+    t.wrapS = t.wrapT = RepeatWrapping
+    t.minFilter = LinearMipmapLinearFilter
+    t.magFilter = LinearFilter
+    t.generateMipmaps = true
+    t.needsUpdate = true
+    return t
+  }, [])
+  useEffect(() => () => fieldsTexture.dispose(), [fieldsTexture])
   const [water, setWater] = useState<WaterMask | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -181,14 +217,16 @@ export function Terrain({
         shader.uniforms.uWater = { value: water.texture }
         shader.uniforms.uWaterBox = { value: water.box }
         Object.assign(shader.uniforms, pitUniforms)
+        shader.uniforms.uFields = { value: fieldsTexture }
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec2 vWaterXZ;')
-          .replace('#include <project_vertex>', '#include <project_vertex>\nvWaterXZ = (modelMatrix * vec4(transformed, 1.0)).xz;')
+          .replace('#include <common>', '#include <common>\nvarying vec2 vWaterXZ;\nattribute float aFar;\nvarying float vFar;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvWaterXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvFar = aFar;')
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\nvarying vec2 vWaterXZ;\n${WATER_GLSL}\n${PIT_GLSL}`)
+          .replace('#include <common>', `#include <common>\nvarying vec2 vWaterXZ;\nvarying float vFar;\n${WATER_GLSL}\n${PIT_GLSL}\n${FIELDS_GLSL}`)
           .replace('void main() {', 'void main() {\n  if (waterAt(vWaterXZ) > 0.5 || inPit(vWaterXZ)) discard;')
+          .replace('#include <color_fragment>', '#include <color_fragment>\n  if (vFar > 0.0) diffuseColor.rgb = fields(diffuseColor.rgb, vWaterXZ, vFar);')
       }),
-    [water, pitUniforms],
+    [water, pitUniforms, fieldsTexture],
   )
 
   const geometry = useMemo(() => {
@@ -198,6 +236,7 @@ export function Terrain({
     const positions = new Float32Array(w * h * 3)
     const colors = new Float32Array(w * h * 3)
     const elevs = new Float32Array(w * h)
+    const farness = new Float32Array(w * h)
     for (let gy = 0; gy < h; gy++) {
       for (let gx = 0; gx < w; gx++) {
         const lon = meta.west + ((gx * STRIDE) / (meta.width - 1)) * (meta.east - meta.west)
@@ -218,7 +257,9 @@ export function Terrain({
         // Toward the plate's edge the land fades to the skirt's flat horizon
         // tone, so the skirt has no edge colours to stretch into stripes.
         const edgeCells = Math.min(gx, w - 1 - gx, gy, h - 1 - gy)
-        c.lerp(HORIZON_COLOR, 1 - smooth(0, EDGE_FADE_CELLS, edgeCells))
+        const fade = 1 - smooth(0, EDGE_FADE_CELLS, edgeCells)
+        c.lerp(HORIZON_COLOR, fade)
+        farness[gy * w + gx] = fade
         colors[i] = c.r
         colors[i + 1] = c.g
         colors[i + 2] = c.b
@@ -229,70 +270,78 @@ export function Terrain({
     const floor = SEA_LEVEL_Y + SHORE_CLEARANCE_Y
     for (let idx = 0; idx < w * h; idx++) positions[idx * 3 + 1] = Math.max(elevs[idx], floor)
 
-    // Border ring, extruded outward from each edge vertex — same height and
-    // colour, so the join is seamless and the land just keeps going.
-    const border: number[] = []
-    for (let gx = 0; gx < w; gx++) border.push(gx)
-    for (let gy = 1; gy < h; gy++) border.push(gy * w + w - 1)
-    for (let gx = w - 2; gx >= 0; gx--) border.push((h - 1) * w + gx)
-    for (let gy = h - 2; gy >= 1; gy--) border.push(gy * w)
-    const ringCount = border.length
-    const skirtPos = new Float32Array((w * h + ringCount * 2) * 3)
-    const skirtCol = new Float32Array((w * h + ringCount * 2) * 3)
+    // The skirt: rings extruded outward from the plate's border, out to
+    // SEA_REACH_M, standing on the made-up land beyond the map (hinterland.ts) and
+    // blending into it from the plate's own edge over BLEND_M, so the map
+    // carries on as land: east, the coastal hills, the Sahyadri escarpment and
+    // the plateau into the haze. Each border vertex goes straight out of its
+    // edge, and each corner fans round through CORNER_FAN directions, so no
+    // triangle out there is wider than the hills it draws.
+    type Spoke = { idx: number; ox: number; oz: number }
+    const spokes: Spoke[] = []
+    const fan = (idx: number, from: number, to: number) => {
+      for (let f = 0; f <= CORNER_FAN; f++) {
+        const a = from + ((to - from) * f) / CORNER_FAN
+        spokes.push({ idx, ox: Math.cos(a), oz: Math.sin(a) })
+      }
+    }
+    // Clockwise in x/z (x east, z south): the north edge west to east, the east edge north to south, and so on.
+    const NORTH = -Math.PI / 2
+    const EAST = 0
+    const SOUTH = Math.PI / 2
+    const WEST = Math.PI
+    fan(0, WEST - Math.PI * 2, NORTH)
+    for (let gx = 1; gx < w - 1; gx++) spokes.push({ idx: gx, ox: 0, oz: -1 })
+    fan(w - 1, NORTH, EAST)
+    for (let gy = 1; gy < h - 1; gy++) spokes.push({ idx: gy * w + w - 1, ox: 1, oz: 0 })
+    fan(h * w - 1, EAST, SOUTH)
+    for (let gx = w - 2; gx >= 1; gx--) spokes.push({ idx: (h - 1) * w + gx, ox: 0, oz: 1 })
+    fan((h - 1) * w, SOUTH, WEST)
+    for (let gy = h - 2; gy >= 1; gy--) spokes.push({ idx: gy * w, ox: -1, oz: 0 })
+    const ringCount = spokes.length
+    const rings = SKIRT_RINGS_M.length
+    const total = w * h + ringCount * rings
+    const skirtPos = new Float32Array(total * 3)
+    const skirtCol = new Float32Array(total * 3)
+    const far = new Float32Array(total)
     skirtPos.set(positions)
     skirtCol.set(colors)
-    // The edge's heights, averaged along it: each border vertex's own height
-    // shades its strip of the blend band differently, and on a hilly edge
-    // that reads as stripes fanning off the plate.
+    far.set(farness)
+    // The edge's heights, averaged along it, for the first few kilometres out:
+    // each border vertex's own height carried out shades its strip differently,
+    // and on a hilly edge that reads as stripes fanning off the plate.
     const EDGE_SMOOTH = 16
-    const edgeHeights = border.map((idx) => positions[idx * 3 + 1])
+    const edgeHeights = spokes.map((sp) => positions[sp.idx * 3 + 1])
     const smoothEdge = edgeHeights.map((_, j) => {
       let sum = 0
       for (let d = -EDGE_SMOOTH; d <= EDGE_SMOOTH; d++) sum += edgeHeights[(j + d + ringCount) % ringCount]
       return sum / (2 * EDGE_SMOOTH + 1)
     })
-    border.forEach((idx, j) => {
-      const x = positions[idx * 3]
-      const z = positions[idx * 3 + 2]
-      // Straight out of the edge this vertex sits on — corners, which are on
-      // two edges at once, go diagonally. Extruding radially from the plate's
-      // centre instead fans the whole ring into a starburst of long thin
-      // triangles at wildly different heights, which is exactly what it looks
-      // like on screen.
-      const gx = idx % w
-      const gy = (idx / w) | 0
-      const sx = gx === 0 ? -1 : gx === w - 1 ? 1 : 0
-      const sz = gy === 0 ? -1 : gy === h - 1 ? 1 : 0
-      const len = Math.hypot(sx, sz) || 1
-      // x follows gx (west to east), z follows gy (north to south).
-      const ox = (sx / len)
-      const oz = (sz / len)
-      // Tapered down to flat: the border can be 600 m of Sahyadri ridge, and
-      // holding that height for 400 km reads as one impossible plateau
-      // filling the eastern sky.
-      const edgeY = smoothEdge[j]
-      // Ring 1 keeps a fraction of the edge's own height so the blend band
-      // still falls away from the Sahyadris rather than shearing off them;
-      // ring 2 is dead flat, because any per-vertex height out there varies
-      // the shading and puts the stretch marks straight back in, colour or
-      // no colour.
-      for (const [ring, outM, y] of [
-        [0, SKIRT_BLEND_M, edgeY * 0.55],
-        [1, SKIRT_M, 0],
-      ] as const) {
+    const eastEdgeX = Math.max(positions[(w - 1) * 3], positions[(h * w - 1) * 3])
+    const c = new Color()
+    spokes.forEach((sp, j) => {
+      const x0 = positions[sp.idx * 3]
+      const z0 = positions[sp.idx * 3 + 2]
+      SKIRT_RINGS_M.forEach((d, ring) => {
+        const x = x0 + sp.ox * d
+        const z = z0 + sp.oz * d
+        const edgeY = MathUtils.lerp(edgeHeights[j], smoothEdge[j], MathUtils.smoothstep(d, 0, 3_000))
+        const t = MathUtils.smootherstep(d, 0, BLEND_M)
         const o = (w * h + ring * ringCount + j) * 3
-        skirtPos[o] = x + ox * outM
-        skirtPos[o + 1] = y
-        skirtPos[o + 2] = z + oz * outM
-        // Both rings are the flat horizon tone; only the band between the
-        // plate's own edge and the first ring carries any gradient at all.
-        skirtCol[o] = HORIZON_COLOR.r
-        skirtCol[o + 1] = HORIZON_COLOR.g
-        skirtCol[o + 2] = HORIZON_COLOR.b
-      }
+        skirtPos[o] = x
+        skirtPos[o + 1] = Math.max(floor, MathUtils.lerp(edgeY, hinterlandHeight(x, z, eastEdgeX), t))
+        skirtPos[o + 2] = z
+        const cover = hinterlandCover(x, z, eastEdgeX)
+        c.copy(HORIZON_COLOR).lerp(DRY_COLOR, cover.dry).lerp(FOREST_COLOR, cover.forest)
+        c.lerp(HORIZON_COLOR, 1 - t)
+        skirtCol[o] = c.r
+        skirtCol[o + 1] = c.g
+        skirtCol[o + 2] = c.b
+        far[o / 3] = 1
+      })
     })
 
-    const index = new Uint32Array((w - 1) * (h - 1) * 6 + ringCount * 12)
+    const index = new Uint32Array((w - 1) * (h - 1) * 6 + ringCount * rings * 6)
     let k = 0
     for (let gy = 0; gy < h - 1; gy++) {
       for (let gx = 0; gx < w - 1; gx++) {
@@ -308,14 +357,15 @@ export function Terrain({
         index[k++] = d
       }
     }
-    // Wound the opposite way round from the grid quads above: the ring walks
+    // Wound the opposite way round from the grid quads above: the rings walk
     // the border clockwise in x/z, so the grid's own order would face these
-    // downward and cull them.
-    for (let ring = 0; ring < 2; ring++) {
+    // downward and cull them. A corner's fan shares its inner vertex, so one
+    // of each of its quads' triangles is empty, which costs nothing.
+    for (let ring = 0; ring < rings; ring++) {
       for (let j = 0; j < ringCount; j++) {
         const j2 = (j + 1) % ringCount
-        const inner = ring === 0 ? border[j] : w * h + j
-        const inner2 = ring === 0 ? border[j2] : w * h + j2
+        const inner = ring === 0 ? spokes[j].idx : w * h + (ring - 1) * ringCount + j
+        const inner2 = ring === 0 ? spokes[j2].idx : w * h + (ring - 1) * ringCount + j2
         const outer = w * h + ring * ringCount + j
         const outer2 = w * h + ring * ringCount + j2
         index[k++] = inner
@@ -329,6 +379,7 @@ export function Terrain({
     const geo = new BufferGeometry()
     geo.setAttribute('position', new BufferAttribute(skirtPos, 3))
     geo.setAttribute('color', new BufferAttribute(skirtCol, 3))
+    geo.setAttribute('aFar', new BufferAttribute(far, 1))
     geo.setIndex(new BufferAttribute(index, 1))
     geo.computeVertexNormals()
     return geo
@@ -337,15 +388,12 @@ export function Terrain({
   const sea = useMemo(() => {
     const [wx, nz] = projection.toScene([heightfield.meta.west, heightfield.meta.north])
     const [ex, sz] = projection.toScene([heightfield.meta.east, heightfield.meta.south])
-    const w = Math.abs(ex - wx) * 6
-    const h = Math.abs(sz - nz) * 6
-    // The plane runs 6x the terrain so the ocean reaches the horizon west of
-    // the coast — but centring it that wide also pushed sea out past the
-    // terrain's eastern edge, painting a blue band on the skyline *behind*
-    // the Sahyadris, where there is only land. Anchor the east edge to the
-    // terrain instead and let the overhang fall to the seaward side.
+    // The plane runs from the terrain's east edge out past the far plane west, north and
+    // south, so open sea reaches the horizon from any height with no end to it (#269);
+    // its pixels east of the coast are the mask's to drop. Anchored at the terrain's east
+    // edge: centred, it would paint a band of sea on the skyline behind the Sahyadris.
     const eastEdge = Math.max(wx, ex)
-    return { cx: eastEdge - w / 2, cz: (nz + sz) / 2, w, h }
+    return { cx: eastEdge - SEA_REACH_M / 2, cz: (nz + sz) / 2, w: SEA_REACH_M, h: SEA_REACH_M * 2 }
   }, [heightfield, projection])
 
   if (!water || !landOnly) return null

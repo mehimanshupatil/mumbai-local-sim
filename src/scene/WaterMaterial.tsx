@@ -81,7 +81,7 @@ const FRAG = /* glsl */ `
   // How much of a blurred level of the mask round xz is water (0 to 1), carried
   // on past the mask's edge as waterAt is.
   float coverAt(vec2 xz, float lod) {
-    vec2 uv = (xz - uWaterBox.xy) * uWaterBox.zw;
+    vec2 uv = waterUv(xz);
     if (uv.x > 1.0) return 0.0;
     if (uv.y < 0.0 || uv.y > 1.0) lod = max(lod, 6.0);
     return textureLod(uWater, clamp(uv, 0.0, 1.0), lod).r;
