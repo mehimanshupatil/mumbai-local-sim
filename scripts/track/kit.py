@@ -60,7 +60,7 @@ def mat(name, hex_, rough=0.7, metal=0.0):
 
 mat('rail', '6b5546', 0.8, 0.3)          # rusted web and foot
 mat('rail_head', 'b9b6b0', 0.25, 0.9)    # the running surface, polished by wheels
-mat('sleeper', '9c978d', 0.9)            # concrete
+mat('sleeper', 'c4c0b8', 0.9)            # concrete, paler than the ballast (cab ride)
 mat('pad', '2a2a2a', 0.9)                # rubber pads and liners
 mat('clip', '3b3d3f', 0.5, 0.6)          # elastic rail clips, baseplates, chairs
 mat('machine', '5b6b5e', 0.6, 0.2)       # point machine housing

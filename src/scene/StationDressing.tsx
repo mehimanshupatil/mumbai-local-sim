@@ -17,7 +17,8 @@ import { platformSlabs } from '../sim/platforms'
 const BALLAST_MARGIN_M = 3
 /** How far the bed's top sits below rail level. */
 export const BALLAST_DEPTH_M = 0.8
-export const BALLAST_COLOR = '#57504a'
+/** A light warm grey, as the cab ride shows the ballast in daylight; the sleepers paler still (scripts/track/kit.py). */
+export const BALLAST_COLOR = '#9e9a94'
 const PLATFORM_L = PLATFORM_LENGTH_M
 const PLATFORM_W = 10
 /**
