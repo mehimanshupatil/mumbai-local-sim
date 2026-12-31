@@ -313,6 +313,8 @@ async function loadKitset(): Promise<Kitset> {
       }),
       'paving',
     ),
+    // Past the roof's tubes, the platform's own glow (as from afar), never darker.
+    { farGlow: true },
   )
   return {
     kit,
@@ -349,6 +351,12 @@ function floorGeometry(bands: FloorBand[], y: (x: number, z: number) => number, 
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2))
   g.setIndex(idx)
   g.computeVertexNormals()
+  // A band's edge may run either way along it, so half the bands wind face down:
+  // turn every normal up, or the night's light (which lights faces turned toward
+  // the tubes) left the floor black along one side of each platform.
+  const normal = g.getAttribute('normal')
+  for (let i = 0; i < normal.count; i++)
+    if (normal.getY(i) < 0) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i))
   g.computeBoundingSphere()
   return g
 }
