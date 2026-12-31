@@ -181,7 +181,8 @@ export function linesideEquipment(network: NetworkData, layout: TrackLayout, tra
         for (let d = f.outer + P.WALL_GAP; d <= f.outer + P.WALL_GAP + WALL_PUSH_M; d += 1) {
           const at: Pt = [f.x + f.lx * d, f.z + f.lz * d]
           if (rails.nearest(at) < P.WALL_CLEAR) continue
-          if (!platforms.contains(at) && !buildings.contains(at) && !roads.covers(at)) here = { at, style: wallStyle(c, dir, stations, fenceFrom), away: [f.lx, f.lz] }
+          const style = wallStyle(c, dir, stations, fenceFrom)
+          if (style && !platforms.contains(at) && !buildings.contains(at) && !roads.covers(at)) here = { at, style, away: [f.lx, f.lz] }
           break
         }
       }
@@ -242,8 +243,9 @@ function leftOf(a: Pt, b: Pt): Pt {
  * beyond it a fence. `dir` is the way a train runs with this side on its left:
  * +1, a down train, the west side.
  */
-function wallStyle(c: number, dir: 1 | -1, stations: { chainageM: number }[], fenceFrom: number): WallStyle {
+function wallStyle(c: number, dir: 1 | -1, stations: { chainageM: number }[], fenceFrom: number): WallStyle | null {
   const seen = surveyedBoundary(c, dir > 0 ? 'west' : 'east')
+  if (seen === 'open') return null
   if (seen) return seen
   if (c >= fenceFrom) return 'fence'
   const k = stations.filter((s) => s.chainageM <= c).length

@@ -91,7 +91,7 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
     }
   })
 
-  it('stands what the cab ride saw where it saw it, from Churchgate to Andheri', () => {
+  it('stands what the cab ride saw where it saw it, from Churchgate to Virar', () => {
     const at = (b: (typeof eq.bays)[number]) => {
       const p = projectOnTrack(track, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2)
       return { c: p.alongM / track.scale, side: p.lateralM > 0 ? 'east' : 'west' }
@@ -102,8 +102,14 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
     const first = palisade.filter((p) => p.c < 1100)
     expect(first.length * P.WALL_STEP).toBeGreaterThan(500)
     // Every surveyed stretch stands its style along most of its length,
-    // gapped only where stations, roads and buildings gap any wall.
+    // gapped only where stations, roads and buildings gap any wall; an open
+    // one stands nothing at all.
     for (const s of BOUNDARY_SURVEY) {
+      if (s.style === 'open') {
+        const inside = eq.bays.map(at).filter((p) => p.side === s.side && p.c >= s.alongM[0] && p.c <= s.alongM[1])
+        expect(inside.length, `${s.side} ${s.alongM.join('–')} m open`).toBe(0)
+        continue
+      }
       const along = eq.bays.filter((b) => b.style === s.style).map(at).filter((p) => p.side === s.side && p.c >= s.alongM[0] && p.c <= s.alongM[1]).length * P.WALL_STEP
       expect(along, `${s.side} ${s.alongM.join('–')} m`).toBeGreaterThan(0.4 * (s.alongM[1] - s.alongM[0]))
     }
