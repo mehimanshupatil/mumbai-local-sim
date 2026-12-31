@@ -37,6 +37,20 @@ const inside = (ring: Pt[], p: Pt) => {
   return c
 }
 
+/** How far p is from the ring's nearest edge. */
+const edgeDistance = (ring: Pt[], p: Pt) => {
+  let best = Infinity
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]
+    const b = ring[(i + 1) % ring.length]
+    const dx = b[0] - a[0]
+    const dz = b[1] - a[1]
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)))
+    best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]))
+  }
+  return best
+}
+
 function dressed(stationId: string) {
   return platforms
     .filter((p) => p.stationId === stationId)
@@ -108,6 +122,44 @@ describe('station equipment keeps out of the way', () => {
         }
       }
     expect(n).toBeGreaterThan(400)
+  })
+
+  it('railing (or at some Stations sheeting) runs along the back of every platform with a track along one side, on it, out of every stair, and nowhere else', () => {
+    let backs = 0
+    let sheets = 0
+    for (const id of ids)
+      for (const { p, clear, d } of dressed(id)) {
+        if (!d) continue
+        const mine = d.placements.filter((q) => q.piece.startsWith('back-'))
+        if (d.facing.length !== 1) {
+          expect(mine, `${id}: an island or a platform with no track has no back`).toEqual([])
+          continue
+        }
+        expect(new Set(mine.map((q) => q.piece)).size, `${id}: one kind to a platform`).toBeLessThanOrEqual(1)
+        const sp = spine(p.ring)
+        for (const q of mine) {
+          backs++
+          if (q.piece === 'back-sheet') sheets++
+          expect(inside(p.ring, [q.x, q.z]), `${id} back bay on its platform`).toBe(true)
+          let best = 0
+          let bestD = Infinity
+          for (let s = 0; s <= d.length; s += 0.25) {
+            const c = at(sp, s).c
+            const dd = Math.hypot(c[0] - q.x, c[1] - q.z)
+            if (dd < bestD) [best, bestD] = [s, dd]
+          }
+          const half = EQUIP.back!.bay / 2
+          for (const [a, b] of clear) expect(best + half <= a + 0.3 || best - half >= b - 0.3, `${id} back bay in a stair's stretch`).toBe(true)
+          // On the side away from the track, at its edge.
+          const r = right(at(sp, best).d)
+          const off = (q.x - at(sp, best).c[0]) * r[0] + (q.z - at(sp, best).c[1]) * r[1]
+          expect(Math.sign(off), `${id} back bay away from the track`).toBe(-d.facing[0])
+          expect(edgeDistance(p.ring, [q.x, q.z]), `${id} back bay at the edge`).toBeLessThan(0.2)
+        }
+      }
+    expect(backs).toBeGreaterThan(300)
+    expect(sheets).toBeGreaterThan(0)
+    expect(sheets).toBeLessThan(backs / 2)
   })
 
   it('a One Station One Product kiosk and a canteen stall stand at most once a platform, the kiosk at Dadar, Bandra and Andheri', () => {

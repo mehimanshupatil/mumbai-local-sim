@@ -121,7 +121,14 @@ mat('st_roof', '8f969a', 0.55, 0.3)
 mat('office_face', '1f4fa0', 0.5)       # painted by the sim from office.png
 mat('entrance_face', '0b0c0d', 0.5)     # entrance.png, idle
 mat('stall_face', 'c8261e', 0.5)        # a tile of stalls.png per stall
-FACES = ('office_face', 'entrance_face', 'stall_face', 'st_roof', 'st_awning', 'osop_face', 'osop_side', 'canteen_face', 'canteen_price')
+K = L['BACK']
+mat('bk_steel', K['RAILING']['STEEL'], 0.55, 0.4)
+mat('bk_kerb', 'a8a39a', 0.9)
+mat('bk_panel', K['RAILING']['COLOURS'][0], 0.6, 0.2)
+mat('bk_panel_blue', K['RAILING']['COLOURS'][1], 0.6, 0.2)
+mat('bk_tin', K['SHEET']['COLOUR'], 0.5, 0.5)
+mat('bk_rust', K['SHEET']['RUST'], 0.85, 0.2)
+FACES = ('office_face', 'entrance_face', 'stall_face', 'st_roof', 'st_awning', 'osop_face', 'osop_side', 'canteen_face', 'canteen_price', 'bk_tin', 'bk_rust')
 
 # ---------------------------------------------------------------- geometry
 
@@ -724,6 +731,57 @@ def shelter():
         b.box('st_frame', (-0.3, y - 0.02, 0.43), (-0.27, y + 0.02, 0.86))
     return b
 
+def back_railing():
+    """A bay of the low railing along a platform's back: a kerb, a square post at
+    one end (the next bay's stands at the other), a top and a mid tube, and two
+    sheet panels between them, one white and one blue, the bay's own way along y."""
+    b = Build()
+    R, l = K['RAILING'], K['BAY'] / 2
+    kw, kh = R['KERB']
+    b.box('bk_kerb', (-kw / 2, -l, 0), (kw / 2, l, kh))
+    p = R['POST'] / 2
+    b.box('bk_steel', (-p, -l, kh), (p, -l + 2 * p, R['H']))
+    b.box('bk_steel', (-p * 1.6, -l - p * 0.6, R['H']), (p * 1.6, -l + 2.6 * p, R['H'] + 0.012))   # its cap
+    for z in R['RAILS']:
+        b.cylinder_y('bk_steel', 0, -l, l, z, R['TUBE'])
+    z0, z1 = R['PANEL']
+    w = R['PANEL_W']
+    for k, m in ((0, 'bk_panel'), (1, 'bk_panel_blue')):
+        y0 = -l + 2 * p + 0.08 + k * (w + 0.16)
+        b.box(m, (-0.006, y0, z0), (0.006, y0 + w, z1))
+        # Its frame: two uprights tying it to the tubes.
+        for y in (y0 - 0.02, y0 + w + 0.005):
+            b.box('bk_steel', (-0.01, y, R['RAILS'][0]), (0.01, y + 0.015, R['RAILS'][1]))
+    # Upright bars below the mid tube, every 0.12 m.
+    n = int((2 * l - 2 * p) / 0.12)
+    for k in range(1, n):
+        y = -l + 2 * p + k * (2 * l - 2 * p) / n
+        b.box('bk_steel', (-0.006, y - 0.006, kh), (0.006, y + 0.006, R['RAILS'][0]))
+    return b
+
+def back_sheet():
+    """A bay of corrugated sheeting along a platform's back: galvanised sheets on
+    rails between square posts, the corrugation a zigzag along the bay, both faces,
+    rusting along the foot."""
+    b = Build()
+    S2, l = K['SHEET'], K['BAY'] / 2
+    h, pitch, d = S2['H'], S2['PITCH'], S2['DEPTH']
+    n = max(2, round(2 * l / pitch))
+    ys = [-l + k * 2 * l / n for k in range(n + 1)]
+    xs = [(d / 2 if k % 2 else -d / 2) + 0.03 for k in range(n + 1)]
+    rust = 0.22
+    for z0, z1, m in ((0.0, rust, 'bk_rust'), (rust, h, 'bk_tin')):
+        for k in range(n):
+            a, c = (xs[k], ys[k]), (xs[k + 1], ys[k + 1])
+            b.quad(m, [(a[0], a[1], z0), (c[0], c[1], z0), (c[0], c[1], z1), (a[0], a[1], z1)])
+            e = 0.002   # the back face just behind, so the two are not merged
+            b.quad(m, [(c[0] - e, c[1], z0), (a[0] - e, a[1], z0), (a[0] - e, a[1], z1), (c[0] - e, c[1], z1)])
+    p = S2['POST'] / 2
+    b.box('bk_steel', (-0.06 - p, -l, 0), (-0.06 + p, -l + 2 * p, h + 0.05))
+    for z in S2['RAILS']:
+        b.box('bk_steel', (-0.075, -l, z - 0.02), (-0.035, l, z + 0.02))
+    return b
+
 PIECES = [
     ('booking-office', booking_office),
     ('atvm', atvm),
@@ -737,6 +795,8 @@ PIECES = [
     ('water-cooler', water_cooler),
     ('dustbin', dustbin),
     ('shelter', shelter),
+    ('back-railing', back_railing),
+    ('back-sheet', back_sheet),
 ]
 
 # ---------------------------------------------------------------- faces
@@ -876,6 +936,7 @@ kit = {
     'osop': {'l': L['OSOP']['L'], 'd': L['OSOP']['D'] + 0.08, 'products': len(FACES_INFO['osopProducts'])},
     'cooler': {'w': C['W'], 'd': C['D'] + 0.35},
     'shelter': {'l': H['L'], 'w': H['W']},
+    'back': {'bay': K['BAY']},
     'stalls': len(FACES_INFO['stallKinds']),
     'stallKinds': FACES_INFO['stallKinds'],
     'stallBodies': FACES_INFO['stallBodies'],

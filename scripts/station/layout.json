@@ -95,14 +95,22 @@
     "PRICE_W": 0.3,
     "PRICE_H": 1.25
   },
+  "BACK": {
+    "_": "What stands along the back of a platform with a track along one side only, a BAY at a time, as the cab ride shows it (Grant Road, Charni Road): mostly a low steel railing, RAILING: square POST posts at each bay's end on a KERB [width, height], a top and a mid tube at RAILS, and between the tubes two sheet panels a bay, PANEL [bottom, top], white or blue; at some Stations corrugated sheeting instead, SHEET (at Lower Parel and Marine Lines in the ride): galvanised sheets H high on posts and RAILS, corrugated at PITCH, DEPTH deep.",
+    "BAY": 2.4,
+    "RAILING": {"H": 1.1, "POST": 0.05, "KERB": [0.2, 0.15], "RAILS": [0.55, 1.05], "TUBE": 0.022, "PANEL": [0.6, 0.98], "PANEL_W": 0.95, "COLOURS": ["e9e8e2", "2f6fb3"], "STEEL": "2c3236"},
+    "SHEET": {"H": 2.1, "PITCH": 0.076, "DEPTH": 0.018, "RAILS": [0.3, 1.05, 1.8], "POST": 0.06, "COLOUR": "8d9497", "RUST": "7a5a44"}
+  },
   "PLACE": {
-    "_": "Where the sim stands them (platform-layout.ts and fob-layout.ts read these from kit.json). Under a platform's roof, down its middle between the benches (or along its back, beside a track on one side), a stall every STALL_EVERY where it leaves CLEAR to each track edge; a water cooler every COOLER_EVERY and dustbins every BIN_EVERY beside the columns; beyond the roof, a shelter every SHELTER_EVERY. At each entrance (the foot of a bridge's stair beyond the tracks): the booking office past the stair's foot, facing it, ATVMS ticket machines beside the foot, the entrance indicator across from them; all clear of every rail by RAIL_CLEAR. One Station One Product kiosk to a platform, in place of the first stall whose slot fits its footprint. A canteen stall too, one to a platform, in the first slot after the kiosk's that its footprint fits.",
+    "_": "Where the sim stands them (platform-layout.ts and fob-layout.ts read these from kit.json). Under a platform's roof, down its middle between the benches (or along its back, beside a track on one side), a stall every STALL_EVERY where it leaves CLEAR to each track edge; a water cooler every COOLER_EVERY and dustbins every BIN_EVERY beside the columns; beyond the roof, a shelter every SHELTER_EVERY. At each entrance (the foot of a bridge's stair beyond the tracks): the booking office past the stair's foot, facing it, ATVMS ticket machines beside the foot, the entrance indicator across from them; all clear of every rail by RAIL_CLEAR. One Station One Product kiosk to a platform, in place of the first stall whose slot fits its footprint. A canteen stall too, one to a platform, in the first slot after the kiosk's that its footprint fits. Along the back of a platform with a track along one side only, a BACK bay every BACK.BAY, BACK_IN in from its edge, out of every stair's stretch; the sheeting in place of the railing at SHEET_SHARE of Stations.",
     "STALL_EVERY": 48,
     "CLEAR": 2.4,
     "COOLER_EVERY": 90,
     "BIN_EVERY": 30,
     "SHELTER_EVERY": 45,
     "ATVMS": 2,
-    "RAIL_CLEAR": 2.0
+    "RAIL_CLEAR": 2.0,
+    "BACK_IN": 0.08,
+    "SHEET_SHARE": 0.25
   }
 }

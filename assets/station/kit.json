@@ -34,6 +34,9 @@
   "l": 4.0,
   "w": 3.0
  },
+ "back": {
+  "bay": 2.4
+ },
  "stalls": 10,
  "stallKinds": [
   "chai",
@@ -66,6 +69,8 @@
   "BIN_EVERY": 30,
   "SHELTER_EVERY": 45,
   "ATVMS": 2,
-  "RAIL_CLEAR": 2.0
+  "RAIL_CLEAR": 2.0,
+  "BACK_IN": 0.08,
+  "SHEET_SHARE": 0.25
  }
 }
