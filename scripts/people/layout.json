@@ -1,0 +1,24 @@
+{
+  "_": "Our own people waiting on the platforms, metres: plain standing figures shaped from general proportions (a 1.65 m adult, head about an eighth of the height), no model or photo copied. Each faces -x (toward the track the sim turns it to), feet at the origin, up +z. A part is a stack of rings [z, x, y, half depth (x), half width (y)] lofted into a tube; the clothes are their own materials (top, bottom, bag), and the skin too, white, for the sim to colour per person from PALETTES.",
+  "SIDES": 7,
+  "SAMPLES": 24,
+  "FIGURES": {
+    "man-shirt": {"_": "A man in a shirt, sleeves to the elbow, and trousers.", "H": 1.68, "TOP": "shirt", "BOTTOM": "trousers"},
+    "man-backpack": {"_": "A man in a T-shirt and jeans, a backpack on his back.", "H": 1.72, "TOP": "tee", "BOTTOM": "trousers", "BAG": true},
+    "woman-saree": {"_": "A woman in a saree: a blouse, the drape falling to the feet, its end over the left shoulder.", "H": 1.56, "TOP": "saree", "BOTTOM": "saree"},
+    "woman-salwar": {"_": "A woman in a salwar kameez: a long tunic to the knee over loose trousers, a dupatta round the neck.", "H": 1.58, "TOP": "kameez", "BOTTOM": "salwar"},
+    "man-kurta": {"_": "An older man in a kurta to the knee and pyjama trousers, a cloth bag on his shoulder.", "H": 1.64, "TOP": "kurta", "BOTTOM": "trousers", "SLING": true}
+  },
+  "COLOURS": {
+    "hair": "1c1916",
+    "shoe": "2c2722"
+  },
+  "PALETTES": {
+    "_": "What the sim colours each person's skin, top, bottom and bag from (sRGB), picked by its seed. A saree's top and bottom are one cloth.",
+    "skin": ["8d5a3b", "a06a45", "7a4b30", "b07a52", "6a4029"],
+    "top": ["f1efe8", "dfe3ea", "8fb0d6", "3d5a80", "c9473b", "e8b33c", "5e8c61", "7d4a8c", "d97aa0", "2f2f33", "a8b4a0", "e0d3b8"],
+    "bottom": ["2e3440", "3b3f4a", "5a5148", "1f2a3c", "6b6f78", "8a7a62", "e9e4d8", "2a2a2a"],
+    "saree": ["c2185b", "e65100", "f9a825", "2e7d32", "1565c0", "6a1b9a", "ad1457", "00838f", "d84315", "f06292"],
+    "bag": ["2b2d33", "3c4a63", "6d2e2e", "4a4a4a", "7a6a4a"]
+  }
+}

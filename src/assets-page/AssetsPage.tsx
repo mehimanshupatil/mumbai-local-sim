@@ -153,6 +153,17 @@ function KitPiece({ kit, piece }: { kit: Kit; piece: string }) {
         m.geometry.setAttribute('aTile', new BufferAttribute(at, 2))
       })
     }
+    // A person's skin and clothes are white in the model: one person's colours, as the sim picks them from the palettes.
+    if (kit === 'people') {
+      const colours: Record<string, string> = { skin: '#a06a45', top: '#3d5a80', bottom: '#5a5148', bag: '#6d2e2e' }
+      if (piece === 'woman-saree') Object.assign(colours, { top: '#c2185b', bottom: '#c2185b' })
+      if (piece === 'woman-salwar') Object.assign(colours, { top: '#00838f', bag: '#e8b33c' })
+      g.traverse((o) => {
+        const m = o as Mesh
+        const mat = m.isMesh ? (m.material as MeshStandardMaterial) : null
+        if (mat && colours[mat.name]) mat.color.set(colours[mat.name])
+      })
+    }
     return g
   }, [kit, piece])
   return <Shown objects={scene ? [scene] : []} />

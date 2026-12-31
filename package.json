@@ -35,6 +35,7 @@
     "bake:roads": "tsx scripts/bake-roads.ts",
     "bake:rooftops": "tsx scripts/bake-rooftops.ts",
     "bake:fauna": "tsx scripts/bake-fauna.ts",
+    "bake:people": "tsx scripts/bake-people.ts",
     "bake:flora": "tsx scripts/bake-flora.ts",
     "bake:vehicles": "tsx scripts/bake-vehicles.ts"
   },

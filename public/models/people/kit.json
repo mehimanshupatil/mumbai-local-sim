@@ -1,0 +1,148 @@
+{
+  "_": "Our own people (pnpm bake:people): <figure>.glb, and <figure>-far.glb for afar (a few square tubes), facing -x, feet at the origin, y up in glTF. The materials skin, top, bottom and bag are white: colour each per person from palettes (sRGB), by `palettes`.",
+  "figures": {
+    "man-shirt": {
+      "height": 1.68,
+      "tris": 532,
+      "farTris": 60,
+      "materials": [
+        "skin",
+        "hair",
+        "shoe",
+        "top",
+        "bottom"
+      ],
+      "palettes": {
+        "skin": "skin",
+        "top": "top",
+        "bottom": "bottom"
+      }
+    },
+    "man-backpack": {
+      "height": 1.72,
+      "tris": 588,
+      "farTris": 72,
+      "materials": [
+        "skin",
+        "hair",
+        "shoe",
+        "top",
+        "bottom",
+        "bag"
+      ],
+      "palettes": {
+        "skin": "skin",
+        "top": "top",
+        "bottom": "bottom",
+        "bag": "bag"
+      }
+    },
+    "woman-saree": {
+      "height": 1.56,
+      "tris": 602,
+      "farTris": 60,
+      "materials": [
+        "skin",
+        "hair",
+        "shoe",
+        "top",
+        "bottom"
+      ],
+      "palettes": {
+        "skin": "skin",
+        "top": "top",
+        "bottom": "saree"
+      }
+    },
+    "woman-salwar": {
+      "height": 1.58,
+      "tris": 686,
+      "farTris": 72,
+      "materials": [
+        "skin",
+        "hair",
+        "shoe",
+        "top",
+        "bottom",
+        "bag"
+      ],
+      "palettes": {
+        "skin": "skin",
+        "top": "saree",
+        "bottom": "bottom",
+        "bag": "top"
+      }
+    },
+    "man-kurta": {
+      "height": 1.64,
+      "tris": 658,
+      "farTris": 72,
+      "materials": [
+        "skin",
+        "hair",
+        "shoe",
+        "top",
+        "bottom",
+        "bag"
+      ],
+      "palettes": {
+        "skin": "skin",
+        "top": "top",
+        "bottom": "bottom",
+        "bag": "bag"
+      }
+    }
+  },
+  "palettes": {
+    "skin": [
+      "8d5a3b",
+      "a06a45",
+      "7a4b30",
+      "b07a52",
+      "6a4029"
+    ],
+    "top": [
+      "f1efe8",
+      "dfe3ea",
+      "8fb0d6",
+      "3d5a80",
+      "c9473b",
+      "e8b33c",
+      "5e8c61",
+      "7d4a8c",
+      "d97aa0",
+      "2f2f33",
+      "a8b4a0",
+      "e0d3b8"
+    ],
+    "bottom": [
+      "2e3440",
+      "3b3f4a",
+      "5a5148",
+      "1f2a3c",
+      "6b6f78",
+      "8a7a62",
+      "e9e4d8",
+      "2a2a2a"
+    ],
+    "saree": [
+      "c2185b",
+      "e65100",
+      "f9a825",
+      "2e7d32",
+      "1565c0",
+      "6a1b9a",
+      "ad1457",
+      "00838f",
+      "d84315",
+      "f06292"
+    ],
+    "bag": [
+      "2b2d33",
+      "3c4a63",
+      "6d2e2e",
+      "4a4a4a",
+      "7a6a4a"
+    ]
+  }
+}
