@@ -10,7 +10,7 @@ import { RailIndex } from './platform-layout'
 import { createProjection } from './projection'
 import { corridorLocator, crossings, osmRails, platformOutlines } from './railway-context'
 import { buildTrainTrack, poseAt, projectOnTrack } from './track-geometry'
-import { BOUNDARY_SURVEY } from '../data/boundary-survey'
+import { BOUNDARY_SURVEY, surveyedBoundary } from '../data/boundary-survey'
 
 const ctx = (name: string) => decodeContext(readFileSync(join(__dirname, `../../public/context/${name}.pbf`)))
 const projection = createProjection(network)
@@ -97,7 +97,7 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
       return { c: p.alongM / track.scale, side: p.lateralM > 0 ? 'east' : 'west' }
     }
     const palisade = eq.bays.filter((b) => b.style === 'palisade').map(at)
-    for (const p of palisade) expect(BOUNDARY_SURVEY.some((s) => s.style === 'palisade' && s.side === p.side && p.c >= s.alongM[0] - 10 && p.c <= s.alongM[1] + 10), `${p.c.toFixed(0)} m ${p.side}`).toBe(true)
+    for (const p of palisade) expect(surveyedBoundary(p.c, p.side as 'east' | 'west') === 'palisade' || BOUNDARY_SURVEY.some((s) => s.style === 'palisade' && p.c >= s.alongM[0] - 10 && p.c <= s.alongM[1] + 10), `${p.c.toFixed(0)} m ${p.side}`).toBe(true)
     // Most of the way from Churchgate to Marine Lines is fenced so on the east.
     const first = palisade.filter((p) => p.c < 1100)
     expect(first.length * P.WALL_STEP).toBeGreaterThan(500)
@@ -113,6 +113,17 @@ describe('lineside equipment', { timeout: 60_000 }, () => {
       const s = BOUNDARY_SURVEY.find((s) => s.side === p.side && p.c >= s.alongM[0] + 10 && p.c <= s.alongM[1] - 10)
       if (s) expect(b.style, `${p.c.toFixed(0)} m ${p.side}`).toBe(s.style)
     }
+    // Where the ride saw only one side, the other side stands the same style.
+    const mirrored = BOUNDARY_SURVEY.filter((s) => !BOUNDARY_SURVEY.some((o) => o.side !== s.side && o.alongM[0] < s.alongM[1] && o.alongM[1] > s.alongM[0]))
+    let across = 0
+    for (const b of eq.bays) {
+      const p = at(b)
+      const s = mirrored.find((s) => s.side !== p.side && p.c >= s.alongM[0] + 10 && p.c <= s.alongM[1] - 10)
+      if (!s) continue
+      expect(b.style, `${p.c.toFixed(0)} m ${p.side}`).toBe(s.style)
+      across++
+    }
+    expect(across).toBeGreaterThan(100)
   })
 
   it('runs railings between the tracks at most stations, every bay clear of every rail', () => {
