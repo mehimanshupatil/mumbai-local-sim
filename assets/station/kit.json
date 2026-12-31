@@ -37,6 +37,43 @@
  "back": {
   "bay": 2.4
  },
+ "hawkers": {
+  "pieces": {
+   "handcart-banana": [
+    2.35,
+    1.05
+   ],
+   "handcart-fruit": [
+    2.35,
+    1.05
+   ],
+   "handcart-snack": [
+    2.1,
+    2.1
+   ],
+   "hawker-spread": [
+    2.2,
+    1.9
+   ],
+   "hawker-stall": [
+    2.9,
+    2.3
+   ]
+  },
+  "tarps": [
+   "hk_tarp",
+   "st_awning",
+   "st_bin_wet",
+   "st_orange",
+   "st_banana"
+  ],
+  "cloths": [
+   "hk_cloth",
+   "st_atvm_blue",
+   "st_bin_wet",
+   "st_awning"
+  ]
+ },
  "stalls": 10,
  "stallKinds": [
   "chai",
@@ -71,6 +108,12 @@
   "ATVMS": 2,
   "RAIL_CLEAR": 2.0,
   "BACK_IN": 0.08,
-  "SHEET_SHARE": 0.25
+  "SHEET_SHARE": 0.25,
+  "HAWKERS": [
+   3,
+   8
+  ],
+  "HAWKER_EVERY": 2.9,
+  "HAWKER_OUT": 2.0
  }
 }

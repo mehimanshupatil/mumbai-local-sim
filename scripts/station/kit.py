@@ -10,6 +10,13 @@
 # (x, y, z) = Blender (x, z, -y).
 #
 # Pieces (one .glb each, one object per material):
+#   handcart-banana, handcart-fruit, handcart-snack
+#                      a hawker's handcart, its front (+x) to the customers: a
+#                      tray on four spoked wheels under a cloth (hk_cloth),
+#                      heaped with bananas or fruit, or a snack box under an
+#                      umbrella (hk_tarp); the sim paints both per cart
+#   hawker-spread      baskets of fruit and a crate on a cloth on the pavement
+#   hawker-stall       a table under a tarp (hk_tarp) on bamboo poles
 #   booking-office     the room at an entrance, its ticket windows facing +x under
 #                      a canopy slab, its board along the top (office_face)
 #   atvm               a ticket vending machine facing +x
@@ -122,13 +129,21 @@ mat('office_face', '1f4fa0', 0.5)       # painted by the sim from office.png
 mat('entrance_face', '0b0c0d', 0.5)     # entrance.png, idle
 mat('stall_face', 'c8261e', 0.5)        # a tile of stalls.png per stall
 K = L['BACK']
+HK = L['HAWKER']
 mat('bk_steel', K['RAILING']['STEEL'], 0.55, 0.4)
 mat('bk_kerb', 'a8a39a', 0.9)
 mat('bk_panel', K['RAILING']['COLOURS'][0], 0.6, 0.2)
 mat('bk_panel_blue', K['RAILING']['COLOURS'][1], 0.6, 0.2)
 mat('bk_tin', K['SHEET']['COLOUR'], 0.5, 0.5)
 mat('bk_rust', K['SHEET']['RUST'], 0.85, 0.2)
-FACES = ('office_face', 'entrance_face', 'stall_face', 'st_roof', 'st_awning', 'osop_face', 'osop_side', 'canteen_face', 'canteen_price', 'bk_tin', 'bk_rust')
+mat('hk_tarp', HK['COLOURS']['TARP'], 0.55)
+mat('hk_cloth', HK['COLOURS']['CLOTH'], 0.85)
+mat('hk_bamboo', HK['COLOURS']['BAMBOO'], 0.7)
+mat('hk_wood', HK['COLOURS']['WOOD'], 0.8)
+mat('hk_steel', HK['COLOURS']['STEEL'], 0.5, 0.5)
+mat('hk_basket', HK['COLOURS']['BASKET'], 0.9)
+mat('hk_apple', HK['COLOURS']['APPLE'], 0.5)
+FACES = ('office_face', 'entrance_face', 'stall_face', 'st_roof', 'st_awning', 'osop_face', 'osop_side', 'canteen_face', 'canteen_price', 'bk_tin', 'bk_rust', 'hk_tarp')
 
 # ---------------------------------------------------------------- geometry
 
@@ -782,6 +797,163 @@ def back_sheet():
         b.box('bk_steel', (-0.075, -l, z - 0.02), (-0.035, l, z + 0.02))
     return b
 
+def beam(b, m, a, c, w):
+    """A square member w thick from a to c."""
+    bm = b.get(m)
+    a, c = Vector(a), Vector(c)
+    d = (c - a).normalized()
+    ref = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))
+    u = d.cross(ref).normalized() * (w / 2)
+    v = d.cross(u).normalized() * (w / 2)
+    ring = lambda p: [bm.verts.new(p + s_ * u + t_ * v) for s_, t_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    r0, r1 = ring(a), ring(c)
+    bm.faces.new(r0[::-1]); bm.faces.new(r1)
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+
+def wheel(b, x, y, r):
+    """A spoked steel cart wheel in the plane x, its hub at (y, r)."""
+    n = 14
+    pts = [(x, y + r * math.cos(2 * math.pi * k / n), r + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
+    for k in range(n):
+        beam(b, 'hk_steel', pts[k], pts[(k + 1) % n], 0.035)
+    for k in range(0, n, 2):
+        beam(b, 'hk_steel', (x, y, r), pts[k], 0.014)
+    b.cylinder_x('hk_steel', x - 0.05, y, r, 0.05, 0.1, 8)
+
+def heap(b, m, x0, x1, y0, y1, z, r, tiers=3):
+    """Fruit heaped from z over the rectangle: stepped blocks of it, balls r across on the top tier only."""
+    inset, top = 0.0, z
+    for t in range(tiers):
+        inset = t * r * 1.6
+        if x1 - x0 - 2 * inset < 2 * r or y1 - y0 - 2 * inset < 2 * r:
+            break
+        if t < tiers - 1:
+            b.box(m, (x0 + inset, y0 + inset, z + t * r * 1.4), (x1 - inset, y1 - inset, z + (t + 1) * r * 1.4))
+        top = (t, inset)
+    t, inset = top
+    nx, ny = max(1, int((x1 - x0 - 2 * inset) / (2 * r))), max(1, int((y1 - y0 - 2 * inset) / (2 * r)))
+    for i in range(nx):
+        for j in range(ny):
+            cx = x0 + inset + (i + 0.5) * (x1 - x0 - 2 * inset) / nx
+            cy = y0 + inset + (j + 0.5) * (y1 - y0 - 2 * inset) / ny
+            b.sphere(m, (cx, cy, z + t * r * 1.4 + r * 0.7), r, 5, 3)
+
+def cart_base(b):
+    """The cart: wheels, axles, the tray with its lip under a cloth, the push handles at -y."""
+    C = HK['CART']
+    l, w, h, r = C['L'] / 2, C['W'] / 2, C['H'], C['WHEEL'] / 2
+    for y in (-l + 0.38, l - 0.38):
+        for x in (-w - 0.03, w + 0.03):
+            wheel(b, x, y, r)
+        b.cylinder_x('hk_steel', -w - 0.03, y, r, 0.022, 2 * w + 0.06, 8)
+        # The frame's legs from the axle up to the tray.
+        for x in (-w + 0.08, w - 0.08):
+            beam(b, 'hk_steel', (x, y, r), (x, y, h - 0.06), 0.04)
+    b.box('hk_wood', (-w, -l, h - 0.07), (w, l, h - 0.02))
+    b.box('hk_cloth', (-w - 0.03, -l - 0.03, h - 0.02), (w + 0.03, l + 0.03, h))
+    for x in (-w - 0.03, w + 0.01):     # the cloth hanging over the long sides
+        b.box('hk_cloth', (x, -l - 0.03, h - 0.16), (x + 0.02, l + 0.03, h))
+    for x in (-w + 0.12, w - 0.12):
+        beam(b, 'hk_steel', (x, -l, h - 0.05), (x, -l - C['HANDLE'], h + 0.05), 0.035)
+    return l, w, h
+
+def handcart_banana():
+    b = Build()
+    l, w, h = cart_base(b)
+    # Bunches in tiers along the tray, curving up: slim boxes, each tier inset.
+    for t in range(4):
+        inset = 0.08 + t * 0.12
+        for k in range(int((2 * l - 2 * inset) / 0.2)):
+            y = -l + inset + k * 0.2
+            b.box('st_banana', (-w + inset, y, h + t * 0.07), (w - inset, y + 0.17, h + t * 0.07 + 0.08))
+            b.box('st_lime', (-w + inset - 0.02, y + 0.06, h + t * 0.07 + 0.02), (-w + inset, y + 0.11, h + t * 0.07 + 0.06))
+    return b
+
+def handcart_fruit():
+    b = Build()
+    l, w, h = cart_base(b)
+    third = 2 * l / 3
+    for k, m in enumerate(('st_orange', 'hk_apple', 'st_lime')):
+        heap(b, m, -w + 0.04, w - 0.04, -l + k * third + 0.03, -l + (k + 1) * third - 0.03, h, 0.06)
+    # A scale and its weights at the back corner.
+    b.box('st_steel', (w - 0.3, -l + 0.02, h), (w - 0.04, -l + 0.25, h + 0.1))
+    return b
+
+def handcart_snack():
+    b = Build()
+    l, w, h = cart_base(b)
+    # A steel box with a glass case on it: snacks inside; a stove and its pan at the front end.
+    b.box('st_steel', (-w + 0.05, -l + 0.05, h), (w - 0.05, 0.2, h + 0.35))
+    b.box('st_case', (-w + 0.08, -l + 0.08, h + 0.35), (w - 0.08, 0.15, h + 0.75))
+    for t in range(2):
+        b.box('st_food', (-w + 0.12, -l + 0.12, h + 0.37 + t * 0.18), (w - 0.12, 0.1, h + 0.43 + t * 0.18))
+    b.cylinder('st_steel', 0.0, l - 0.35, h, h + 0.12, 0.2, 10)
+    b.cylinder('hk_steel', 0.0, l - 0.35, h + 0.12, h + 0.2, 0.26, 12)
+    b.cylinder('st_dark', 0.0, l - 0.35, h + 0.19, h + 0.2, 0.22, 12)
+    # The umbrella on a pole at the back corner, eight panels.
+    U = HK['UMBRELLA']
+    px, py = -w + 0.1, -l + 0.1
+    b.cylinder('hk_steel', px, py, h, U['H'] + 0.25, 0.018, 6)
+    cx, cy = 0.0, -0.1
+    n = 8
+    rim = [(cx + U['R'] * math.cos(2 * math.pi * k / n), cy + U['R'] * math.sin(2 * math.pi * k / n), U['H']) for k in range(n)]
+    tip = (cx, cy, U['H'] + 0.35)
+    for k in range(n):
+        tri = [tip, rim[k], rim[(k + 1) % n]]
+        b.quad('hk_tarp', tri[::-1]); b.quad('hk_tarp', tri)
+    beam(b, 'hk_steel', (px, py, U['H'] + 0.25), (cx, cy, U['H'] + 0.33), 0.02)
+    return b
+
+def hawker_spread():
+    b = Build()
+    S_ = HK['SPREAD']
+    l, w = S_['L'] / 2, S_['W'] / 2
+    b.box('hk_cloth', (-w, -l, 0), (w, l, 0.01))
+    for k, (m, y) in enumerate((('st_orange', -l + 0.4), ('hk_apple', -0.05), ('st_lime', l - 0.5))):
+        x = 0.25 if k % 2 == 0 else -0.15
+        b.cylinder('hk_basket', x, y, 0.01, 0.22, 0.3, 12)
+        b.cylinder('hk_basket', x, y, 0.2, 0.24, 0.33, 12)
+        heap(b, m, x - 0.22, x + 0.22, y - 0.22, y + 0.22, 0.2, 0.06, 2)
+    # A crate of bananas at the back, a stool.
+    b.box('st_crate', (-w + 0.1, l - 0.95, 0.01), (-w + 0.5, l - 0.4, 0.3))
+    for t in range(2):
+        b.box('st_banana', (-w + 0.14, l - 0.9 + t * 0.1, 0.3), (-w + 0.46, l - 0.83 + t * 0.1, 0.38))
+    b.cylinder('st_atvm_blue', -w - 0.25, -l + 0.4, 0.0, 0.3, 0.15, 8)
+    return b
+
+def hawker_stall():
+    b = Build()
+    S_ = HK['STALL']
+    l, w, hf = S_['L'] / 2, S_['W'] / 2, S_['H']
+    hb = hf - 0.25
+    # Bamboo poles at the corners, lashed to rails along the top.
+    corners = [(w, -l, hf), (w, l, hf), (-w, -l, hb), (-w, l, hb)]
+    for x, y, z in corners:
+        b.cylinder('hk_bamboo', x, y, 0.0, z + 0.05, 0.035, 6)
+    beam(b, 'hk_bamboo', (w, -l, hf), (w, l, hf), 0.05)
+    beam(b, 'hk_bamboo', (-w, -l, hb), (-w, l, hb), 0.05)
+    # The tarp, sagging along the middle, both sides drawn.
+    o, sag = 0.25, 0.12
+    mid = (hf + hb) / 2 - sag
+    rows = [[(w + o, -l - o, hf + 0.04), (w + o, l + o, hf + 0.04)], [(0, -l - o, mid), (0, l + o, mid)], [(-w - o, -l - o, hb + 0.04), (-w - o, l + o, hb + 0.04)]]
+    for r0, r1 in zip(rows, rows[1:]):
+        q = [r0[0], r0[1], r1[1], r1[0]]
+        b.quad('hk_tarp', q); b.quad('hk_tarp', q[::-1])
+    # A table across the front, a cloth over its front, goods on it; crates behind.
+    tz = 0.75
+    b.box('hk_wood', (w - 0.7, -l + 0.15, tz - 0.04), (w - 0.05, l - 0.15, tz))
+    for y in (-l + 0.2, l - 0.25):
+        for x in (w - 0.65, w - 0.12):
+            b.box('hk_wood', (x, y, 0), (x + 0.05, y + 0.05, tz - 0.04))
+    b.box('hk_cloth', (w - 0.05, -l + 0.15, 0.25), (w - 0.03, l - 0.15, tz))
+    heap(b, 'st_orange', w - 0.65, w - 0.1, -l + 0.2, -0.1, tz, 0.06, 2)
+    heap(b, 'st_lime', w - 0.65, w - 0.1, 0.1, l - 0.2, tz, 0.06, 2)
+    for k in range(3):
+        b.box('st_crate', (-w + 0.2, -l + 0.3 + k * 0.6, 0), (-w + 0.75, -l + 0.8 + k * 0.6, 0.3 + 0.3 * (k % 2)))
+    return b
+
 PIECES = [
     ('booking-office', booking_office),
     ('atvm', atvm),
@@ -797,6 +969,11 @@ PIECES = [
     ('shelter', shelter),
     ('back-railing', back_railing),
     ('back-sheet', back_sheet),
+    ('handcart-banana', handcart_banana),
+    ('handcart-fruit', handcart_fruit),
+    ('handcart-snack', handcart_snack),
+    ('hawker-spread', hawker_spread),
+    ('hawker-stall', hawker_stall),
 ]
 
 # ---------------------------------------------------------------- faces
@@ -937,6 +1114,11 @@ kit = {
     'cooler': {'w': C['W'], 'd': C['D'] + 0.35},
     'shelter': {'l': H['L'], 'w': H['W']},
     'back': {'bay': K['BAY']},
+    'hawkers': {
+        'pieces': {'handcart-banana': [HK['CART']['L'] + HK['CART']['HANDLE'], HK['CART']['W'] + 0.1], 'handcart-fruit': [HK['CART']['L'] + HK['CART']['HANDLE'], HK['CART']['W'] + 0.1],
+                   'handcart-snack': [2 * HK['UMBRELLA']['R'], 2 * HK['UMBRELLA']['R']], 'hawker-spread': [HK['SPREAD']['L'], HK['SPREAD']['W'] + 0.5], 'hawker-stall': [HK['STALL']['L'] + 0.5, HK['STALL']['W'] + 0.5]},
+        'tarps': HK['TARPS'], 'cloths': HK['CLOTHS'],
+    },
     'stalls': len(FACES_INFO['stallKinds']),
     'stallKinds': FACES_INFO['stallKinds'],
     'stallBodies': FACES_INFO['stallBodies'],

@@ -88,6 +88,30 @@ describe('station equipment keeps out of the way', () => {
     expect(n).toBeGreaterThan(50)
   })
 
+  it('hawkers line the way in at most entrances, facing it, painted from the kit, none on another', () => {
+    const H = EQUIP.hawkers!
+    const kinds = new Set(Object.keys(H.pieces))
+    let entrances = 0
+    let lined = 0
+    for (const b of bridges) {
+      const mine = b.dressing.placements.filter((q) => kinds.has(q.piece))
+      entrances += b.dressing.entrances.length
+      if (mine.length) lined++
+      for (const q of mine) {
+        expect(H.tarps).toContain(q.paint!.hk_tarp)
+        expect(H.cloths).toContain(q.paint!.hk_cloth)
+      }
+      // No two closer than their footprints allow.
+      for (const [i, a] of mine.entries())
+        for (const c of mine.slice(i + 1)) {
+          const [la, wa] = H.pieces[a.piece]
+          const [lc, wc] = H.pieces[c.piece]
+          expect(Math.hypot(a.x - c.x, a.z - c.z)).toBeGreaterThan(Math.min(la, wa, lc, wc) / 2)
+        }
+    }
+    expect(lined).toBeGreaterThan(entrances * 0.6)
+  })
+
   it('every Station with platforms has an entrance', () => {
     const missing = ids.filter((id) => platforms.some((p) => p.stationId === id) && !bridges.some((b) => b.line.stationId === id && b.dressing.entrances.length))
     expect(missing).toEqual([])

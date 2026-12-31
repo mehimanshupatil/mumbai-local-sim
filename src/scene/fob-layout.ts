@@ -257,7 +257,52 @@ function entrance(foot: Pt, d: Pt, stairW: number, equip: StationKitInfo, rails:
     placements.push({ piece: 'entrance-indicator', x: ind[0], z: ind[1], yaw: facingYaw(n), scaleX: 1, ...(ground && { ground }) })
     outlines.push(indOutline)
   }
+  placements.push(...hawkers(at, n, side, equip, ok, outlines, ground))
   return { placements, office, outlines }
+}
+
+/** Whether two footprints (box()'s, corners first) overlap. */
+function overlaps(a: Pt[], b: Pt[]): boolean {
+  const [ra, rb] = [a.slice(0, 4), b.slice(0, 4)]
+  return a.some((p) => inside(rb, p)) || b.some((p) => inside(ra, p))
+}
+
+/**
+ * The hawkers along both sides of an entrance's way in, past its machines and
+ * indicator: handcarts, spreads and tarp stalls, each facing the way in, a
+ * number and kinds and colours by the entrance's hash, each kept clear (`ok`)
+ * and off every footprint already there, which it joins.
+ */
+function hawkers(at: (u: number, v: number) => Pt, n: Pt, side: number, equip: StationKitInfo, ok: (o: Pt[]) => boolean, outlines: Pt[][], ground?: Pt): Placement[] {
+  const H = equip.hawkers
+  const P = equip.place
+  if (!H || !P.HAWKERS) return []
+  const origin = at(0, 0)
+  let h = hash(`${origin[0].toFixed(0)},${origin[1].toFixed(0)}:hawkers`)
+  const next = () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0
+    h = (h ^ (h >>> 13)) >>> 0
+    return h / 2 ** 32
+  }
+  const [lo, hi] = P.HAWKERS
+  const want = lo + Math.floor(next() * (hi - lo + 1))
+  const kinds = Object.keys(H.pieces)
+  const every = P.HAWKER_EVERY ?? 2.9
+  const out: Placement[] = []
+  for (let k = 0; out.length < want && k < 2 * want + 4; k++) {
+    const piece = kinds[Math.floor(next() * kinds.length)]
+    const [along, across] = H.pieces[piece]
+    const sgn = k % 2 === 0 ? 1 : -1
+    const v = sgn * (side + equip.atvm.d + 0.6 + (P.HAWKER_OUT ?? 2) + across / 2)
+    const c = at(0.8 + Math.floor(k / 2) * every + along / 2 - 1, v)
+    const face: Pt = [-n[0] * sgn, -n[1] * sgn]
+    const outline = box(c, face, across / 2, along / 2)
+    if (!ok(outline) || outlines.some((o) => overlaps(o, outline))) continue
+    const paint: Record<string, string> = { hk_tarp: H.tarps[Math.floor(next() * H.tarps.length)], hk_cloth: H.cloths[Math.floor(next() * H.cloths.length)] }
+    out.push({ piece, x: c[0], z: c[1], yaw: facingYaw(face), scaleX: 1, paint, ...(ground && { ground }) })
+    outlines.push(outline)
+  }
+  return out
 }
 
 /** A small stable hash, for each bridge's own choice of deck and roof. */
