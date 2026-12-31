@@ -40,6 +40,8 @@ export const TUBE_UNIFORMS = {
   uTubeLight: { value: 0 },
   /** With farGlow: the light on a platform's top where no Station's map reaches (0 by day). */
   uFarGlow: { value: 0 },
+  /** The light under a foot-over-bridge's roof from its own tubes, all along it (0 by day). */
+  uFobGlow: { value: 0 },
 }
 
 /** The light map of a Station's tubes (x, y, z in turn); null if it has none. */
@@ -170,6 +172,37 @@ export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}
       )
   }
   m.customProgramCacheKey = () => `${prevKey()}|tube-lit-map${farGlow ? '-far' : ''}`
+  m.needsUpdate = true
+  return m
+}
+
+/**
+ * A foot-over-bridge's material lit by its own tubes, which hang under its roof
+ * all along it, so evenly (withFobGlow, after withTubeLight, whose world normal
+ * it reads): a face turned up or sideways takes the light, one turned down none,
+ * but the roof's underside (`under`), which faces the tubes' glow below it.
+ */
+export function withFobGlow<M extends Material>(m: M, { under = false } = {}): M {
+  if (!m.userData.tubeLit || m.userData.fobLit) return m
+  m.userData.fobLit = true
+  const prev = m.onBeforeCompile.bind(m)
+  const prevKey = m.customProgramCacheKey.bind(m)
+  m.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer)
+    shader.uniforms.uFobGlow = TUBE_UNIFORMS.uFobGlow
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFobGlow;')
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        if (uFobGlow > 0.0) {
+          float ny = normalize(vTubeNormal).y;
+          float fobFacing = ${under ? '1.0' : 'ny < -0.5 ? 0.0 : 0.35 + 0.65 * max(ny, 0.0)'};
+          reflectedLight.directDiffuse += diffuseColor.rgb * uFobGlow * fobFacing;
+        }`,
+      )
+  }
+  m.customProgramCacheKey = () => `${prevKey()}|fob-glow${under ? '-under' : ''}`
   m.needsUpdate = true
   return m
 }

@@ -44,7 +44,7 @@ import { formatSimTime } from '../sim/clock'
 import { simClock } from './sim-clock'
 import { boardLines, boardTrains, entranceTrains, stationTrains, type BoardTrain } from './board-rows'
 import { drawClock, drawEntrance, drawIndicator, drawTrainBoard, LiveAtlas, type BoardField } from './live-boards'
-import { bindTubeLightMaps, LIT_MAPS, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withTubeLight } from './tube-light'
+import { bindTubeLightMaps, LIT_MAPS, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withFobGlow, withTubeLight } from './tube-light'
 import { weatherSurface } from './surface-weather'
 import { platformPeople, peopleShare, type PersonSpot, type PlatformSide } from './platform-people'
 import { loadPeopleKit, StationPeople, type PeopleKit } from './people-meshes'
@@ -59,6 +59,10 @@ const SHOW_BELOW_M = 700
 const TUBE_STRENGTH = 7
 /** A platform's glow from afar at full night, where its Station's kit is not built (tube-light.ts' farGlow). */
 const FAR_GLOW = 0.9
+/** The light under a foot-over-bridge's roof from its own tubes at full night (tube-light.ts' withFobGlow). */
+const FOB_GLOW = 0.55
+/** The foot-over-bridges' materials its tubes light: all but the tubes, the roof's tops and the piers' paint. */
+const FOB_LIT = (name: string) => /^(fob_|esc_|lift_)/.test(name) && !['fob_tube', 'fob_roof', 'fob_roof_bright', 'fob_red', 'fob_white'].includes(name)
 
 /** A built Station's boards go live within this of the camera (#171); further off they show their idle faces. */
 const LIVE_M = 700
@@ -177,6 +181,8 @@ export interface Kitset {
   pieces: Map<string, Part[]>
   floor: MeshStandardMaterial
   tubes: MeshStandardMaterial[]
+  /** The foot-over-bridges' tubes, lit with the platforms' but not in their light maps. */
+  fobTubes: MeshStandardMaterial[]
   /** Every material's baked colour, by name: what a painted part takes. */
   colors: Map<string, Color>
   /** The station equipment kit's measurements, when it loaded. */
@@ -252,6 +258,7 @@ async function loadKitset(): Promise<Kitset> {
   const scenes = [...(await Promise.all(PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)))), ...fobScenes, ...(station?.[2] ?? [])]
   const shared = new Map<string, MeshStandardMaterial>()
   const tubes: MeshStandardMaterial[] = []
+  const fobTubes: MeshStandardMaterial[] = []
   const pieces = new Map<string, Part[]>()
   /** Each material's colour as baked, before PAINTED ones are whitened for instance colours. */
   const baked = new Map<string, Color>()
@@ -277,14 +284,16 @@ async function loadKitset(): Promise<Kitset> {
           material = src.clone()
           // No environment map to shine with: dull the steel.
           material.metalness = Math.min(material.metalness, 0.35)
-          if (src.name === 'tube') {
+          if (src.name === 'tube' || src.name === 'fob_tube') {
             material.emissive = new Color('#f4f8ff')
             material.emissiveIntensity = 0
-            tubes.push(material)
+            // A bridge's tubes light the bridge (FOB_GLOW), not the Station's light map.
+            ;(src.name === 'tube' ? tubes : fobTubes).push(material)
           }
         }
         // Lit by the tubes after dark, except the tubes themselves.
-        if (src.name !== 'tube') withTubeLight(material)
+        if (src.name !== 'tube' && src.name !== 'fob_tube') withTubeLight(material)
+        if (FOB_LIT(src.name)) withFobGlow(material, { under: src.name === 'fob_roof_under' })
         shared.set(src.name, material)
         baked.set(src.name, material.color.clone())
         if (PAINTED.has(src.name)) material.color = new Color('#ffffff')
@@ -320,6 +329,7 @@ async function loadKitset(): Promise<Kitset> {
     pieces,
     floor,
     tubes,
+    fobTubes,
     colors: baked,
     station: station?.[0] ?? null,
   }
@@ -784,8 +794,9 @@ export function PlatformKit({
   const frame = useRef(0)
   useFrame(() => {
     const k = state.current.kitset
-    if (k) for (const t of k.tubes) t.emissiveIntensity = night * 2.5
+    if (k) for (const t of [...k.tubes, ...k.fobTubes]) t.emissiveIntensity = night * 2.5
     const on = night > 0.03
+    TUBE_UNIFORMS.uFobGlow.value = on ? FOB_GLOW * night : 0
     TUBE_UNIFORMS.uTubeLight.value = on ? TUBE_STRENGTH * night : 0
     TUBE_UNIFORMS.uFarGlow.value = on ? FAR_GLOW * night : 0
     if (!on || frame.current++ % 6) return

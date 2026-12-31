@@ -42,6 +42,8 @@ X = L['ESCALATOR']
 LF = L['LIFT']
 RP = L['RAMP']
 BAY, W = D['BAY'], D['WIDTH']
+# A tube light 1.2 m long, one to a bay of the deck and every few metres down a stair, under the roof.
+TUBE_LEN, TUBE_EVERY = 1.2, 4.0
 # The walk's level: the girders under the slab, the slab on them.
 WALK = D['SOFFIT'] + D['GIRDER'] + D['SLAB']
 
@@ -119,6 +121,7 @@ mat('esc_rail', X['HANDRAIL'], 0.4)
 mat('lift_frame', LF['FRAME'], 0.5, 0.4)
 mat('lift_glass', LF['GLASS'], 0.12, 0.3)
 mat('lift_door', LF['DOOR_STEEL'], 0.25, 0.85)
+mat('fob_tube', 'f4f6f8', 0.4)                  # the tube lights' diffusers, lit by the sim at night
 # Thin sheets seen from both sides keep the winding they were built with.
 SHEETS = ('fob_roof', 'fob_roof_under', 'fob_roof_bright')
 
@@ -232,6 +235,22 @@ def railing(b, x0, x1, y, z, bars=True):
             x = x0 + (x1 - x0) * k / n
             b.box('fob_rail', (x - 0.008, y - 0.008, z + 0.1), (x + 0.008, y + 0.008, z + h - 0.03))
 
+def tube(b, x, y, z, along_x=True):
+    """A tube light's batten hung under the roof at (x, y), its underside at z, along the walk."""
+    h, w = TUBE_LEN / 2, 0.05
+    if along_x:
+        b.box('fob_tube', (x - h, y - w, z), (x + h, y + w, z + 0.06))
+    else:
+        b.box('fob_tube', (x - w, y - h, z), (x + w, y + h, z + 0.06))
+
+def tubes_along(b, run, z_at):
+    """Tubes across a stair, escalator or ramp running along y, every TUBE_EVERY, under its ridge
+    (across, so a sloping roof never drops through one)."""
+    y = TUBE_EVERY / 2
+    while y < run - 0.5:
+        tube(b, 0.0, y, z_at(y) - 0.35)
+        y += TUBE_EVERY
+
 def roof_over(b, top='fob_roof'):
     """Posts at the bay's start on both sides, eaves beams, a rafter, and the gable."""
     E = WALK + D['EAVES']
@@ -263,6 +282,7 @@ def fob_span():
     b.box('fob_girder', (BAY / 2 - 0.1, -W / 2 + 0.35, Z0 + G - 0.3), (BAY / 2 + 0.1, W / 2 - 0.35, Z0 + G))
     deck(b)
     roof_over(b)
+    tube(b, BAY / 2, 0.0, WALK + D['EAVES'] - 0.1)
     return b
 
 def fob_span_truss():
@@ -288,6 +308,7 @@ def fob_span_truss():
     gable(b, 0.0, BAY, E - D['OVER'] * D['RISE'] / (W / 2), W / 2 + 0.12 + D['OVER'], D['RISE'] * (1 + D['OVER'] / (W / 2)))
     for s in (-1, 1):
         b.beam('fob_truss', (0, s * (W / 2 + 0.12), E), (0, 0, E + D['RISE']), 0.08, 0.12)
+    tube(b, BAY / 2, 0.0, E - 0.1)
     return b
 
 def fob_pier():
@@ -377,6 +398,7 @@ def fob_stair():
         for y in [0.15] + [k * 3.0 for k in range(1, int(RUN / 3.0) + 1)] + [RUN - 0.1]:
             b.box('fob_rail', (x - 0.04, y - 0.04, nosing(y)), (x + 0.04, y + 0.04, roof_z(y)))
         b.beam('fob_rail', (x, 0.0, roof_z(0.0) - 0.06), (x, RUN, roof_z(RUN) - 0.06), 0.08, 0.12)
+    tubes_along(b, RUN, lambda y: roof_z(y) + rise)
     return b
 
 def along_profile(b, m, x0, x1, dz0, dz1, ys=None):
@@ -434,6 +456,7 @@ def fob_escalator():
         for y in [0.3] + [k * 3.0 for k in range(1, int(X_RUN / 3.0) + 1)] + [X_RUN - 0.2]:
             b.box('fob_rail', (x - 0.04, y - 0.04, x_line(y)), (x + 0.04, y + 0.04, x_line(y) + e))
         along_profile(b, 'fob_rail', x - 0.04, x + 0.04, e - 0.12, e)
+    tubes_along(b, X_RUN, lambda y: x_line(y) + e + rise)
     # The pit's edge round its foot, in the platform.
     b.box('fob_concrete', (-hw - 0.1, X_RUN - 2.4, -0.6), (hw + 0.1, X_RUN + 0.15, 0.0))
     return b
@@ -487,6 +510,7 @@ def fob_ramp():
         for y in [0.2] + [k * 3.0 for k in range(1, int(RAMP_RUN / 3.0) + 1)] + [RAMP_RUN - 0.2]:
             b.box('fob_rail', (x - 0.04, y - 0.04, ramp_line(y) + RP['KERB']), (x + 0.04, y + 0.04, ramp_line(y) + e))
         profile_solid(b, 'fob_rail', x - 0.04, x + 0.04, e - 0.12, e, ramp_line, ys)
+    tubes_along(b, RAMP_RUN, lambda y: ramp_line(y) + e + rise)
     return b
 
 def fob_lift():
