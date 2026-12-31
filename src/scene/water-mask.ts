@@ -79,8 +79,21 @@ export async function loadWaterMask(projection: Projection): Promise<WaterMask> 
 export const WATER_GLSL = /* glsl */ `
   uniform sampler2D uWater;
   uniform vec4 uWaterBox;
-  float waterAt(vec2 xz) {
+  // Past the mask's north and south edges its edge row carries on, blurred; the shore
+  // there wanders east and west the further out it runs, as a coast does, rather
+  // than ruling a straight line to the horizon (#269).
+  vec2 waterUv(vec2 xz) {
     vec2 uv = (xz - uWaterBox.xy) * uWaterBox.zw;
+    float out_ = max(-uv.y, uv.y - 1.0) / uWaterBox.w;
+    if (out_ > 0.0) {
+      float z = xz.y;
+      float wander = sin(z / 17000.0 + 2.0) * 3000.0 + sin(z / 7300.0) * 1500.0 + sin(z / 2900.0 + 1.3) * 500.0;
+      uv.x += wander * smoothstep(0.0, 8000.0, out_) * uWaterBox.z;
+    }
+    return uv;
+  }
+  float waterAt(vec2 xz) {
+    vec2 uv = waterUv(xz);
     if (uv.x > 1.0) return 0.0;
     float lod = uv.y < 0.0 || uv.y > 1.0 ? 6.0 : 0.0;
     return step(0.5, textureLod(uWater, clamp(uv, 0.0, 1.0), lod).r);
