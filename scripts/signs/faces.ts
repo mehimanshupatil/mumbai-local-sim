@@ -90,6 +90,35 @@ const notice = (n: (typeof NOTICES)[number], i: number) => {
 }
 const nRows = Math.ceil(NOTICES.length / N.COLS)
 await shoot(`<svg xmlns="http://www.w3.org/2000/svg" width="${N.COLS * N.TILE_W}" height="${nRows * N.TILE_H}">${NOTICES.map(notice).join('')}</svg>`, N.COLS * N.TILE_W, nRows * N.TILE_H, 'notice.png')
+
+// The track boards: the speeds, T/P, the whistle board and the stop board.
+const B = L.BOARD_FACE as { TILE: number; COLS: number }
+const SPEEDS = [20, 30, 40, 50, 60, 70, 80, 90]
+const board = (i: number, bg: string, ink: string, lines: { t: string; size: number; font: string; y: number }[]) => {
+  const t = B.TILE
+  const x = (i % B.COLS) * t
+  const y = Math.floor(i / B.COLS) * t
+  return `<g transform="translate(${x} ${y})">
+    <rect width="${t}" height="${t}" fill="${bg}"/>
+    <rect x="10" y="10" width="${t - 20}" height="${t - 20}" fill="none" stroke="${ink}" stroke-width="10"/>
+    ${lines.map((l) => `<text x="${t / 2}" y="${l.y}" text-anchor="middle" font-family="${l.font}" font-weight="700" font-size="${l.size}" fill="${ink}">${l.t}</text>`).join('')}
+  </g>`
+}
+const YELLOW = '#f0c419'
+const tiles = [
+  ...SPEEDS.map((v, i) => board(i, YELLOW, '#141414', [{ t: String(v), size: 150, font: LATIN, y: 180 }])),
+  board(SPEEDS.length, YELLOW, '#141414', [{ t: 'T/P', size: 104, font: LATIN, y: 166 }]),
+  board(SPEEDS.length + 1, YELLOW, '#141414', [
+    { t: 'W/L', size: 92, font: LATIN, y: 120 },
+    { t: 'सी/फा', size: 80, font: DEVA, y: 214 },
+  ]),
+  board(SPEEDS.length + 2, '#c62a22', '#f4f1ea', [
+    { t: 'STOP', size: 76, font: LATIN, y: 118 },
+    { t: 'थांबा', size: 76, font: DEVA, y: 210 },
+  ]),
+]
+const bRows = Math.ceil(tiles.length / B.COLS)
+await shoot(`<svg xmlns="http://www.w3.org/2000/svg" width="${B.COLS * B.TILE}" height="${bRows * B.TILE}">${tiles.join('')}</svg>`, B.COLS * B.TILE, bRows * B.TILE, 'boards.png')
 await browser.close()
 writeFileSync(
   path.join(out, 'faces.json'),
@@ -103,6 +132,7 @@ writeFileSync(
       kms,
       half: labels.length - 1,
       notices: { tileW: N.TILE_W, tileH: N.TILE_H, cols: N.COLS, rows: nRows, count: NOTICES.length },
+      boards: { tileW: B.TILE, tileH: B.TILE, cols: B.COLS, rows: bRows, speeds: SPEEDS, tp: SPEEDS.length, whistle: SPEEDS.length + 1, stop: SPEEDS.length + 2 },
     },
     null,
     1,

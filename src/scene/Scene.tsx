@@ -186,6 +186,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
               rails={railwayContext.rails}
               platforms={platformRings}
               heightfield={heightfield}
+              projection={projection}
             />
           )}
           {railwayContext && <LevelCrossings track={centerTrack} rails={railwayContext.rails} heightfield={heightfield} projection={projection} />}

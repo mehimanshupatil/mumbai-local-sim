@@ -282,6 +282,8 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       kit('signs', 'half-post', 'Half-kilometre post', [['Post', `${mm(S.HALF_POST.SECTION)} square, ${m(S.HALF_POST.HEIGHT)} high`], ['Plate', `${S.HALF_POST.PLATE_W} × ${S.HALF_POST.PLATE_H} m`]]),
       kit('signs', 'warning-board', 'Warning board', [['Board', `${S.WARNING.BOARD_W} × ${S.WARNING.BOARD_H} m`], ['Board centre', `${m(S.WARNING.BOARD_Z)} up`], ['Where', `${S.PLACE.WARNING_BEFORE} m before a station, each way`]]),
       kit('signs', 'notice-board', 'Notice board', [['Board', `${S.NOTICE.BOARD_W} × ${S.NOTICE.BOARD_H} m`], ['Notices', 'our own wording, Marathi, Hindi and English'], ['Where', "past each end of a station's platforms"]]),
+      kit('signs', 'track-board', 'Track board', [['Board', `${S.TRACK_BOARD.BOARD} m square, ${m(S.TRACK_BOARD.BOARD_Z)} up`], ['Faces', 'a speed limit before a sharp curve, T/P past it, W/L (whistle) before a level crossing'], ['Speed', `${S.PLACE.CANT_K}·√radius km/h, where under ${S.PLACE.LINE_KMH}`]]),
+      kit('signs', 'stop-board', 'Stop board', [['Board', `${S.TRACK_BOARD.BOARD} m square, ${m(S.TRACK_BOARD.STOP_Z)} up`], ['Face', 'STOP over थांबा, red'], ['Where', `${m(S.PLACE.STOP_BEYOND)} beyond every buffer stop`]]),
     ],
   },
   {
