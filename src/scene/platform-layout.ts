@@ -59,12 +59,14 @@ export interface StationKitInfo {
   canteen: { l: number; d: number; names: number }
   cooler: { w: number; d: number }
   shelter: { l: number; w: number }
+  /** What stands along a platform's back: a bay's length. */
+  back?: { bay: number }
   /** How many made-up names the stalls' atlas holds. */
   stalls: number
   /** Each name's kind (its piece: `stall-<kind>`) and the material its body is painted, by tile. */
   stallKinds: string[]
   stallBodies: string[]
-  place: { STALL_EVERY: number; CLEAR: number; COOLER_EVERY: number; BIN_EVERY: number; SHELTER_EVERY: number; ATVMS: number; RAIL_CLEAR: number }
+  place: { STALL_EVERY: number; CLEAR: number; COOLER_EVERY: number; BIN_EVERY: number; SHELTER_EVERY: number; ATVMS: number; RAIL_CLEAR: number; BACK_IN?: number; SHEET_SHARE?: number }
 }
 
 /** Which tile of the face atlases each Station and number is (faces.json). */
@@ -119,6 +121,8 @@ const STEP_M = 3
 const TRACK_BY_EDGE_M = 4
 /** Narrower than this, a platform is a ramp or a sliver: no roof or furniture. */
 const MIN_ROOF_W = 3.2
+/** The railing along a platform's back keeps this far from its ends. */
+const BACK_END_M = 4
 /** The roof's sheet overhangs the platform by this little on each side. */
 const ROOF_INSET = 0.6
 const FLOOR_BAND_M = 2.8
@@ -363,6 +367,28 @@ export function dressPlatform(
     const newer = h % 3 !== 0
     const tiles: Record<string, number> = newer ? { board_face: station } : { classic_face: station }
     for (const s of [P.END_BOARD_IN, length - P.END_BOARD_IN]) if (!cleared(s - 1.5, s + 1.5)) put(newer ? 'name-board' : 'name-board-classic', s, 0, Math.PI / 2, 1, tiles)
+  }
+
+  // Along the back of a platform with a track along one side only, a bay at a time out of every
+  // stair's stretch: the low railing, or corrugated sheeting at some Stations (as the cab ride shows them).
+  if (equip?.back && facing.length === 1) {
+    const bay = equip.back.bay
+    const sheet = hash(`${stationId ?? `${ring[0][0].toFixed(0)},${ring[0][1].toFixed(0)}`}:back`) / 2 ** 32 < (equip.place.SHEET_SHARE ?? 0)
+    // Not where the outline tapers to its ends, whose spine turns with it.
+    const widths = sp.map((q) => q.w).sort((a, b) => a - b)
+    const full = widths[Math.floor(widths.length / 2)] * 0.8
+    const n = Math.floor((length - 2 * BACK_END_M) / bay)
+    for (let k = 0; k < n; k++) {
+      const s = (length - n * bay) / 2 + (k + 0.5) * bay
+      if (cleared(s - bay / 2, s + bay / 2)) continue
+      if (Math.min(at(sp, s - bay / 2).w, at(sp, s).w, at(sp, s + bay / 2).w) < full) continue
+      // The back edge where the outline itself is, not the spine's width between its samples.
+      const q = at(sp, s)
+      const t = cross(ring, q.c, right(q.d))
+      if (!t) continue
+      const back = -facing[0]
+      put(sheet ? 'back-sheet' : 'back-railing', s, back > 0 ? t[1] - (equip.place.BACK_IN ?? 0.08) : t[0] + (equip.place.BACK_IN ?? 0.08), 0)
+    }
   }
 
   const minW = Math.min(...sp.map((q) => q.w))

@@ -116,7 +116,7 @@ const fobBase = `${import.meta.env.BASE_URL}models/fob/`
 export const FOB_PIECES = ['fob-span', 'fob-span-truss', 'fob-pier', 'fob-stair'] as const
 /** The station equipment kit's pieces (`pnpm bake:station`, #129): stalls, coolers, bins and shelters on the platforms, the entrances' offices, machines and indicators. */
 const stationBase = `${import.meta.env.BASE_URL}models/station/`
-export const STATION_PIECES = ['booking-office', 'atvm', 'entrance-indicator', 'stall-snack', 'stall-chai', 'stall-juice', 'stall-book', 'osop', 'stall-canteen', 'water-cooler', 'dustbin', 'shelter'] as const
+export const STATION_PIECES = ['booking-office', 'atvm', 'entrance-indicator', 'stall-snack', 'stall-chai', 'stall-juice', 'stall-book', 'osop', 'stall-canteen', 'water-cooler', 'dustbin', 'shelter', 'back-railing', 'back-sheet'] as const
 /** The station kit's faces: its own atlases, in its own folder. */
 const STATION_FACES: Record<string, { atlas: string; glow: number }> = {
   office_face: { atlas: 'office', glow: 0 },

@@ -237,6 +237,8 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { kind: 'platform', id: 'water-cooler', title: 'Water cooler', piece: 'water-cooler', facts: [['Taps', `${ST.COOLER.TAPS}`], ['Where', `beside a column, every ${m(ST.PLACE.COOLER_EVERY)} or so`]], note: HOW.station },
       { kind: 'platform', id: 'dustbin', title: 'Dustbins', piece: 'dustbin', facts: [['Bins', 'wet and dry, on a post'], ['Where', `beside a column, every ${m(ST.PLACE.BIN_EVERY)} or so`]], note: HOW.station },
       { kind: 'platform', id: 'shelter', title: 'Shelter', piece: 'shelter', facts: [['Roof', `${ST.SHELTER.L} × ${ST.SHELTER.W} m over a bench`], ['Where', 'beyond the end of a platform\'s roof']], note: HOW.station },
+      { kind: 'platform', id: 'back-railing', title: 'Railing along a platform\'s back', piece: 'back-railing', facts: [['Bay', m(ST.BACK.BAY)], ['Height', `${m(ST.BACK.RAILING.H)}, white and blue panels between its tubes`], ['Where', 'along the back of a platform with a track along one side, out of the stairs']], note: HOW.station },
+      { kind: 'platform', id: 'back-sheet', title: 'Corrugated sheeting', piece: 'back-sheet', facts: [['Bay', m(ST.BACK.BAY)], ['Height', m(ST.BACK.SHEET.H)], ['Where', `in place of the railing at ${Math.round(ST.PLACE.SHEET_SHARE * 100)}% of Stations`]], note: HOW.station },
     ],
   },
   {
