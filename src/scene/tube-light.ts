@@ -165,7 +165,10 @@ export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}
             float facing = toward < -0.5 ? 0.0 : 0.2 + 0.8 * max(toward, 0.0) + 0.35 * (1.0 - abs(n.y));
             // Nearer the tubes' height than the floor is, brighter, as the falloff would make it.
             float near = clamp((${(FLOOR_BELOW_M * FLOOR_BELOW_M + 1).toFixed(2)}) / (dy * dy + 1.0), 0.0, 1.4);
-            reflectedLight.directDiffuse += diffuseColor.rgb * uTubeLight * floorLit * facing * near;
+            float lit = uTubeLight * floorLit * facing * near;${farGlow ? `
+            // Past the roof's tubes a platform's top keeps the glow it has from afar (its own lamps there), never darker.
+            if (n.y > 0.5) lit = max(lit, uFarGlow);` : ''}
+            reflectedLight.directDiffuse += diffuseColor.rgb * lit;
           }${farGlow ? `
           else if (normalize(vTubeNormal).y > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * uFarGlow;` : ''}
         }`,
