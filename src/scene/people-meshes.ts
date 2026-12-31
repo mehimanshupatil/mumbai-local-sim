@@ -46,7 +46,7 @@ export function loadPeopleKit(): Promise<PeopleKit> {
       root.traverse((o) => {
         if (!(o instanceof Mesh)) return
         // Lit by the platform's tube lights at night, as the platform is.
-        const material = withTubeLight((o.material as MeshStandardMaterial).clone())
+        const material = withTubeLight((o.material as MeshStandardMaterial).clone(), { farGlow: true })
         material.metalness = 0
         const pal = kit.figures[n].palettes[material.name]
         out.push({ geometry: o.geometry, material, palette: pal ? palettes[pal] : undefined, salt: fnv1a(material.name), own: o.matrixWorld.clone() })

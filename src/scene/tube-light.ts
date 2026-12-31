@@ -21,6 +21,8 @@ const CELL_M = 0.5
 const REACH_M = 16
 /** How far below a tube the floor lies, for the map (the roof's height over the platform). */
 const FLOOR_BELOW_M = 3.5
+/** How much of the light on the floor comes back up off it (a platform's pale paving, about a third). */
+const BOUNCE = 0.35
 
 /** A Station's light map, and where it lies: its corner (x, z), the inverse of its size, and the tubes' height. */
 export interface TubeLightMap {
@@ -156,8 +158,13 @@ export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}
           float floorLit = 0.0;
           float tubeY = 0.0;
           ${reads}
+          vec3 n = normalize(vTubeNormal);
+          // The light on the floor here: the tubes', and with farGlow (a platform, and the people on it)
+          // never under the glow a platform keeps past its roof's tubes from its own lamps.
+          float floorHere = uTubeLight * floorLit;${farGlow ? `
+          floorHere = max(floorHere, uFarGlow);` : ''}
+          float lit = 0.0;
           if (floorLit > 0.0) {
-            vec3 n = normalize(vTubeNormal);
             float dy = tubeY - vTubeWorld.y;
             // Facing the tubes (up below them, down above them) takes it all; a wall about half.
             // A face turned away (a roof's top, above its tubes) none.
@@ -165,12 +172,15 @@ export function withTubeLight<M extends Material>(m: M, { farGlow = false } = {}
             float facing = toward < -0.5 ? 0.0 : 0.2 + 0.8 * max(toward, 0.0) + 0.35 * (1.0 - abs(n.y));
             // Nearer the tubes' height than the floor is, brighter, as the falloff would make it.
             float near = clamp((${(FLOOR_BELOW_M * FLOOR_BELOW_M + 1).toFixed(2)}) / (dy * dy + 1.0), 0.0, 1.4);
-            float lit = uTubeLight * floorLit * facing * near;${farGlow ? `
-            // Past the roof's tubes a platform's top keeps the glow it has from afar (its own lamps there), never darker.
-            if (n.y > 0.5) lit = max(lit, uFarGlow);` : ''}
-            reflectedLight.directDiffuse += diffuseColor.rgb * lit;
+            lit = uTubeLight * floorLit * facing * near;
           }${farGlow ? `
-          else if (normalize(vTubeNormal).y > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * uFarGlow;` : ''}
+          // A platform's top is lit at least as the floor is.
+          if (n.y > 0.5) lit = max(lit, floorHere);` : ''}
+          // And the light the lit floor throws back up: a hemisphere light whose ground is the floor
+          // here, so sides and undersides take a soft fill (people's legs, a coach's skirt, the rails'
+          // webs) and nothing beside a lit floor stands black against it.
+          lit += floorHere * ${BOUNCE.toFixed(2)} * (0.6 - 0.4 * n.y);
+          reflectedLight.directDiffuse += diffuseColor.rgb * lit;
         }`,
       )
   }
