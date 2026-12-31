@@ -46,6 +46,10 @@ import { boardLines, boardTrains, entranceTrains, stationTrains, type BoardTrain
 import { drawClock, drawEntrance, drawIndicator, drawTrainBoard, LiveAtlas, type BoardField } from './live-boards'
 import { bindTubeLightMaps, LIT_MAPS, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withTubeLight } from './tube-light'
 import { weatherSurface } from './surface-weather'
+import { platformPeople, peopleShare, type PersonSpot, type PlatformSide } from './platform-people'
+import { loadPeopleKit, StationPeople, type PeopleKit } from './people-meshes'
+import { crowding } from '../sim/crowding'
+import { fnv1a } from './hash'
 
 const base = `${import.meta.env.BASE_URL}models/platform/`
 /** Built and shown within this of the camera, and only below SHOW_BELOW_M. */
@@ -58,6 +62,10 @@ const FAR_GLOW = 0.9
 
 /** A built Station's boards go live within this of the camera (#171); further off they show their idle faces. */
 const LIVE_M = 700
+/** The people on a built Station's platforms are drawn within this of the camera. */
+const PEOPLE_M = 700
+/** What stands on a platform, for the people to keep clear of: everything but the roof and what hangs from it. */
+const OVERHEAD = /bay|fan|roundel|roof-end|hanger|clock|indicator|train-board/
 /** A live tile's width in pixels; its height keeps the idle atlas's shape. */
 const LIVE_TILE_W = 512
 
@@ -361,6 +369,8 @@ interface Station {
   tubes?: Float32Array
   /** Once built, the light all its tubes shed on its platforms at night (tube-light.ts). */
   light?: TubeLightMap | null
+  /** Once built, where its people could stand, its platforms' sides, and the Lines' direction beside each (null: both). */
+  people?: { spots: PersonSpot[]; sides: PlatformSide[]; up?: (boolean | null)[]; view?: StationPeople }
 }
 
 /** A live piece's boards: their atlas, and each instanced mesh's idle material and tiles, put back when it goes idle. */
@@ -501,6 +511,7 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
   const shed = SHED_STYLE[s.key]
   const decks = s.bridges.map((b) => b.ends)
   const rings = s.outlines.map((p) => p.ring)
+  const people: { spots: PersonSpot[]; sides: PlatformSide[] } = { spots: [], sides: [] }
   for (const [i, p] of s.outlines.entries()) {
     // Under a ridge shed, its bays in place of the platform's own roof.
     const under = shed === 'ridge' && k.kit.shed ? shedReach(rings, i, k.kit.shed, decks) : undefined
@@ -508,7 +519,14 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
     if (!d) continue
     placements.push(...d.placements)
     bands.push(...d.floor)
+    // Where its people could stand, clear of what stands on it.
+    const standing = d.placements.filter((q) => !OVERHEAD.test(q.piece)).map((q): Pt => [q.x, q.z])
+    const pp = platformPeople(p.ring, d.facing, clear.get(p.ring) ?? [], standing, fnv1a(`${s.key}:${i}`))
+    const offset = people.sides.length
+    people.sides.push(...pp.sides)
+    for (const spot of pp.spots) people.spots.push({ ...spot, side: spot.side + offset })
   }
+  s.people = people
   // A train shed over the tracks between its platforms, at the Stations that have one.
   if (shed === 'arch' && k.kit.shed) placements.push(...trainSheds(rings, shed, k.kit.shed, k.kit.platform.CANOPY_SHARE, decks))
   const top = (x: number, z: number) => heightfield.railY(x, z) + PLATFORM_H
@@ -599,7 +617,7 @@ export function PlatformKit({
 }) {
   const camera = useThree((s) => s.camera)
   const root = useMemo(() => new Group(), [])
-  const state = useRef<{ kitset: Kitset | null; loading: boolean; index: RailIndex | null }>({ kitset: null, loading: false, index: null })
+  const state = useRef<{ kitset: Kitset | null; loading: boolean; index: RailIndex | null; people: PeopleKit | null }>({ kitset: null, loading: false, index: null, people: null })
   const stations = useMemo<Station[]>(() => {
     const by = new Map<string, PlatformOutline[]>()
     for (const p of platforms) {
@@ -633,6 +651,8 @@ export function PlatformKit({
           s.group = null
           s.light?.texture.dispose()
           s.light = undefined
+          s.people?.view?.dispose()
+          s.people = undefined
         }
     }
   }, [stations, root])
@@ -664,12 +684,52 @@ export function PlatformKit({
         loadPlatformKit()
           .then((k) => (s.kitset = k))
           .catch((err) => console.error('platform kit failed to load, the platforms stand bare:', err))
+        // The people are an extra: without them, the platforms stand empty.
+        loadPeopleKit()
+          .then((k) => (s.people = k))
+          .catch((err) => console.error('the people failed to load, the platforms stand empty:', err))
       }
       return
     }
     s.index ??= new RailIndex(rails)
     near.group = buildGroup(near, s.kitset, s.index, heightfield)
     root.add(near.group)
+  })
+
+  // The people: each built Station's within PEOPLE_M, as many on each
+  // side as its Line's trains are full (crowding.ts), refreshed every so often.
+  const peopleFrame = useRef(0)
+  useFrame(() => {
+    const kit = state.current.people
+    if (!kit || peopleFrame.current++ % 20) return
+    const t = simClock.t
+    const { x, z } = camera.position
+    for (const st of stations) {
+      const pp = st.people
+      if (!st.group || !pp || !pp.spots.length) continue
+      if (!pp.view) {
+        pp.view = new StationPeople(kit, pp.spots, (px, pz) => heightfield.railY(px, pz) + PLATFORM_H)
+        for (const m of pp.view.meshes) st.group.add(m)
+      }
+      if (!pp.up && live) {
+        const marks = live.marks.filter((m) => m.stationId === st.key)
+        pp.up = pp.sides.map((side) => {
+          const lines = boardLines(side, marks)
+          const up = lines.filter((l) => l % 2 === 1).length
+          return up === lines.length && up ? true : up === 0 && lines.length ? false : null
+        })
+      }
+      const near = st.group.visible && Math.hypot(st.centre[0] - x, st.centre[1] - z) < PEOPLE_M
+      pp.view.show(
+        pp.sides.map((_, i) => {
+          if (!near) return 0
+          const up = pp.up?.[i] ?? null
+          return peopleShare(up === null ? Math.max(crowding(t, 'up'), crowding(t, 'down')) : crowding(t, up ? 'up' : 'down'))
+        }),
+        x,
+        z,
+      )
+    }
   })
 
   // The live boards (#171): every clock shows the sim's time; a built Station's
@@ -773,6 +833,12 @@ export function PlatformKit({
       /** Each live kind's canvas (#171), to look at what the boards say. */
       get canvases() {
         return stations.flatMap((s) => (s.live?.kinds ?? []).map((k) => ({ station: s.key, piece: k.piece, canvas: k.atlas.canvas })))
+      },
+      /** Each built Station's people: how many spots, and how many stand now. */
+      get people() {
+        return Object.fromEntries(
+          stations.filter((s) => s.people?.view).map((s) => [s.key, { spots: s.people!.spots.length, shown: s.people!.view!.people, near: s.people!.view!.near, triangles: s.people!.view!.triangles }]),
+        )
       },
       get instances() {
         let n = 0

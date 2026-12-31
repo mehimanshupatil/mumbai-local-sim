@@ -13,6 +13,7 @@ import fobLayout from '../../scripts/fob/layout.json'
 import stationLayout from '../../scripts/station/layout.json'
 import crossingLayout from '../../scripts/crossing/layout.json'
 import carshedLayout from '../../scripts/carshed/layout.json'
+import peopleLayout from '../../scripts/people/layout.json'
 
 /** Which made-up platform the page puts together: an island (Dadar's roof), one with the butterfly roof (Bandra's), a side platform. */
 export type Assembly = 'island' | 'butterfly' | 'side' | 'bridge'
@@ -27,7 +28,7 @@ export type Entry =
   | { kind: 'kit'; id: string; title: string; kit: Kit; piece: string | null; facts: [string, string][]; note: string }
 
 /** The kits beside the line. */
-export type Kit = 'signs' | 'lineside' | 'ohe' | 'crossing' | 'carshed'
+export type Kit = 'signs' | 'lineside' | 'ohe' | 'crossing' | 'carshed' | 'people'
 
 export const HOW = {
   coach:
@@ -46,6 +47,8 @@ export const HOW = {
   lineside:
     'Our own approximations of what stands along a suburban line, from general knowledge of such fittings; no drawing copied. Baked in Blender by pnpm bake:lineside (scripts/lineside/kit.py, measurements in scripts/lineside/layout.json).',
   ohe: "Our own approximations of 25 kV AC suburban overhead equipment, from its widely published round figures; no drawing copied. The sim stretches the arm to its track and the boom across its tracks, and draws the wires from each track. Baked in Blender by pnpm bake:ohe (scripts/ohe/kit.py, measurements in scripts/ohe/layout.json).",
+  people:
+    'Our own plain standing figures, shaped from general proportions (a 1.65 m adult, the head about an eighth of the height); no model or photo copied. Skin and clothes are white in the model, coloured per person by the sim from palettes in scripts/people/layout.json; each has a far version of a few square tubes. The sim stands them on the platforms, more in the peak (src/sim/crowding.ts). Baked in Blender by pnpm bake:people (scripts/people/kit.py).',
   rails:
     "Every rail of the railway, built from OpenStreetMap's track centrelines (© OpenStreetMap contributors): ways paired into routes, turnouts whose lead curve starts at the real toe, frogs, wing and check rails where rails cross. Baked by pnpm bake:rails (src/data/rail-build.ts).",
 }
@@ -298,6 +301,15 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       kit('ohe', 'drop', 'Drop', [['Where', 'under a portal boom, one over each track']]),
       kit('ohe', 'anchor', 'Anchor mast', [['Where', `where a wire run ends, ${m(O.ANCHOR.RUN)} beyond it`], ['Weights', `${O.ANCHOR.WEIGHTS}, on a pulley, keeping the wires taut`], ['Wires meet it', `${m(O.ANCHOR.CONTACT_AT)} and ${m(O.ANCHOR.CATENARY_AT)} above rail`]]),
     ],
+  },
+  {
+    group: 'People',
+    entries: (Object.entries(peopleLayout.FIGURES) as [string, { _: string; H: number }][]).map(([piece, f]) =>
+      kit('people', piece, f._.split(':')[0].replace(/\.$/, ''), [
+        ['Height', `${f.H} m`],
+        ['Where', 'waiting on the platforms, in lanes back from the edge, a few at night and crowds in the peak'],
+      ]),
+    ),
   },
   { group: 'Baked rails', entries: [{ kind: 'rails', id: 'rails', title: 'Turnouts and crossings', note: HOW.rails }] },
 ]
