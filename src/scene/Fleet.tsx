@@ -12,6 +12,7 @@ import { LAMP_UNIFORMS, showTvSlide } from './coach-livery'
 import { COACH_TYPES, type CoachModelType, loadCoachModel } from './coach-model'
 import { coachSettings } from './coach-settings'
 import { drawnRakes } from './drawn-rakes'
+import { addTrainRun, bindTrainRuns, COACHES_PER_RUN, startTrainRuns } from './train-glow'
 import { followedRake, publishFollowed } from './followed-rake'
 import type { Heightfield } from './heightfield'
 import type { Projection } from './projection'
@@ -68,6 +69,11 @@ const CLICK_SLOP_PX = 8
 
 /** Half the distance between a coach's bogie centres (an EMU's are ~14.6 m apart). */
 const BOGIE_HALF_M = 7.3
+/** Half a coach's length (scripts/coach/layout.json's L), how far a Rake's windows' light reaches past its end coaches' middles. */
+const COACH_HALF_M = 10.35
+/** How strongly a train's lit windows light what stands beside it at full night (train-glow.ts), and from how dark. */
+const WINDOW_LIGHT = 9
+const LIT_FROM_NIGHT = 0.03
 const bogieA = { x: 0, z: 0 }
 const bogieB = { x: 0, z: 0 }
 
@@ -237,6 +243,7 @@ export function Fleet({
     markers.viewportHeightPx = size.height
     markers.sizePx = MARKER_PX * gl.getPixelRatio()
     let markerN = 0
+    startTrainRuns()
     for (const { state, dirSign: baseDirSign, refOffset: baseRefOffset, lengthM, turn } of rakes) {
       // Parked rakes (ticket #17) pose on their own yard siding instead of
       // the Route: a fixed nose-to-tail slot, no platform or Track geometry.
@@ -258,6 +265,10 @@ export function Fleet({
         followedRake.speedMps = state.speedMps
         followedRake.dwelling = state.dwelling
       }
+      // Its lit windows, a run of coaches at a time (train-glow.ts), from one coach's middle to another's.
+      let runX = 0
+      let runZ = 0
+      let runFrom = 0
       for (let i = 0; fleet && i < coaches.length; i++) {
         const coach = coaches[i]
         const type: CoachModelType = ac ? `${coach.type}-ac` : coach.type
@@ -287,6 +298,18 @@ export function Fleet({
         const pitch = liftF === liftR ? 0 : Math.atan2(liftF - liftR, 2 * BOGIE_HALF_M) * (coach.turned ? -1 : 1)
         dummy.rotation.set(pitch, angle + (coach.turned ? 0 : Math.PI), 0, 'YXZ')
         dummy.updateMatrix()
+        if (!yardTrack) {
+          const last = i === coaches.length - 1
+          if (i > 0 && (i - runFrom === COACHES_PER_RUN - 1 || last)) {
+            const half = COACH_HALF_M
+            addTrainRun(runX, runZ, px, pz, dummy.position.y, runFrom === 0 ? half : 0, last ? half : 0)
+            runFrom = i
+          }
+          if (i === runFrom) {
+            runX = px
+            runZ = pz
+          }
+        }
         // The cab at the nose shows its headlights, the one at the tail its red lamps.
         const leads = !yardTrack && (i === 0 ? dirSign === -1 : i === coaches.length - 1 && dirSign === 1)
         fleet.place({
@@ -316,6 +339,7 @@ export function Fleet({
       }
     }
     fleet?.end()
+    bindTrainRuns(camera.position.x, camera.position.z, night > LIT_FROM_NIGHT ? WINDOW_LIGHT * night : 0)
     markers.count = markerN
     markerIds.current.length = markerN
   })
