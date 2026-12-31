@@ -40,6 +40,7 @@ os.makedirs(SIM, exist_ok=True)
 D, T, P, S, K = L['DECK'], L['TRUSS'], L['PIER'], L['STAIR'], L['COLOURS']
 X = L['ESCALATOR']
 LF = L['LIFT']
+RP = L['RAMP']
 BAY, W = D['BAY'], D['WIDTH']
 # The walk's level: the girders under the slab, the slab on them.
 WALK = D['SOFFIT'] + D['GIRDER'] + D['SLAB']
@@ -55,6 +56,26 @@ RUN = LOWER_Y + (N - N1 - 1) * S['TREAD']
 # The escalator: flat at the deck, up the slope at ANGLE, flat on the platform.
 X_SLOPE = WALK / math.tan(math.radians(X['ANGLE']))
 X_RUN = X['FLAT_TOP'] + X_SLOPE + X['FLAT_FOOT']
+# The ramp's line: (y, z) at each break, from the deck's side down to its foot.
+def _ramp_breaks():
+    pts = [(0.0, WALK), (RP['TOP'], WALK)]
+    y, z = RP['TOP'], WALK
+    while z > 1e-6:
+        dz = min(RP['DROP'], z)
+        y, z = y + dz * RP['SLOPE'], z - dz
+        pts.append((y, z))
+        if z > 1e-6:
+            y += RP['LANDING']
+            pts.append((y, z))
+    pts.append((y + RP['FOOT'], 0.0))
+    return pts
+RAMP_BREAKS = _ramp_breaks()
+RAMP_RUN = RAMP_BREAKS[-1][0]
+def ramp_line(y):
+    for (ya, za), (yb, zb) in zip(RAMP_BREAKS, RAMP_BREAKS[1:]):
+        if y <= yb:
+            return za + (zb - za) * (y - ya) / max(1e-6, yb - ya)
+    return 0.0
 def x_line(y):
     """The escalator's steps' line: their height at y along it."""
     if y <= X['FLAT_TOP']:
@@ -417,6 +438,57 @@ def fob_escalator():
     b.box('fob_concrete', (-hw - 0.1, X_RUN - 2.4, -0.6), (hw + 0.1, X_RUN + 0.15, 0.0))
     return b
 
+def profile_solid(b, m, x0, x1, dz0, dz1, line, ys):
+    """A solid between x0 and x1 from dz0 to dz1 above a line, sampled at ys."""
+    bm = b.get(m)
+    rows = [[bm.verts.new(v) for v in ((x0, y, line(y) + dz0), (x1, y, line(y) + dz0), (x1, y, line(y) + dz1), (x0, y, line(y) + dz1))] for y in ys]
+    bm.faces.new(rows[0][::-1]); bm.faces.new(rows[-1])
+    for r0, r1 in zip(rows, rows[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+
+def fob_ramp():
+    b = Build()
+    hw = RP['WIDTH'] / 2
+    ys = [y for y, _ in RAMP_BREAKS]
+    # The deck: a concrete slab following the ramp's line, its foot sunk into the platform.
+    profile_solid(b, 'fob_concrete', -hw - 0.15, hw + 0.15, -RP['DEPTH'], 0.0, ramp_line, ys)
+    # A kerb along each edge, then the railing on it: posts every metre and a half, two rails and a middle one.
+    for s in (-1, 1):
+        x0, x1 = (-hw - 0.15, -hw) if s < 0 else (hw, hw + 0.15)
+        profile_solid(b, 'fob_concrete', x0, x1, 0.0, RP['KERB'], ramp_line, ys)
+        x = s * (hw + 0.075)
+        n = max(1, round(RAMP_RUN / 1.5))
+        for k in range(n + 1):
+            y = RAMP_RUN * k / n
+            z = ramp_line(y) + RP['KERB']
+            b.box('fob_rail', (x - 0.03, y - 0.03, z), (x + 0.03, y + 0.03, z + D['RAIL']))
+        for dz in (0.1, 0.55, D['RAIL'] - 0.03):
+            profile_solid(b, 'fob_rail', x - 0.025, x + 0.025, RP['KERB'] + dz, RP['KERB'] + dz + 0.05, ramp_line, ys)
+    # Pairs of steel columns under it and a cross beam on each, down below the platform, where it stands high enough.
+    y = RP['COLUMN_EVERY'] / 2
+    while y < RAMP_RUN:
+        z = ramp_line(y) - RP['DEPTH']
+        if z > 0.6:
+            for s in (-1, 1):
+                x = s * (hw - 0.2)
+                b.box('fob_girder', (x - 0.12, y - 0.12, -S['BURY']), (x + 0.12, y + 0.12, z - 0.3))
+            b.box('fob_girder', (-hw - 0.1, y - 0.15, z - 0.3), (hw + 0.1, y + 0.15, z))
+        y += RP['COLUMN_EVERY']
+    # The roof over it, the bridge's gable EAVES above the walk, on posts each side.
+    half, rise, e = hw + 0.45, 0.25, RP['EAVES']
+    for sgn in (-1, 1):
+        for ya, yb in zip(ys, ys[1:]):
+            q = [(0, ya, ramp_line(ya) + e + rise), (sgn * half, ya, ramp_line(ya) + e), (sgn * half, yb, ramp_line(yb) + e), (0, yb, ramp_line(yb) + e + rise)]
+            b.quad('fob_roof', q if sgn > 0 else q[::-1])
+            b.quad('fob_roof_under', [(px, py, pz - 0.004) for px, py, pz in (q[::-1] if sgn > 0 else q)])
+        x = sgn * (hw + 0.075)
+        for y in [0.2] + [k * 3.0 for k in range(1, int(RAMP_RUN / 3.0) + 1)] + [RAMP_RUN - 0.2]:
+            b.box('fob_rail', (x - 0.04, y - 0.04, ramp_line(y) + RP['KERB']), (x + 0.04, y + 0.04, ramp_line(y) + e))
+        profile_solid(b, 'fob_rail', x - 0.04, x + 0.04, e - 0.12, e, ramp_line, ys)
+    return b
+
 def fob_lift():
     b = Build()
     hw, d, p = LF['WIDTH'] / 2, LF['DEPTH'], LF['POST']
@@ -468,6 +540,7 @@ PIECES = [
     ('fob-stair', fob_stair),
     ('fob-escalator', fob_escalator),
     ('fob-lift', fob_lift),
+    ('fob-ramp', fob_ramp),
 ]
 
 # ---------------------------------------------------------------- write
@@ -598,6 +671,7 @@ kit = {
     'stair': {'width': S['WIDTH'], 'run': RUN, 'risers': N},
     'escalator': {'width': X['WIDTH'] + 0.7, 'run': X_RUN},
     'lift': {'width': LF['WIDTH'] + 0.3, 'depth': LF['DEPTH'] + 0.15},
+    'ramp': {'width': RP['WIDTH'] + 1.2, 'run': RAMP_RUN},
     'place': {k: v for k, v in L['PLACE'].items() if not k.startswith('_')},
 }
 json.dump(kit, open(os.path.join(SIM, 'kit.json'), 'w'), indent=1)

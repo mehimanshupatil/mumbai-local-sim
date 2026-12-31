@@ -40,7 +40,9 @@ export interface FobKitInfo {
   escalator?: { width: number; run: number }
   /** Its shaft's footprint: across, and along the platform from the deck's side. */
   lift?: { width: number; depth: number }
-  place: { MAX: number; APART: number; AT: number; END: number; STAIR_CLEAR: number; ESCALATOR_SHARE?: number; LIFT_SHARE?: number }
+  /** Its footprint's width, roof included, and how far along the platform it runs from the deck's side. */
+  ramp?: { width: number; run: number }
+  place: { MAX: number; APART: number; AT: number; END: number; STAIR_CLEAR: number; ESCALATOR_SHARE?: number; LIFT_SHARE?: number; RAMP_STATIONS?: string[] }
 }
 
 /** One bridge across a Station: a line o + t·b, and how far along it the OSM bridge reaches (all of it, for one of our own). */
@@ -65,6 +67,8 @@ export interface BridgeDressing {
   escalators: { foot: Pt; top: Pt; platform: number }[]
   /** Each lift's shaft on a platform: its face against the deck, and its far end. */
   lifts: { foot: Pt; top: Pt; platform: number }[]
+  /** Each ramp down onto a platform, the other way along it from its stair, in the escalator's place (RAMP_STATIONS). */
+  ramps: { foot: Pt; top: Pt; platform: number }[]
   /** The Station's entrances this bridge gives it (#129): where each booking office stands, and the outline of each piece there. */
   entrances: { office: Pt; outlines: Pt[][] }[]
 }
@@ -329,7 +333,13 @@ function sAt(sp: Sample[], p: Pt): number {
 }
 
 /** One bridge across a Station's platforms: its pieces, and what it keeps clear on them. */
-export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: FobKitInfo, rails: RailIndex, equip?: StationKitInfo, onRoad?: (p: Pt) => boolean): BridgeDressing | null {
+/** Where ramps may go as a bridge is dressed: the platforms still without one (used up as they get one), and whether a stretch of a platform is taken by another bridge. */
+export interface RampChoice {
+  on: Set<number>
+  blocked: (ring: Pt[], sp: Sample[], span: [number, number]) => boolean
+}
+
+export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: FobKitInfo, rails: RailIndex, equip?: StationKitInfo, onRoad?: (p: Pt) => boolean, ramps?: RampChoice): BridgeDressing | null {
   const { o, b } = line
   const P = kit.place
   const cache = new Map<Pt[], Sample[]>()
@@ -386,6 +396,7 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
   // Where none comes down, a lift there at some of the rest.
   const withLifts = !!kit.lift && (h >>> 18) % 1000 < (P.LIFT_SHARE ?? 0) * 1000
   const lifts: BridgeDressing['lifts'] = []
+  const rampList: BridgeDressing['ramps'] = []
   const entrances: BridgeDressing['entrances'] = []
   const sw = kit.stair.width
   const side = kit.width / 2 + 0.14
@@ -422,10 +433,11 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
       stairs.push({ foot, top, platform: c.i })
       clear.set(ring, [...(clear.get(ring) ?? []), [Math.min(sTop, sFoot) - 1, Math.max(sTop, sFoot) + 1]])
       // The escalator down the other way, in the stair's line, where it fits as a stair does; else, at some, a lift there.
-      const other = (piece: string, w: number, run: number, into: BridgeDressing['lifts']) => {
+      const other = (piece: string, w: number, run: number, into: BridgeDressing['lifts'], free?: (span: [number, number]) => boolean) => {
         const eTop = s0 - dir * side
         const eFoot = eTop - dir * run
         if (eFoot < 0.5 || eFoot > length - 0.5) return false
+        if (free && !free([Math.min(eTop, eFoot) - 1, Math.max(eTop, eFoot) + 1])) return false
         const [et, ef] = [point(eTop), point(eFoot)]
         if (!fits(stairCorners(et, ef, w), ring, rails, P.STAIR_CLEAR)) return false
         const qe = at(c.sp, eTop)
@@ -434,8 +446,11 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
         clear.set(ring, [...(clear.get(ring) ?? []), [Math.min(eTop, eFoot) - 1, Math.max(eTop, eFoot) + 1]])
         return true
       }
-      const escalated = withEscalators && other('fob-escalator', kit.escalator!.width, kit.escalator!.run, escalators)
-      if (!escalated && withLifts) other('fob-lift', kit.lift!.width, kit.lift!.depth, lifts)
+      // A ramp there first, where the Station has them and this platform has none yet.
+      const ramped = !!ramps && !!kit.ramp && ramps.on.has(c.i) && other('fob-ramp', kit.ramp.width, kit.ramp.run, rampList, (span) => !ramps.blocked(ring, c.sp, span))
+      if (ramped) ramps!.on.delete(c.i)
+      const escalated = !ramped && withEscalators && other('fob-escalator', kit.escalator!.width, kit.escalator!.run, escalators)
+      if (!ramped && !escalated && withLifts) other('fob-lift', kit.lift!.width, kit.lift!.depth, lifts)
       // Where it stands across the bridge's line, to keep the pier off it.
       const tc = dot(sub([q.c[0] + r[0] * off!, q.c[1] + r[1] * off!], o), b)
       busy = [tc - sw / 2 - 0.5, tc + sw / 2 + 0.5]
@@ -483,7 +498,7 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
       break
     }
   }
-  return { placements: out, clear, ends: [along(o, b, lo), along(o, b, hi)], stairs, escalators, lifts, entrances }
+  return { placements: out, clear, ends: [along(o, b, lo), along(o, b, hi)], stairs, escalators, lifts, ramps: rampList, entrances }
 }
 
 /** Every Station's bridges, placed: from OSM's footbridges (footbridgeWays) and the platforms. */
@@ -494,6 +509,24 @@ export function stationBridges(platforms: Platformish[], rails: Pt[][], ways: Pt
     const dressing = dressBridge(line, platforms, kit, index, equip, onRoad)
     if (dressing) out.push({ line, dressing })
   }
+  // The ramps, once every bridge stands: a ramp's long run must keep off the other bridges' stretches and from under their decks.
+  if (kit.ramp)
+    for (const id of kit.place.RAMP_STATIONS ?? []) {
+      const here = out.filter((x) => x.line.stationId === id)
+      const on = new Set(platforms.flatMap((p, i) => (p.stationId === id ? [i] : [])))
+      for (const x of here) {
+        const others = here.filter((y) => y !== x)
+        const blocked = (ring: Pt[], sp: Sample[], [a, z]: [number, number]) =>
+          others.some((y) => {
+            if ((y.dressing.clear.get(ring) ?? []).some(([p, q]) => p < z && q > a)) return true
+            const t = cross(ring, y.line.o, y.line.b)
+            if (!t) return false
+            const s = sAt(sp, along(y.line.o, y.line.b, (t[0] + t[1]) / 2))
+            return s + kit.width / 2 + 1.5 > a && s - kit.width / 2 - 1.5 < z
+          })
+        x.dressing = dressBridge(x.line, platforms, kit, index, equip, onRoad, { on, blocked }) ?? x.dressing
+      }
+    }
   if (equip) for (const b of out) if (!out.some((o) => o.line.stationId === b.line.stationId && o.dressing.entrances.length)) streetEntrance(b, out, platforms, index, equip, onRoad)
   return out
 }

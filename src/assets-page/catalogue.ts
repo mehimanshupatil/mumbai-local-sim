@@ -222,6 +222,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { kind: 'platform', id: 'fob-stair', title: 'Staircase', piece: 'fob-stair', facts: [['Width', m(F.STAIR.WIDTH)], ['Steps', `${F.STAIR.TREAD} m treads, risers up to ${F.STAIR.RISER} m, a landing halfway`]], note: HOW.fob },
       { kind: 'platform', id: 'fob-escalator', title: 'Escalator', piece: 'fob-escalator', facts: [['Steps', `${m(F.ESCALATOR.STEP_W)} wide at ${F.ESCALATOR.ANGLE}°, yellow edged`], ['Where', 'down onto a platform the other way from its stair, at most bridges'], ['Read off', 'photos of Dadar\'s']], note: HOW.fob },
       { kind: 'platform', id: 'fob-lift', title: 'Lift', piece: 'fob-lift', facts: [['Shaft', `${m(F.LIFT.WIDTH)} by ${m(F.LIFT.DEPTH)}, glazed`], ['Where', 'against the deck where no escalator comes down, at some bridges']], note: HOW.fob },
+      { kind: 'platform', id: 'fob-ramp', title: 'Ramp', piece: 'fob-ramp', facts: [['Slope', `1 in ${F.RAMP.SLOPE}, a landing every ${m(F.RAMP.DROP)} down`], ['Width', m(F.RAMP.WIDTH)], ['Where', 'along a platform from the deck, at Borivali']], note: HOW.fob },
     ],
   },
   {

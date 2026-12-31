@@ -171,4 +171,38 @@ describe('the foot-over-bridges at every Station', () => {
     expect(off).toEqual([])
     expect(lifts).toBeGreaterThan(10)
   })
+
+  it('runs a long ramp down a platform at the ramp Stations only, one to a platform, clear of its edges and of every other bridge', () => {
+    const off: string[] = []
+    const ramps = bridges.flatMap((x) => x.dressing.ramps.map((r) => ({ ...r, x })))
+    const segDist = (p: Pt, a: Pt, b: Pt) => {
+      const e: Pt = [b[0] - a[0], b[1] - a[1]]
+      const f = Math.max(0, Math.min(1, ((p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1]) / (e[0] * e[0] + e[1] * e[1] || 1)))
+      return Math.hypot(p[0] - a[0] - e[0] * f, p[1] - a[1] - e[1] * f)
+    }
+    for (const { foot, top, platform, x } of ramps) {
+      const id = x.line.stationId
+      if (!KIT.place.RAMP_STATIONS!.includes(id)) off.push(`${id} not a ramp Station`)
+      const ring = platforms[platform].ring
+      if (!corners(top, foot, KIT.ramp!.width).every((c) => inside(ring, c) && index.nearest(c) > KIT.place.STAIR_CLEAR)) off.push(`${id} off its platform`)
+      if (Math.abs(Math.hypot(foot[0] - top[0], foot[1] - top[1]) - KIT.ramp!.run) > 1) off.push(`${id} not its run`)
+      // The other way from its stair, in the escalator's place.
+      const st = x.dressing.stairs.find((q) => q.platform === platform)
+      if (!st || (foot[0] - top[0]) * (st.foot[0] - st.top[0]) + (foot[1] - top[1]) * (st.foot[1] - st.top[1]) >= 0) off.push(`${id} not the other way from a stair`)
+      if (x.dressing.escalators.some((e) => e.platform === platform) || x.dressing.lifts.some((e) => e.platform === platform)) off.push(`${id} beside an escalator or lift`)
+      if (ramps.filter((r) => r.platform === platform).length > 1) off.push(`${id} two on a platform`)
+      // Clear of every other bridge at the Station: its deck, and what comes down from it.
+      for (const y of bridges) {
+        if (y === x || y.line.stationId !== id) continue
+        for (let k = 0; k <= 20; k++) {
+          const p: Pt = [top[0] + ((foot[0] - top[0]) * k) / 20, top[1] + ((foot[1] - top[1]) * k) / 20]
+          if (segDist(p, y.dressing.ends[0], y.dressing.ends[1]) < KIT.width / 2 + 1) off.push(`${id} under another deck`)
+        }
+        for (const q of [...y.dressing.stairs, ...y.dressing.escalators, ...y.dressing.lifts, ...y.dressing.ramps])
+          if (q.platform === platform && (segDist(q.top, top, foot) < 2 || segDist(q.foot, top, foot) < 2)) off.push(`${id} across another bridge's stair`)
+      }
+    }
+    expect([...new Set(off)]).toEqual([])
+    expect(ramps.filter((r) => r.x.line.stationId === 'borivali').length).toBeGreaterThanOrEqual(2)
+  })
 })

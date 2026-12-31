@@ -113,7 +113,7 @@ export const PIECES = [
 ] as const
 /** The foot-over-bridge kit's pieces (`pnpm bake:fob`), drawn with the platforms they cross. */
 const fobBase = `${import.meta.env.BASE_URL}models/fob/`
-export const FOB_PIECES = ['fob-span', 'fob-span-truss', 'fob-pier', 'fob-stair', 'fob-escalator', 'fob-lift'] as const
+export const FOB_PIECES = ['fob-span', 'fob-span-truss', 'fob-pier', 'fob-stair', 'fob-escalator', 'fob-lift', 'fob-ramp'] as const
 /** The station equipment kit's pieces (`pnpm bake:station`, #129): stalls, coolers, bins and shelters on the platforms, the entrances' offices, machines and indicators. */
 const stationBase = `${import.meta.env.BASE_URL}models/station/`
 export const STATION_PIECES = ['booking-office', 'atvm', 'entrance-indicator', 'stall-snack', 'stall-chai', 'stall-juice', 'stall-book', 'osop', 'stall-canteen', 'water-cooler', 'dustbin', 'shelter', 'back-railing', 'back-sheet', 'handcart-banana', 'handcart-fruit', 'handcart-snack', 'hawker-spread', 'hawker-stall'] as const
@@ -810,7 +810,7 @@ export function PlatformKit({
       },
       /** Each Station's foot-over-bridges: the deck's ends, where their stairs come down and the entrances' booking offices, to aim a camera at. */
       get bridges() {
-        return stations.flatMap((s) => s.bridges.map((b) => ({ station: s.key, ends: b.ends, stairs: b.stairs.map((st) => st.foot), escalators: b.escalators.map((st) => st.foot), lifts: b.lifts.map((st) => st.top), entrances: b.entrances.map((e) => e.office) })))
+        return stations.flatMap((s) => s.bridges.map((b) => ({ station: s.key, ends: b.ends, stairs: b.stairs.map((st) => st.foot), escalators: b.escalators.map((st) => st.foot), lifts: b.lifts.map((st) => st.top), ramps: b.ramps.map((st) => st.foot), entrances: b.entrances.map((e) => e.office) })))
       },
       /** Where each built Station's equipment stands (#129): stalls, coolers, bins, shelters, offices, machines, indicators. */
       get equipment() {

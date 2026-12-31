@@ -54,6 +54,19 @@
     "EDGE": "e1b21f",
     "HANDRAIL": "141516"
   },
+  "RAMP": {
+    "_": "A long straight ramp down onto a platform from the deck's side, along it, the other way from its stair, as at Borivali (the maintainer's description): a concrete deck WIDTH wide between its railings, falling 1 in SLOPE, a flat LANDING after every DROP of height and a TOP landing at the deck, a FOOT flat at the platform; a kerb KERB high each side under railings of the bridge's, on pairs of steel columns every COLUMN_EVERY, and the bridge's pale blue roof over it EAVES above the walk.",
+    "WIDTH": 2.4,
+    "SLOPE": 10,
+    "DROP": 2.0,
+    "LANDING": 2.0,
+    "TOP": 1.2,
+    "FOOT": 1.5,
+    "KERB": 0.15,
+    "DEPTH": 0.35,
+    "COLUMN_EVERY": 6.0,
+    "EAVES": 2.4
+  },
   "LIFT": {
     "_": "A lift up from a platform to the deck's side, standing against it on the stair's other side where no escalator does (newer bridges along the line carry them): a shaft WIDTH across and DEPTH along the platform, steel corner posts POST square and bands at each level, glazed between, rising HEAD above the walk for its machinery under a flat roof; doors DOOR wide and DOOR_H high onto the platform, away from the deck, and onto the walk, toward it.",
     "WIDTH": 2.4,
@@ -77,13 +90,14 @@
     "TREAD": "8d8a84"
   },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/fob-layout.ts reads these from kit.json): a bridge where OSM maps one across a Station's platforms (a footway or steps on a bridge), at most MAX a Station, none nearer another than APART along the platforms; a Station OSM maps none at gets one, AT of the way along its longest platform. Over a track beyond the outermost platform the deck runs on END past it. A stair needs a platform STAIR_CLEAR wider than itself either side (or, along one side only, on the side away from its track). At ESCALATOR_SHARE of bridges, an escalator down onto each platform the other way from its stair, where it fits as a stair does; where none does, a lift against the deck there at LIFT_SHARE of the rest.",
+    "_": "Where the sim stands them (src/scene/fob-layout.ts reads these from kit.json): a bridge where OSM maps one across a Station's platforms (a footway or steps on a bridge), at most MAX a Station, none nearer another than APART along the platforms; a Station OSM maps none at gets one, AT of the way along its longest platform. Over a track beyond the outermost platform the deck runs on END past it. A stair needs a platform STAIR_CLEAR wider than itself either side (or, along one side only, on the side away from its track). At ESCALATOR_SHARE of bridges, an escalator down onto each platform the other way from its stair, where it fits as a stair does; where none does, a lift against the deck there at LIFT_SHARE of the rest. At RAMP_STATIONS, a ramp first in the escalator's place, one to a platform, where its whole length fits as a stair does.",
     "MAX": 4,
     "APART": 25,
     "AT": 0.35,
     "END": 3.0,
     "STAIR_CLEAR": 1.6,
     "ESCALATOR_SHARE": 0.7,
-    "LIFT_SHARE": 0.5
+    "LIFT_SHARE": 0.5,
+    "RAMP_STATIONS": ["borivali"]
   }
 }

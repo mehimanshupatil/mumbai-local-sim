@@ -18,6 +18,10 @@
   "width": 2.6999999999999997,
   "depth": 2.55
  },
+ "ramp": {
+  "width": 3.5999999999999996,
+  "run": 84.7
+ },
  "place": {
   "MAX": 4,
   "APART": 25,
@@ -25,6 +29,9 @@
   "END": 3.0,
   "STAIR_CLEAR": 1.6,
   "ESCALATOR_SHARE": 0.7,
-  "LIFT_SHARE": 0.5
+  "LIFT_SHARE": 0.5,
+  "RAMP_STATIONS": [
+   "borivali"
+  ]
  }
 }
