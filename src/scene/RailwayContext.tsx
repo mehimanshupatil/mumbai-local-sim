@@ -256,9 +256,10 @@ export function RailwayContext({
   )
   const materials = useMemo(
     () => ({
-      ballast: weatherSurface(new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }), 'ballast'),
+      // The ballast and the far rails lit by the nearest Stations' tubes after dark too, beside the platforms.
+      ballast: withTubeLight(weatherSurface(new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1 }), 'ballast')),
       // Hidden near the camera, where the track kit lays real rails (TrackKit.tsx).
-      rails: holedForNearTrack(new MeshStandardMaterial({ map: texture, roughness: 0.95 })),
+      rails: withTubeLight(holedForNearTrack(new MeshStandardMaterial({ map: texture, roughness: 0.95 }))),
       // Lit by the nearest Stations' tubes after dark, and glowing faintly from afar where none is built (tube-light.ts).
       platforms: withTubeLight(weatherSurface(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide }), 'paving'), { farGlow: true }),
     }),

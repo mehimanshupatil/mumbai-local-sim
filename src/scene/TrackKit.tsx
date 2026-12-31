@@ -39,6 +39,7 @@ import type { Heightfield } from './heightfield'
 import { buildCell, cellKey, CELL_M, type Kit, type Strip } from './near-track'
 import { bridgeZones, onBridge } from './bridge-zones'
 import { holedForNearTrack, nearTrackDisc } from './near-track-disc'
+import { withTubeLight } from './tube-light'
 import { weatherSurface } from './surface-weather'
 
 /** How far from the camera real track is drawn. */
@@ -104,7 +105,8 @@ async function loadKitset(): Promise<Kitset> {
     for (const p of ps) {
       const m = (p.mesh.material as MeshStandardMaterial).clone()
       m.metalness = Math.min(m.metalness, 0.3)
-      p.mesh.material = holedForNearTrack(m, 'inside')
+      // Lit by the platforms' tubes after dark where it runs beside them (tube-light.ts).
+      p.mesh.material = withTubeLight(holedForNearTrack(m, 'inside'))
     }
     return ps
   }
@@ -137,10 +139,11 @@ export function TrackKit({ heightfield }: { heightfield: Heightfield }) {
   }, [])
   const materials = useMemo(
     () => ({
-      rail: holedForNearTrack(new MeshStandardMaterial({ color: '#6b5546', roughness: 0.8, metalness: 0.2, side: DoubleSide }), 'inside'),
-      head: holedForNearTrack(new MeshStandardMaterial({ color: '#b9b6b0', roughness: 0.3, metalness: 0.3, side: DoubleSide }), 'inside'),
-      ballast: holedForNearTrack(weatherSurface(new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1, side: DoubleSide }), 'ballast'), 'inside'),
-      machine: holedForNearTrack(new MeshStandardMaterial({ color: '#5b6b5e', roughness: 0.6 }), 'inside'),
+      // All lit by the platforms' tubes after dark where the track runs beside them (tube-light.ts).
+      rail: withTubeLight(holedForNearTrack(new MeshStandardMaterial({ color: '#6b5546', roughness: 0.8, metalness: 0.2, side: DoubleSide }), 'inside')),
+      head: withTubeLight(holedForNearTrack(new MeshStandardMaterial({ color: '#b9b6b0', roughness: 0.3, metalness: 0.3, side: DoubleSide }), 'inside')),
+      ballast: withTubeLight(holedForNearTrack(weatherSurface(new MeshStandardMaterial({ color: BALLAST_COLOR, roughness: 1, side: DoubleSide }), 'ballast'), 'inside')),
+      machine: withTubeLight(holedForNearTrack(new MeshStandardMaterial({ color: '#5b6b5e', roughness: 0.6 }), 'inside')),
     }),
     [],
   )
