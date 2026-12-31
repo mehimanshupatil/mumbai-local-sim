@@ -16,6 +16,9 @@
 #   warning-board  a banded yellow board on two posts, before a station
 #   notice-board   a white notice on two banded posts past a platform's end
 #                  (material `notice`: the sim shows one tile of notice.png)
+#   track-board    a square board on a post: speed, T/P or whistle (material
+#                  `board`: one tile of boards.png)
+#   stop-board     the same, lower, beyond a buffer stop
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector
 
@@ -51,6 +54,7 @@ mat('paint_yellow', 'f0c419', 0.55)
 mat('steel', '5c5f62', 0.5, 0.6)
 mat('face', 'ffffff', 0.6)        # the sim paints it with the atlas
 mat('notice', 'ffffff', 0.6)      # the sim paints it with the notices' atlas
+mat('board', 'ffffff', 0.55)      # the sim paints it with the track boards' atlas
 
 class Build:
     """Geometry of one piece, one bmesh per material."""
@@ -171,6 +175,17 @@ def notice_board():
     KIT['pieces']['notice-board'] = {'kind': 'board', 'height': z + h, 'board': [w, h]}
     return b
 
+def track_board(name, z):
+    T = L['TRACK_BOARD']
+    b = Build()
+    s, t = T['BOARD'], T['BOARD_T']
+    # A round steel post behind the board, the board's back steel, its face the atlas's tile.
+    b.cyl('steel', 0, t / 2 + T['POST_D'] / 2, 0, z + s, T['POST_D'] / 2)
+    b.box('steel', (0, 0, z), (s, t, s))
+    b.face(-(t / 2 + 0.004), -s / 2, s / 2, z, z + s, -1, 'board')
+    KIT['pieces'][name] = {'kind': 'board', 'height': z + s, 'board': [s, s]}
+    return b
+
 def export(name, build):
     for o in list(bpy.context.scene.collection.objects):
         bpy.data.objects.remove(o)
@@ -214,7 +229,9 @@ def preview(name, objs):
     scene.render.filepath = os.path.join(OUT, f'{name}.jpg')
     bpy.ops.render.render(write_still=True)
 
-pieces = [('km-post', km_post), ('half-post', half_post), ('warning-board', warning_board), ('notice-board', notice_board)]
+pieces = [('km-post', km_post), ('half-post', half_post), ('warning-board', warning_board), ('notice-board', notice_board),
+          ('track-board', lambda: track_board('track-board', L['TRACK_BOARD']['BOARD_Z'])),
+          ('stop-board', lambda: track_board('stop-board', L['TRACK_BOARD']['STOP_Z']))]
 only = argv[2:] if len(argv) > 2 else None
 for name, make in pieces:
     if only and name not in only:

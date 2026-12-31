@@ -40,12 +40,26 @@
     "BAND": 0.3,
     "RIM": 0.03
   },
+  "TRACK_BOARD": {
+    "_": "The boards a driver reads beside the track, our own approximations of the usual ones (no photo of them was to hand; the wording and figures set by us): a square board on a round steel post, its face from boards.png: a speed board (black figures on yellow) before a sharp curve and a T/P board (yellow) where the limit ends, a whistle board (W/L over its Devanagari, black on yellow) before a level crossing, and a stop board (red, white lettering) at a buffer stop.",
+    "BOARD": 0.6,
+    "BOARD_T": 0.03,
+    "BOARD_Z": 1.5,
+    "POST_D": 0.08,
+    "STOP_Z": 1.3
+  },
   "PLACE": {
-    "_": "Where the sim stands them (src/scene/lineside-signs.ts reads these from kit.json): the gap from the outermost Track's centre to the sign, how far before a station its warning board stands, and how far past a station's middle its notice boards may stand (the first spot from NOTICE_FROM out past its platforms, every 15 m, up to NOTICE_TO).",
+    "_": "Where the sim stands them (src/scene/lineside-signs.ts reads these from kit.json): the gap from the outermost Track's centre to the sign, how far before a station its warning board stands, and how far past a station's middle its notice boards may stand (the first spot from NOTICE_FROM out past its platforms, every 15 m, up to NOTICE_TO). A whistle board WHISTLE_BEFORE before each level crossing, each way. A curve whose speed, CANT_K times the square root of its radius (km/h: broad gauge's 165 mm cant and 75 mm deficiency, V = 0.27 sqrt(240 R)), is under LINE_KMH gets a speed board SPEED_BEFORE before it, rounded down to 10, and a T/P board TP_AFTER past its end (a rake's length), each way. A stop board STOP_BEYOND past each buffer stop, on its track's line.",
     "CLEAR": 3.2,
     "WARNING_BEFORE": 900,
     "NOTICE_FROM": 150,
-    "NOTICE_TO": 330
+    "NOTICE_TO": 330,
+    "WHISTLE_BEFORE": 600,
+    "SPEED_BEFORE": 120,
+    "TP_AFTER": 280,
+    "LINE_KMH": 100,
+    "CANT_K": 4.18,
+    "STOP_BEYOND": 1.6
   },
   "FACE": {
     "_": "The kilometre plates' atlas (faces.ts): one tile per kilometre, then the half-kilometre tile.",
@@ -58,5 +72,10 @@
     "TILE_W": 640,
     "TILE_H": 480,
     "COLS": 3
+  },
+  "BOARD_FACE": {
+    "_": "The track boards' atlas (faces.ts): the speeds 20 to 90, then T/P, the whistle board and the stop board.",
+    "TILE": 256,
+    "COLS": 8
   }
 }

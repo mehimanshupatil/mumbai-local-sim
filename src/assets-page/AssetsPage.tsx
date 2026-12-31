@@ -138,17 +138,20 @@ function KitPiece({ kit, piece }: { kit: Kit; piece: string }) {
       const base = `${import.meta.env.BASE_URL}models/signs/`
       type Grid = { tileW: number; tileH: number; cols: number; rows: number }
       const notice = piece === 'notice-board'
+      const board = piece === 'track-board' || piece === 'stop-board'
       const [allFaces, atlas] = await Promise.all([
-        fetch(`${base}faces.json`).then((r) => r.json() as Promise<Grid & { half: number; notices: Grid }>),
-        new TextureLoader().loadAsync(`${base}${notice ? 'notice' : 'km'}.png`),
+        fetch(`${base}faces.json`).then((r) => r.json() as Promise<Grid & { half: number; notices: Grid; boards: Grid & { speeds: number[]; stop: number } }>),
+        new TextureLoader().loadAsync(`${base}${notice ? 'notice' : board ? 'boards' : 'km'}.png`),
       ])
       atlas.colorSpace = SRGBColorSpace
       atlas.flipY = false
-      const faces: Grid = notice ? allFaces.notices : allFaces
-      const tile = notice ? 0 : piece === 'km-post' ? SHOWN_KM : allFaces.half
+      const faces: Grid = notice ? allFaces.notices : board ? allFaces.boards : allFaces
+      // A track board shows a 60 km/h limit, as on the curve at Charni Road.
+      const tile = notice ? 0 : piece === 'stop-board' ? allFaces.boards.stop : board ? allFaces.boards.speeds.indexOf(60) : piece === 'km-post' ? SHOWN_KM : allFaces.half
+      const material = notice ? 'notice' : board ? 'board' : 'face'
       g.traverse((o) => {
         const m = o as Mesh
-        if (!m.isMesh || (m.material as MeshStandardMaterial).name !== (notice ? 'notice' : 'face')) return
+        if (!m.isMesh || (m.material as MeshStandardMaterial).name !== material) return
         m.material = atlasMaterial(m.material as MeshStandardMaterial, atlas, faces, 0)
         const n = m.geometry.getAttribute('position').count
         const at = new Float32Array(n * 2)
