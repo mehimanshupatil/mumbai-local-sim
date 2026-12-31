@@ -9,7 +9,10 @@ import type { Feature, Geometry, Position } from 'geojson'
 import * as clipping from 'polygon-clipping'
 import type { ContextCollection, ContextProperties } from '../data/context'
 import type { NetworkData } from '../data/network-types'
+import { areaRings, roadWidth } from './city-geometry'
+import { AreaIndex, StripIndex } from './lineside-place'
 import type { Projection } from './projection'
+import { ROAD_KIT } from './road-kit'
 import type { TrainTrack } from './track-geometry'
 
 type Point = [number, number]
@@ -222,6 +225,24 @@ export class RailSegments {
 }
 
 /** OSM's footbridges as lines in scene metres (pnpm bake:context's footbridges layer): footways and paths on bridges, steps left out, since they come down onto the platforms. */
+/**
+ * Whether a point is on a street as the city lays it (a road on the ground,
+ * its footpaths and their verges), which stands above the bare ground: what
+ * stands on the ground there would sink into it or float over it; or (given
+ * them) inside a building.
+ */
+export function streetCover(roads: ContextCollection, projection: Projection, buildings?: ContextCollection): (p: Point) => boolean {
+  const index = new StripIndex(
+    roads.features.flatMap((f) =>
+      f.geometry.type === 'LineString' && f.properties.bridge !== 'yes'
+        ? [{ points: f.geometry.coordinates.map((q) => projection.toScene([q[0], q[1]]) as Point), pad: roadWidth(f.properties) / 2 + ROAD_KIT.walkMain + ROAD_KIT.verge + 0.3 }]
+        : [],
+    ),
+  )
+  const inBuilding = buildings ? new AreaIndex(buildings.features.flatMap((f) => areaRings(f.geometry, projection).map((r) => r[0] as Point[]))) : null
+  return (p) => index.covers(p) || !!inBuilding?.contains(p)
+}
+
 export function footbridgeWays(footbridges: ContextCollection, projection: Projection): Point[][] {
   const out: Point[][] = []
   for (const f of footbridges.features)

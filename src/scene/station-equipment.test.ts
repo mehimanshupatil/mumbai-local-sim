@@ -6,7 +6,7 @@ import { decodeContext } from '../data/context'
 import { stationBridges, type FobKitInfo } from './fob-layout'
 import { at, dressPlatform, RailIndex, right, spine, type FaceIndex, type Placement, type PlatformKitInfo, type Pt, type StationKitInfo } from './platform-layout'
 import { createProjection } from './projection'
-import { corridorLocator, footbridgeWays, osmRails, platformOutlines } from './railway-context'
+import { corridorLocator, footbridgeWays, osmRails, platformOutlines, streetCover } from './railway-context'
 import { buildTrainTrack } from './track-geometry'
 
 // The station equipment (#129), on the real Stations: stalls on the platforms,
@@ -25,7 +25,8 @@ const footbridges = decodeContext(readFileSync(join(root, 'public/context/footbr
 const platforms = platformOutlines(railway, projection, corridorLocator(buildTrainTrack(network, projection, 0)), network)
 const rails = osmRails(railway, projection) as Pt[][]
 const index = new RailIndex(rails)
-const bridges = stationBridges(platforms, rails, footbridgeWays(footbridges, projection), FOB, EQUIP)
+const onRoad = streetCover(decodeContext(readFileSync(join(root, 'public/context/roads.pbf'))), projection, decodeContext(readFileSync(join(root, 'public/context/buildings.pbf'))))
+const bridges = stationBridges(platforms, rails, footbridgeWays(footbridges, projection), FOB, EQUIP, onRoad)
 
 const inside = (ring: Pt[], p: Pt) => {
   let c = false
@@ -88,7 +89,7 @@ describe('station equipment keeps out of the way', () => {
     expect(n).toBeGreaterThan(50)
   })
 
-  it('hawkers line the way in at most entrances, facing it, painted from the kit, none on another', () => {
+  it('hawkers line the way in at most entrances, facing it, on the ground off the streets and out of buildings, painted from the kit, none on another', () => {
     const H = EQUIP.hawkers!
     const kinds = new Set(Object.keys(H.pieces))
     let entrances = 0
@@ -100,6 +101,11 @@ describe('station equipment keeps out of the way', () => {
       for (const q of mine) {
         expect(H.tarps).toContain(q.paint!.hk_tarp)
         expect(H.cloths).toContain(q.paint!.hk_cloth)
+        // On the ground under its own spot, not at the platform's height, and off every street (which stands above it) and out of every building.
+        expect(q.onGround).toBe(true)
+        const [l, w] = H.pieces[q.piece]
+        const r = Math.min(l, w) / 2
+        for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) expect(onRoad([q.x + dx, q.z + dz]), q.piece).toBe(false)
       }
       // No two closer than their footprints allow.
       for (const [i, a] of mine.entries())
