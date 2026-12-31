@@ -116,7 +116,13 @@ export const BOUNDARY_SURVEY: BoundaryStretch[] = [
   },
 ]
 
-/** The surveyed style at a chainage on one side, if the ride showed it. */
+/**
+ * The surveyed style at a chainage on one side, if the ride showed it. Where
+ * it showed only the other side (the far side hidden behind tracks and
+ * trains), that side's style: the railway fences both sides of a stretch
+ * alike.
+ */
 export function surveyedBoundary(c: number, side: 'east' | 'west'): BoundaryStyle | null {
-  return BOUNDARY_SURVEY.find((s) => s.side === side && c >= s.alongM[0] && c <= s.alongM[1])?.style ?? null
+  const at = (sd: 'east' | 'west') => BOUNDARY_SURVEY.find((s) => s.side === sd && c >= s.alongM[0] && c <= s.alongM[1])?.style
+  return at(side) ?? at(side === 'east' ? 'west' : 'east') ?? null
 }
