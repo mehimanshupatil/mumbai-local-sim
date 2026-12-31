@@ -9,7 +9,7 @@ const KIT: PlatformKitInfo = {
   widthMax: 11,
   hangAt: 0.62,
   benches: { island: 2.8, side: 1.25, row: 2.2 },
-  platform: { CANOPY_SHARE: 0.7, END_BOARD_IN: 5, SIGN_EVERY: 100, ROUNDEL_COLUMNS: 4, BOARD_EVERY: 90, BENCH_EVERY: 24, SIDE_BENCH_IN: 2.93, BLUE_SHARE: 0.2 },
+  platform: { CANOPY_SHARE: 0.7, END_BOARD_IN: 5, SIGN_EVERY: 100, ROUNDEL_COLUMNS: 4, BOARD_EVERY: 90, BENCH_EVERY: 24, SIDE_BENCH_IN: 2.93, BLUE_SHARE: 0.2, LAMP_EVERY: 15, LAMP_CLEAR: 3.5, LAMP_BACK_IN: 0.45 },
 }
 const FACES: FaceIndex = { stations: ['dadar'], labels: ['4', '4|5', '5', '5|4'], singles: ['4', '5'] }
 
@@ -51,6 +51,36 @@ describe('the platform kit on a platform', () => {
       ],
     ])
     expect(dressPlatform(ISLAND, 'dadar', '5', KIT, FACES, east)!.facing).toEqual([1])
+  })
+
+  it('stands lamp posts down the open stretches beyond the roof, none under it, clear of every other piece', () => {
+    const d = dressPlatform(ISLAND, 'dadar', '4;5', KIT, FACES, BOTH)!
+    const roof = d.placements.filter((p) => p.piece.startsWith('canopy-bay')).map((p) => -p.z)
+    const [r0, r1] = [Math.min(...roof), Math.max(...roof) + 6]
+    const posts = count(d, 'lamp-post')
+    expect(posts.length).toBeGreaterThanOrEqual(4)
+    for (const p of posts) {
+      expect(-p.z < r0 || -p.z > r1).toBe(true)
+      expect(Math.abs(p.x)).toBeLessThan(0.01)
+      for (const o of d.placements) if (o !== p && !o.piece.startsWith('lamp-post')) expect(Math.hypot(o.x - p.x, o.z - p.z)).toBeGreaterThanOrEqual(3.5)
+    }
+    // Both ends, not one.
+    expect(posts.some((p) => -p.z < r0)).toBe(true)
+    expect(posts.some((p) => -p.z > r1)).toBe(true)
+  })
+
+  it('stands a one-armed post at the back of a platform with a track along one side, its arm over the track', () => {
+    const east = new RailIndex([
+      [
+        [6.7, 20],
+        [6.7, -290],
+      ],
+    ])
+    const d = dressPlatform(ISLAND, 'dadar', '5', KIT, FACES, east)!
+    const posts = count(d, 'lamp-post-single')
+    expect(posts.length).toBeGreaterThanOrEqual(4)
+    expect(count(d, 'lamp-post')).toHaveLength(0)
+    for (const p of posts) expect(p.x).toBeCloseTo(-5 + 0.45, 1)
   })
 
   it('roofs the middle share in whole bays, a column under each', () => {

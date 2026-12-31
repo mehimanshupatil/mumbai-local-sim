@@ -11,7 +11,6 @@
  * became 90 ms with 16 of them). Up to LIT_MAPS Stations' maps are bound at
  * once, the nearest the camera (PlatformKit chooses them).
  */
-import { at, spine, type Pt } from './platform-layout'
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, Vector4, type Material, type MeshStandardMaterial } from 'three'
 
 /** How many Stations' light maps are bound at once. */
@@ -22,35 +21,6 @@ const CELL_M = 0.5
 const REACH_M = 16
 /** How far below a tube the floor lies, for the map (the roof's height over the platform). */
 const FLOOR_BELOW_M = 3.5
-/** A lamp on an open stretch of platform, against a roof's tube (its post's lamp is dimmer than the tubes massed under a roof). */
-const LAMP_SHARE = 0.6
-/** Lamps down an open stretch of platform this far apart. */
-const LAMP_EVERY_M = 12
-/** No lamp this near a tube: the roof's tubes light it. */
-const LAMP_CLEAR_M = 9
-
-/**
- * Lamps along the open stretches of a Station's platforms (x, y, z in turn): down each
- * platform's spine every LAMP_EVERY_M where no roof tube hangs within LAMP_CLEAR_M, as the
- * lamp posts on a real platform's uncovered ends. Only light in the map; no post is drawn.
- */
-export function openLamps(rings: Pt[][], tubes: Float32Array): Float32Array {
-  const out: number[] = []
-  const y = tubes.length ? tubes.reduce((a, v, i) => (i % 3 === 1 ? a + v : a), 0) / (tubes.length / 3) : 0
-  for (const ring of rings) {
-    const sp = spine(ring)
-    if (!sp.length) continue
-    const len = sp[sp.length - 1].s
-    for (let s = Math.min(LAMP_EVERY_M / 2, len / 2); s <= len; s += LAMP_EVERY_M) {
-      const { c } = at(sp, s)
-      let lit = false
-      for (let i = 0; i < tubes.length && !lit; i += 3) lit = (tubes[i] - c[0]) ** 2 + (tubes[i + 2] - c[1]) ** 2 < LAMP_CLEAR_M ** 2
-      if (!lit) out.push(c[0], y, c[1])
-    }
-  }
-  return new Float32Array(out)
-}
-
 /** How much of the light on the floor comes back up off it (a platform's pale paving, about a third). */
 const BOUNCE = 0.35
 
@@ -77,19 +47,13 @@ export const TUBE_UNIFORMS = {
 }
 
 /** The light map of a Station's tubes (x, y, z in turn); null if it has none. */
-export function tubeLightMap(tubes: Float32Array, lamps: Float32Array = new Float32Array(0)): TubeLightMap | null {
+export function tubeLightMap(tubes: Float32Array): TubeLightMap | null {
   if (!tubes.length) return null
   let x0 = Infinity
   let z0 = Infinity
   let x1 = -Infinity
   let z1 = -Infinity
   let ySum = 0
-  for (let i = 0; i < lamps.length; i += 3) {
-    x0 = Math.min(x0, lamps[i])
-    x1 = Math.max(x1, lamps[i])
-    z0 = Math.min(z0, lamps[i + 2])
-    z1 = Math.max(z1, lamps[i + 2])
-  }
   for (let i = 0; i < tubes.length; i += 3) {
     x0 = Math.min(x0, tubes[i])
     x1 = Math.max(x1, tubes[i])
@@ -106,17 +70,15 @@ export function tubeLightMap(tubes: Float32Array, lamps: Float32Array = new Floa
   const light = new Float32Array(w * d)
   const h2 = FLOOR_BELOW_M * FLOOR_BELOW_M
   const r = Math.ceil(REACH_M / CELL_M)
-  const all = [...tubes, ...lamps]
-  for (let i = 0; i < all.length; i += 3) {
-    const weight = i < tubes.length ? 1 : LAMP_SHARE
-    const cx = (all[i] - x0) / CELL_M
-    const cz = (all[i + 2] - z0) / CELL_M
+  for (let i = 0; i < tubes.length; i += 3) {
+    const cx = (tubes[i] - x0) / CELL_M
+    const cz = (tubes[i + 2] - z0) / CELL_M
     for (let j = Math.max(0, Math.floor(cz - r)); j <= Math.min(d - 1, Math.ceil(cz + r)); j++)
       for (let k = Math.max(0, Math.floor(cx - r)); k <= Math.min(w - 1, Math.ceil(cx + r)); k++) {
         const dd = ((k - cx) ** 2 + (j - cz) ** 2) * CELL_M * CELL_M
         if (dd >= REACH_M * REACH_M) continue
         const edge = 1 - dd / (REACH_M * REACH_M)
-        light[j * w + k] += (weight * edge * edge) / (dd + h2 + 1)
+        light[j * w + k] += (edge * edge) / (dd + h2 + 1)
       }
   }
   const half = new Uint16Array(light.length)
