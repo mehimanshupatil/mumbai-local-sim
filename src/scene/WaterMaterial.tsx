@@ -35,6 +35,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uColor;
   uniform float uNight;
   uniform vec3 uFogColor;
+  uniform vec3 uHorizon;
   varying vec3 vWorldPos;
   ${WATER_GLSL}
 
@@ -67,12 +68,20 @@ const FRAG = /* glsl */ `
     vec3 base = uColor * (1.0 - uNight * 0.72); // moonlit water is dark
     vec3 col = mix(base, uFogColor, fresAmt) + spec * glint * 0.85;
 
+    // Far off, the sea fades into the horizon's haze from low down, so it meets
+    // the sky without a line; from high up into the bluer sky it mirrors, so
+    // the map's sea stays blue rather than a pale wash.
     float fogF = smoothstep(4000.0, 45000.0, dist);
-    col = mix(col, uFogColor, fogF);
+    vec3 far = mix(uHorizon, uFogColor, smoothstep(2000.0, 20000.0, cameraPosition.y));
+    col = mix(col, far, fogF);
 
     gl_FragColor = vec4(col, 1.0);
   }
 `
+
+/** How far the sea's sky is from the horizon's colour toward the zenith's. */
+const SEA_SKY_ZENITH = 0.35
+const zenith = new THREE.Color()
 
 export function WaterMaterial({ color, daylight, water }: { color: string; daylight: Daylight; water: WaterMask }) {
   const ref = useRef<THREE.ShaderMaterial>(null)
@@ -84,6 +93,7 @@ export function WaterMaterial({ color, daylight, water }: { color: string; dayli
       uColor: { value: new THREE.Color(color) },
       uNight: { value: 0 },
       uFogColor: { value: new THREE.Color('#14536e') },
+      uHorizon: { value: new THREE.Color('#14536e') },
       uWater: { value: water.texture },
       uWaterBox: { value: water.box },
     }),
@@ -98,7 +108,11 @@ export function WaterMaterial({ color, daylight, water }: { color: string; dayli
     u.uSunDir.value.set(daylight.sunPos[0], daylight.sunPos[1], daylight.sunPos[2]).normalize()
     u.uNight.value = daylight.night
     u.uColor.value.set(color)
-    u.uFogColor.value.set(daylight.skyColor)
+    // What the sea mirrors and fades into: the horizon, a little toward the sky
+    // overhead. The day's horizon is a pale haze (daylight.ts), which the sea,
+    // seen from high up nearly all of it far off, would wash out to white.
+    u.uHorizon.value.set(daylight.skyColor)
+    u.uFogColor.value.set(daylight.skyColor).lerp(zenith.set(daylight.zenithColor), SEA_SKY_ZENITH)
   })
 
   return <shaderMaterial ref={ref} vertexShader={VERT} fragmentShader={FRAG} uniforms={uniforms} />

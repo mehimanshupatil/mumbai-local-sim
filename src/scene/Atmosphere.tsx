@@ -21,9 +21,14 @@ import type { FogExp2 } from 'three'
  * washing out, which reads as a dirty lens rather than as distance.
  */
 const FOG_K = 0.28
-/** Never so thin it does nothing, never so thick the subject fogs up. */
+/**
+ * Never so thin it does nothing, never so thick the subject fogs up. The
+ * thickest, for a view down at the track, is what the cab ride shows: towers
+ * a kilometre or two off already pale, half gone by three (about 15% at 1 km,
+ * 75% at 3 km on a winter's day, `haze` 1.3).
+ */
 const MIN_DENSITY = 1.5e-6
-const MAX_DENSITY = 1.1e-4
+const MAX_DENSITY = 3e-4
 
 /** `haze` thickens it: 1 on a clear day, more in the monsoon's rain. */
 export function Atmosphere({ color, haze = 1 }: { color: string; haze?: number }) {
