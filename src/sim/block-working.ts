@@ -37,6 +37,7 @@ import type { LegProfile } from './kinematics'
 import { PLATFORM_NOSE_OFFSET_M, platformNoseOffsetM } from './nose-offset'
 import type { SignalAt, StopNose } from './signal-chainages'
 import { isHarbourLine } from './types'
+import type { LineCrossing } from './line-crossings'
 
 /** The Harbour's longest block between two Stations, in metres. */
 export const BLOCK_M = 750
@@ -50,6 +51,8 @@ const PULL_UP_MIN_M = 150
 const RUN_IN_M = 450
 /** How hard a held train brakes to a stand at a signal, and pulls away again, in m/s² (a suburban EMU's service rate). */
 export const SIGNAL_ACCEL_MPS2 = 0.7
+/** A crossing's release point no closer than this short of a signal, in metres. */
+const CLEARED_GAP_M = 250
 /** The shortest dwell a late train cuts its stops to, in seconds. */
 export const MIN_DWELL_S = 20
 
@@ -109,6 +112,13 @@ export interface Signalling {
    * blocks (#247).
    */
   roadJoins?: Map<string, number>
+  /**
+   * Where two Lines' paths cross on the level (src/sim/line-crossings.ts, #260):
+   * each a block of its own, booked from the signal before it until the tail of
+   * the train over it has cleared it, `rakeLength` past it.
+   */
+  crossings?: LineCrossing[]
+  rakeLength?: (cars: number) => number
 }
 
 interface Context {
@@ -120,6 +130,8 @@ interface Context {
   /** Where a train on a Line stops its cab, from the Station: `station:line:direction`. */
   nose: Map<string, number>
   roadJoins: Map<string, number>
+  crossings: LineCrossing[]
+  rakeLength: (cars: number) => number
 }
 
 function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
@@ -132,6 +144,8 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   const at: number[] = [], stop: number[] = [], arrive: number[] = [], depart: number[] = [], pass: number[] = [], speed: number[] = []
   /** Where the cab is drawn at each boundary: where it is, for a run placed at its cabs (src/sim/stop-cabs.ts). */
   const drawnAt: number[] = []
+  /** The boundaries past a crossing on the level (#260), where no signal stands. */
+  const cleared = new Set<number>()
   const push = (c: number, d: number, s: number, a: number, dp: number, p = 0, v = 0) => {
     at.push(c); drawnAt.push(d); stop.push(s); arrive.push(a); depart.push(dp); pass.push(p); speed.push(v)
   }
@@ -164,7 +178,7 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
     }
     // Leaving a stop, its cab stood STAND_SHORT_M short of the starter: the block behind clears once it passes.
     if (!harbour) pass[pass.length - 1] = timeAt(simAt(drawnAt[drawnAt.length - 1] + sign * STAND_SHORT_M)) - stops[i].departT
-    const between: { c: number; d: number; p: number }[] = []
+    const between: { c: number; d: number; p: number; x?: boolean }[] = []
     if (harbour) {
       for (const b of ctx.bounds) if (down ? b > c0 + 1 && b < c1 - 1 : b < c0 - 1 && b > c1 + 1) between.push({ c: b, d: b, p: 0 })
     } else {
@@ -182,10 +196,25 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
           if (trackForLineAt(network.sections, lineOf(c), c, network.railShares) === track) between.push({ c, d: s, p })
         }
       }
+      // Past each crossing on the level, where its tail has cleared it: the
+      // crossing's block is let go from there, not at the next signal (#260).
+      const len = ctx.rakeLength(tt.def.cars ?? 12)
+      for (const x of ctx.crossings) {
+        const d = x.atM + sign * len
+        if (x.atM > lo && x.atM < hi && d > lo && d < hi && onCrossing(x, lineOf(x.atM))) between.push({ c: simAt(d), d, p: 0, x: true })
+      }
     }
     between.sort((x, y) => sign * (x.c - y.c))
+    // A crossing's release point just short of a signal is left out: that
+    // signal lets the crossing go instead, rather than a train held there
+    // braking to a stand over the few metres between them (#260).
+    for (let j = between.length - 1; j >= 0; j--) {
+      if (!between[j].x) continue
+      const c = between[j].c
+      if (between.some((o) => !o.x && sign * (o.c - c) > 0 && sign * (o.c - c) < CLEARED_GAP_M)) between.splice(j, 1)
+    }
     let last = c0
-    for (const { c, d, p } of between) {
+    for (const { c, d, p, x } of between) {
       // A signal just ahead of where it stands (leaving a terminal road, short
       // of its Line's) is its starter: it waits where it stands, rather than
       // pulling up over the junction (#256).
@@ -193,6 +222,7 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
       // Nor is it held at its Line's signal just short of the road it runs in to:
       // the Line's home stands past where the road leaves it (Borivali's bays).
       if (i + 2 === stops.length && tt.roads?.to && Math.abs(c1 - c) < RUN_IN_M) continue
+      if (x) cleared.add(at.length)
       push(c, d, -1, timeAt(c), timeAt(c), p, legs[i].at(timeAt(c) - stops[i].departT).speedMps)
       last = c
     }
@@ -208,6 +238,7 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   const cars = tt.def.cars ?? 12
   const joinOut = held && !harbour && tt.roads?.from ? ctx.roadJoins.get(`${stops[0].id}:${tt.roads.from}:out:${tt.def.lineId}:${cars}`) : undefined
   const leaveIn = held && !harbour && tt.roads?.to ? ctx.roadJoins.get(`${stops[stops.length - 1].id}:${tt.roads.to}:in:${tt.def.lineId}:${cars}`) : undefined
+  const len = ctx.rakeLength(cars)
   const firstLeg = stop.indexOf(1)
   const lastLeg = stop.lastIndexOf(stops.length - 2)
   const block: string[][] = []
@@ -234,14 +265,30 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
       if (sign * (drawnAt[k] - leaveIn) >= 0) onRoad = true
       else if (sign * (drawnAt[k + 1] - leaveIn) > 0) mid = (drawnAt[k] + leaveIn) / 2
     }
-    block.push(
-      onRoad ? [] : [...tracks]
-        .sort((x, y) => x - y)
-        .map((tr) => {
-          const list = ctx.signals.get(`${tr}:${sign}`)
-          return list ? `${tr}:${sign}:${sortedIndex(list, mid)}` : `${tr}:e${sortedIndex(ctx.bounds, mid)}`
-        }),
-    )
+    const own = onRoad ? [] : [...tracks]
+      .sort((x, y) => x - y)
+      .map((tr) => {
+        const list = ctx.signals.get(`${tr}:${sign}`)
+        return list ? `${tr}:${sign}:${sortedIndex(list, mid)}` : `${tr}:e${sortedIndex(ctx.bounds, mid)}`
+      })
+    // A crossing on the level it is over in this stretch: from its cab's
+    // reaching it until its tail has cleared it.
+    if (!onRoad && !harbour && held)
+      ctx.crossings.forEach((x, n) => {
+        if (!onCrossing(x, lineOf(x.atM))) return
+        const lo = Math.min(x.atM, x.atM + sign * len), hi = Math.max(x.atM, x.atM + sign * len)
+        if (Math.min(drawnAt[k], drawnAt[k + 1]) < hi - 1 && Math.max(drawnAt[k], drawnAt[k + 1]) > lo) own.push(`x:${n}`)
+      })
+    block.push(own)
+  }
+  // No signal stands past a crossing: a train is never held there, so either
+  // side of it holds the same Tracks' blocks, taken at the signal before (#260).
+  for (const k of cleared) {
+    if (k < 1 || k >= block.length) continue
+    const tracksOf = (b: string[]) => b.filter((x) => !x.startsWith('x:'))
+    const both = [...new Set([...tracksOf(block[k - 1]), ...tracksOf(block[k])])]
+    block[k - 1] = [...new Set([...both, ...block[k - 1]])]
+    block[k] = [...new Set([...both, ...block[k]])]
   }
   const tr0 = trackForLineAt(network.sections, lineOf(stops[0].chainageM), stops[0].chainageM, network.railShares)
   const list0 = ctx.signals.get(`${tr0}:${sign}`)
@@ -249,6 +296,9 @@ function runOf(ctx: Context, tt: Timetable, held: boolean): Run {
   const first = harbour || !held || joinOut !== undefined ? [] : list0 ? [`${tr0}:${sign}:${sortedIndex(list0, drawnAt[0])}`] : []
   return { tt, at, stop, arrive, depart, pass, speed, first, block }
 }
+
+/** Whether a train on `lineId` runs over the crossing `x`. */
+const onCrossing = (x: LineCrossing, lineId: number) => x.a === lineId || x.b === lineId
 
 /** Events by time, then by order pushed (deterministic), on tinyqueue's heap. */
 class Heap<T> {
@@ -281,6 +331,8 @@ export function holdAtSignals(network: NetworkData, timetables: Timetable[], sig
     signals,
     nose: new Map(signalling.noses.map((n) => [`${n.stationId}:${n.lineId}:${n.direction}`, n.nose])),
     roadJoins: signalling.roadJoins ?? new Map(),
+    crossings: signalling.crossings ?? [],
+    rakeLength: signalling.rakeLength ?? ((cars) => cars * 21),
   }
   // The synthetic long-distance expresses are not the PTT's and have no paths of
   // their own among the locals: they run as booked, outside block working.
