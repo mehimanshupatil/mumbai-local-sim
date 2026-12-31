@@ -36,7 +36,11 @@ export interface FobKitInfo {
   soffit: number
   walk: number
   stair: { width: number; run: number; risers: number }
-  place: { MAX: number; APART: number; AT: number; END: number; STAIR_CLEAR: number }
+  /** Its footprint's width, roof included, and how far along the platform it runs from the deck's side. */
+  escalator?: { width: number; run: number }
+  /** Its shaft's footprint: across, and along the platform from the deck's side. */
+  lift?: { width: number; depth: number }
+  place: { MAX: number; APART: number; AT: number; END: number; STAIR_CLEAR: number; ESCALATOR_SHARE?: number; LIFT_SHARE?: number }
 }
 
 /** One bridge across a Station: a line o + t·b, and how far along it the OSM bridge reaches (all of it, for one of our own). */
@@ -57,6 +61,10 @@ export interface BridgeDressing {
   ends: [Pt, Pt]
   /** Where each stair comes down onto a platform: its foot, and the platform's index (-1: beyond the platforms). */
   stairs: { foot: Pt; top: Pt; platform: number }[]
+  /** Where each escalator comes down onto a platform, the other way along it from its stair. */
+  escalators: { foot: Pt; top: Pt; platform: number }[]
+  /** Each lift's shaft on a platform: its face against the deck, and its far end. */
+  lifts: { foot: Pt; top: Pt; platform: number }[]
   /** The Station's entrances this bridge gives it (#129): where each booking office stands, and the outline of each piece there. */
   entrances: { office: Pt; outlines: Pt[][] }[]
 }
@@ -325,6 +333,12 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
 
   const clear = new Map<Pt[], [number, number][]>()
   const stairs: BridgeDressing['stairs'] = []
+  const escalators: BridgeDressing['escalators'] = []
+  // An escalator beside each stair onto a platform, at some bridges.
+  const withEscalators = !!kit.escalator && (h >>> 8) % 1000 < (P.ESCALATOR_SHARE ?? 0) * 1000
+  // Where none comes down, a lift there at some of the rest.
+  const withLifts = !!kit.lift && (h >>> 18) % 1000 < (P.LIFT_SHARE ?? 0) * 1000
+  const lifts: BridgeDressing['lifts'] = []
   const entrances: BridgeDressing['entrances'] = []
   const sw = kit.stair.width
   const side = kit.width / 2 + 0.14
@@ -360,6 +374,21 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
       out.push({ piece: 'fob-stair', x: top[0], z: top[1], yaw: yawOf([qt.d[0] * dir, qt.d[1] * dir]), scaleX: 1, ground: mid })
       stairs.push({ foot, top, platform: c.i })
       clear.set(ring, [...(clear.get(ring) ?? []), [Math.min(sTop, sFoot) - 1, Math.max(sTop, sFoot) + 1]])
+      // The escalator down the other way, in the stair's line, where it fits as a stair does; else, at some, a lift there.
+      const other = (piece: string, w: number, run: number, into: BridgeDressing['lifts']) => {
+        const eTop = s0 - dir * side
+        const eFoot = eTop - dir * run
+        if (eFoot < 0.5 || eFoot > length - 0.5) return false
+        const [et, ef] = [point(eTop), point(eFoot)]
+        if (!fits(stairCorners(et, ef, w), ring, rails, P.STAIR_CLEAR)) return false
+        const qe = at(c.sp, eTop)
+        out.push({ piece, x: et[0], z: et[1], yaw: yawOf([-qe.d[0] * dir, -qe.d[1] * dir]), scaleX: 1, ground: mid })
+        into.push({ foot: ef, top: et, platform: c.i })
+        clear.set(ring, [...(clear.get(ring) ?? []), [Math.min(eTop, eFoot) - 1, Math.max(eTop, eFoot) + 1]])
+        return true
+      }
+      const escalated = withEscalators && other('fob-escalator', kit.escalator!.width, kit.escalator!.run, escalators)
+      if (!escalated && withLifts) other('fob-lift', kit.lift!.width, kit.lift!.depth, lifts)
       // Where it stands across the bridge's line, to keep the pier off it.
       const tc = dot(sub([q.c[0] + r[0] * off!, q.c[1] + r[1] * off!], o), b)
       busy = [tc - sw / 2 - 0.5, tc + sw / 2 + 0.5]
@@ -407,7 +436,7 @@ export function dressBridge(line: BridgeLine, platforms: Platformish[], kit: Fob
       break
     }
   }
-  return { placements: out, clear, ends: [along(o, b, lo), along(o, b, hi)], stairs, entrances }
+  return { placements: out, clear, ends: [along(o, b, lo), along(o, b, hi)], stairs, escalators, lifts, entrances }
 }
 
 /** Every Station's bridges, placed: from OSM's footbridges (footbridgeWays) and the platforms. */

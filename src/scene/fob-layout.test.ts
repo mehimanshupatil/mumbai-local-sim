@@ -131,4 +131,44 @@ describe('the foot-over-bridges at every Station', () => {
       }
     expect(off).toEqual([])
   })
+
+  it('brings an escalator down beside the stair at most bridges, on the platform, clear of its edges, the other way along it', () => {
+    const off: string[] = []
+    let withOne = 0
+    for (const { line, dressing } of bridges) {
+      if (dressing.escalators.length) withOne++
+      for (const e of dressing.escalators) {
+        const ring = platforms[e.platform].ring
+        if (!corners(e.top, e.foot, KIT.escalator!.width).every((c) => inside(ring, c) && index.nearest(c) > KIT.place.STAIR_CLEAR)) off.push(`${line.stationId} off its platform`)
+        // Its bridge's stair onto the same platform runs the other way, from beside it.
+        const st = dressing.stairs.find((q) => q.platform === e.platform)
+        if (!st) {
+          off.push(`${line.stationId} with no stair`)
+          continue
+        }
+        const se: Pt = [e.foot[0] - e.top[0], e.foot[1] - e.top[1]]
+        const ss: Pt = [st.foot[0] - st.top[0], st.foot[1] - st.top[1]]
+        if (se[0] * ss[0] + se[1] * ss[1] >= 0) off.push(`${line.stationId} the stair's way`)
+        if (Math.hypot(e.top[0] - st.top[0], e.top[1] - st.top[1]) > KIT.width + 1) off.push(`${line.stationId} away from the deck`)
+      }
+    }
+    expect(off).toEqual([])
+    expect(withOne / bridges.length).toBeGreaterThan(0.4)
+    expect(withOne).toBeLessThan(bridges.length)
+  })
+
+  it('stands a lift against the deck at some bridges, on the platform, clear of its edges, where no escalator comes down', () => {
+    const off: string[] = []
+    let lifts = 0
+    for (const { line, dressing } of bridges)
+      for (const l of dressing.lifts) {
+        lifts++
+        const ring = platforms[l.platform].ring
+        if (!corners(l.top, l.foot, KIT.lift!.width).every((c) => inside(ring, c) && index.nearest(c) > KIT.place.STAIR_CLEAR)) off.push(`${line.stationId} off its platform`)
+        if (dressing.escalators.some((e) => e.platform === l.platform)) off.push(`${line.stationId} beside an escalator`)
+        if (!dressing.stairs.some((s) => s.platform === l.platform)) off.push(`${line.stationId} with no stair`)
+      }
+    expect(off).toEqual([])
+    expect(lifts).toBeGreaterThan(10)
+  })
 })

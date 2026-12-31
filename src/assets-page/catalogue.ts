@@ -220,6 +220,8 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { kind: 'platform', id: 'fob-span-truss', title: 'Deck bay, truss', piece: 'fob-span-truss', facts: [['Bay', `${m(F.DECK.BAY)}, stretched to fit`], ['Where', 'the older bridges, Vasai Road and Khar Road among them']], note: HOW.fob },
       { kind: 'platform', id: 'fob-pier', title: 'Pier', piece: 'fob-pier', facts: [['Columns', `${m(F.PIER.D)} round, concrete`], ['Where', 'on each platform, and at a deck\'s end beyond them']], note: HOW.fob },
       { kind: 'platform', id: 'fob-stair', title: 'Staircase', piece: 'fob-stair', facts: [['Width', m(F.STAIR.WIDTH)], ['Steps', `${F.STAIR.TREAD} m treads, risers up to ${F.STAIR.RISER} m, a landing halfway`]], note: HOW.fob },
+      { kind: 'platform', id: 'fob-escalator', title: 'Escalator', piece: 'fob-escalator', facts: [['Steps', `${m(F.ESCALATOR.STEP_W)} wide at ${F.ESCALATOR.ANGLE}°, yellow edged`], ['Where', 'down onto a platform the other way from its stair, at most bridges'], ['Read off', 'photos of Dadar\'s']], note: HOW.fob },
+      { kind: 'platform', id: 'fob-lift', title: 'Lift', piece: 'fob-lift', facts: [['Shaft', `${m(F.LIFT.WIDTH)} by ${m(F.LIFT.DEPTH)}, glazed`], ['Where', 'against the deck where no escalator comes down, at some bridges']], note: HOW.fob },
     ],
   },
   {

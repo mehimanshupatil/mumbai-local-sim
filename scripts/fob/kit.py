@@ -20,6 +20,10 @@
 #   fob-stair       a staircase down from the deck's side: its top at y = 0 on
 #                   the walk's level, running down along +y to the platform at
 #                   y = run; x across it
+#   fob-escalator   an escalator, in the stair's frame: its top at y = 0 on the
+#                   walk's level, its foot on the platform at y = run
+#   fob-lift        a lift shaft, its face against the deck's side at y = 0,
+#                   running DEPTH along +y; x across it
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector
 
@@ -34,6 +38,8 @@ os.makedirs(OUT, exist_ok=True)
 os.makedirs(SIM, exist_ok=True)
 
 D, T, P, S, K = L['DECK'], L['TRUSS'], L['PIER'], L['STAIR'], L['COLOURS']
+X = L['ESCALATOR']
+LF = L['LIFT']
 BAY, W = D['BAY'], D['WIDTH']
 # The walk's level: the girders under the slab, the slab on them.
 WALK = D['SOFFIT'] + D['GIRDER'] + D['SLAB']
@@ -45,6 +51,18 @@ N1 = N // 2
 LANDING_Y = S['TOP'] + (N1 - 1) * S['TREAD']
 LOWER_Y = LANDING_Y + S['LANDING']
 RUN = LOWER_Y + (N - N1 - 1) * S['TREAD']
+
+# The escalator: flat at the deck, up the slope at ANGLE, flat on the platform.
+X_SLOPE = WALK / math.tan(math.radians(X['ANGLE']))
+X_RUN = X['FLAT_TOP'] + X_SLOPE + X['FLAT_FOOT']
+def x_line(y):
+    """The escalator's steps' line: their height at y along it."""
+    if y <= X['FLAT_TOP']:
+        return WALK
+    if y >= X['FLAT_TOP'] + X_SLOPE:
+        return 0.0
+    return WALK * (1 - (y - X['FLAT_TOP']) / X_SLOPE)
+X_PROFILE = [0.0, X['FLAT_TOP'], X['FLAT_TOP'] + X_SLOPE, X_RUN]
 
 # ---------------------------------------------------------------- materials
 
@@ -73,6 +91,13 @@ mat('fob_concrete', K['CONCRETE'], 0.85)
 mat('fob_tread', K['TREAD'], 0.9)
 mat('fob_red', 'a8322b', 0.6)
 mat('fob_white', 'ece9e2', 0.6)
+mat('esc_clad', X['CLAD'], 0.25, 0.85)       # brushed stainless
+mat('esc_step', X['STEP'], 0.6, 0.5)
+mat('esc_edge', X['EDGE'], 0.5)
+mat('esc_rail', X['HANDRAIL'], 0.4)
+mat('lift_frame', LF['FRAME'], 0.5, 0.4)
+mat('lift_glass', LF['GLASS'], 0.12, 0.3)
+mat('lift_door', LF['DOOR_STEEL'], 0.25, 0.85)
 # Thin sheets seen from both sides keep the winding they were built with.
 SHEETS = ('fob_roof', 'fob_roof_under', 'fob_roof_bright')
 
@@ -333,11 +358,116 @@ def fob_stair():
         b.beam('fob_rail', (x, 0.0, roof_z(0.0) - 0.06), (x, RUN, roof_z(RUN) - 0.06), 0.08, 0.12)
     return b
 
+def along_profile(b, m, x0, x1, dz0, dz1, ys=None):
+    """A solid between x0 and x1 following the escalator's line from dz0 to dz1 above it, all its length."""
+    ys = ys or X_PROFILE
+    bm = b.get(m)
+    rows = [[bm.verts.new(v) for v in ((x0, y, x_line(y) + dz0), (x1, y, x_line(y) + dz0), (x1, y, x_line(y) + dz1), (x0, y, x_line(y) + dz1))] for y in ys]
+    bm.faces.new(rows[0][::-1]); bm.faces.new(rows[-1])
+    for r0, r1 in zip(rows, rows[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+
+def fob_escalator():
+    b = Build()
+    hw, sw = X['WIDTH'] / 2, X['STEP_W'] / 2
+    # The truss under the steps, clad in steel: its outer sides, its underside, the deck between balustrade and edge.
+    along_profile(b, 'esc_clad', -hw, -sw - 0.06, -X['DEPTH'], 0.06)
+    along_profile(b, 'esc_clad', sw + 0.06, hw, -X['DEPTH'], 0.06)
+    along_profile(b, 'esc_clad', -sw - 0.06, sw + 0.06, -X['DEPTH'], -X['DEPTH'] + 0.05)
+    # The steps: plates on the flats, a tread and riser each up the slope, their front edges yellow.
+    tread = X['RISER'] / math.tan(math.radians(X['ANGLE']))
+    b.box('esc_step', (-sw, 0.0, WALK - 0.05), (sw, X['FLAT_TOP'], WALK))
+    b.box('esc_step', (-sw, X['FLAT_TOP'] + X_SLOPE, -0.05), (sw, X_RUN, 0.0))
+    n = int(X_SLOPE / tread)
+    for k in range(n):
+        y0 = X['FLAT_TOP'] + k * tread
+        z = WALK - (k + 1) * X['RISER'] * (X_SLOPE / (n * tread))
+        b.box('esc_step', (-sw, y0, z - 0.04), (sw, y0 + tread, z))
+        b.box('esc_step', (-sw, y0 + tread - 0.01, z - 0.04), (sw, y0 + tread, z + X['RISER'] - 0.04))
+        b.box('esc_edge', (-sw, y0, z), (sw, y0 + 0.04, z + 0.004))
+    # The yellow lines down both sides of the steps, the comb plates at each end.
+    for x in (-sw, sw - 0.04):
+        along_profile(b, 'esc_edge', x, x + 0.04, 0.005, 0.012)
+    for y0, y1, z in ((0.0, 0.35, WALK), (X_RUN - 0.35, X_RUN, 0.0)):
+        b.box('esc_clad', (-sw, y0, z), (sw, y1, z + 0.01))
+    # The balustrades: steel panels on the skirts, a black handrail on each, turned down past the ends.
+    for x in (-sw - 0.06, sw + 0.03):
+        along_profile(b, 'esc_clad', x, x + 0.03, 0.0, X['BALUSTRADE'], [0.4] + X_PROFILE[1:3] + [X_RUN - 0.4])
+    for x in (-sw - 0.045, sw + 0.045):
+        hz = X['BALUSTRADE'] + 0.04
+        pts = [(x, -0.1, WALK + hz - 0.5), (x, 0.15, WALK + hz), (x, X['FLAT_TOP'], WALK + hz),
+               (x, X['FLAT_TOP'] + X_SLOPE, hz), (x, X_RUN - 0.15, hz), (x, X_RUN + 0.1, hz - 0.5)]
+        for a, c in zip(pts, pts[1:]):
+            b.beam('esc_rail', a, c, 0.08, 0.07)
+    # A roof of the bridge's sheet over it, a shallow gable across, on posts each side.
+    half, rise, e = hw + 0.3, 0.2, X['EAVES']
+    ys = [0.0, X['FLAT_TOP'], X['FLAT_TOP'] + X_SLOPE, X_RUN]
+    for sgn in (-1, 1):
+        for ya, yb in zip(ys, ys[1:]):
+            q = [(0, ya, x_line(ya) + e + rise), (sgn * half, ya, x_line(ya) + e), (sgn * half, yb, x_line(yb) + e), (0, yb, x_line(yb) + e + rise)]
+            b.quad('fob_roof', q if sgn > 0 else q[::-1])
+            b.quad('fob_roof_under', [(px, py, pz - 0.004) for px, py, pz in (q[::-1] if sgn > 0 else q)])
+        x = sgn * (hw + 0.05)
+        for y in [0.3] + [k * 3.0 for k in range(1, int(X_RUN / 3.0) + 1)] + [X_RUN - 0.2]:
+            b.box('fob_rail', (x - 0.04, y - 0.04, x_line(y)), (x + 0.04, y + 0.04, x_line(y) + e))
+        along_profile(b, 'fob_rail', x - 0.04, x + 0.04, e - 0.12, e)
+    # The pit's edge round its foot, in the platform.
+    b.box('fob_concrete', (-hw - 0.1, X_RUN - 2.4, -0.6), (hw + 0.1, X_RUN + 0.15, 0.0))
+    return b
+
+def fob_lift():
+    b = Build()
+    hw, d, p = LF['WIDTH'] / 2, LF['DEPTH'], LF['POST']
+    top = WALK + LF['HEAD']
+    # The shaft's floor slab and its pit edge in the platform, the roof slab.
+    b.box('fob_concrete', (-hw - 0.1, -0.1, -S['BURY']), (hw + 0.1, d + 0.1, 0.05))
+    b.box('lift_frame', (-hw - 0.15, -0.15, top), (hw + 0.15, d + 0.15, top + 0.25))
+    # Corner posts, and bands round it at the platform's door head, the walk and below the roof.
+    for x in (-hw, hw - p):
+        for y in (0.0, d - p):
+            b.box('lift_frame', (x, y, 0.0), (x + p, y + p, top))
+    for z in (LF['DOOR_H'], WALK - 0.3, WALK + LF['DOOR_H'], top - 0.25):
+        b.box('lift_frame', (-hw, -0.02, z), (hw, p, z + 0.18))
+        b.box('lift_frame', (-hw, d - p, z), (hw, d + 0.02, z + 0.18))
+        b.box('lift_frame', (-hw - 0.02, 0, z), (-hw + p, d, z + 0.18))
+        b.box('lift_frame', (hw - p, 0, z), (hw + 0.02, d, z + 0.18))
+    # Glazing between the posts on all four faces, the doorways left out.
+    t = 0.03
+    def glaze(face, z0, z1, gap=None):
+        """Glass on one face from z0 to z1, around a doorway (centred, gap wide) if any."""
+        spans = [(-hw + p, hw - p)] if gap is None else [(-hw + p, -gap / 2 - 0.08), (gap / 2 + 0.08, hw - p)]
+        for a, c in spans:
+            if face in ('front', 'back'):
+                y = 0.06 if face == 'front' else d - 0.06 - t
+                b.box('lift_glass', (a, y, z0), (c, y + t, z1))
+            else:
+                x = -hw + 0.06 if face == 'left' else hw - 0.06 - t
+                b.box('lift_glass', (x, a + hw, z0), (x + t, c + hw, z1))
+    glaze('left', 0.0, top - 0.25); glaze('right', 0.0, top - 0.25)
+    glaze('back', 0.0, LF['DOOR_H'], LF['DOOR']); glaze('back', LF['DOOR_H'] + 0.18, top - 0.25)
+    glaze('front', 0.0, WALK - 0.3); glaze('front', WALK - 0.12, WALK, None)
+    glaze('front', WALK, WALK + LF['DOOR_H'], LF['DOOR']); glaze('front', WALK + LF['DOOR_H'] + 0.18, top - 0.25)
+    # The doors: two steel leaves in a frame, onto the platform at the back and onto the walk at the front.
+    for y0, z0 in ((d - 0.02, 0.0), (-0.06, WALK)):
+        g = LF['DOOR'] / 2
+        b.box('lift_frame', (-g - 0.08, y0, z0), (-g, y0 + 0.08, z0 + LF['DOOR_H'] + 0.08))
+        b.box('lift_frame', (g, y0, z0), (g + 0.08, y0 + 0.08, z0 + LF['DOOR_H'] + 0.08))
+        b.box('lift_frame', (-g, y0, z0 + LF['DOOR_H']), (g, y0 + 0.08, z0 + LF['DOOR_H'] + 0.08))
+        for a, c in ((-g, -0.01), (0.01, g)):
+            b.box('lift_door', (a, y0 + 0.02, z0), (c, y0 + 0.05, z0 + LF['DOOR_H']))
+    # A link across to the deck's walk and its railings either side.
+    b.box('fob_concrete', (-g - 0.3, -0.16, WALK - 0.25), (g + 0.3, 0.0, WALK))
+    return b
+
 PIECES = [
     ('fob-span', fob_span),
     ('fob-span-truss', fob_span_truss),
     ('fob-pier', fob_pier),
     ('fob-stair', fob_stair),
+    ('fob-escalator', fob_escalator),
+    ('fob-lift', fob_lift),
 ]
 
 # ---------------------------------------------------------------- write
@@ -451,6 +581,10 @@ for x in (side_x - 0.5, isl_x + 2.6, x1 - 0.4):
 yd = W / 2 + 0.14
 objs += placed('fob-stair', fob_stair, (side_x - side_w / 2 + S['WIDTH'] / 2 + 0.4, yd, 0))
 objs += placed('fob-stair', fob_stair, (isl_x - 1.0, -yd, 0), rot=math.pi)
+# And an escalator down the island the other way from its stair.
+objs += placed('fob-escalator', fob_escalator, (isl_x - 1.0, yd, 0))
+# And a lift on the side platform the other way from its stair.
+objs += placed('fob-lift', fob_lift, (side_x - side_w / 2 + S['WIDTH'] / 2 + 0.4, -yd, 0), rot=math.pi)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'kit.blend'))
 render('assembled', objs, (0.55, -0.9, 0.35))
 
@@ -462,6 +596,8 @@ kit = {
     'walk': WALK,
     'pierHalf': W / 2 + 0.1,
     'stair': {'width': S['WIDTH'], 'run': RUN, 'risers': N},
+    'escalator': {'width': X['WIDTH'] + 0.7, 'run': X_RUN},
+    'lift': {'width': LF['WIDTH'] + 0.3, 'depth': LF['DEPTH'] + 0.15},
     'place': {k: v for k, v in L['PLACE'].items() if not k.startswith('_')},
 }
 json.dump(kit, open(os.path.join(SIM, 'kit.json'), 'w'), indent=1)
