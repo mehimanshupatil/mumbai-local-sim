@@ -9,29 +9,53 @@
       content="A real-like 3D simulation of the Mumbai suburban railway. Watch fast and slow locals run the Western line from Churchgate to Dahanu Road."
     />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🚃</text></svg>" />
-    <!-- The loading screen's first frame (#225), before any script has arrived:
-         the same board LoadingOverlay.tsx draws, which takes over when React
-         renders into #root. Its colours are theme.css' night, sign and board. -->
+    <!-- The loading screen's first frame (#225, #268), before any script has
+         arrived: the board LoadingOverlay.tsx draws, which takes over when React
+         renders into #root, at its start (Churchgate, 0%), over the same shot of
+         the sim at sunset. Its colours are theme.css' tokens; the theme is
+         read here from what useTheme remembers, or the system's. -->
+    <script>
+      try {
+        var c = JSON.parse(localStorage.getItem('mumbai-local:theme') || '{}').state?.choice || 'system'
+        if (c === 'dark' || (c === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
+      } catch (e) {}
+    </script>
+    <link rel="preload" as="image" href="/loading/sunset.webp" />
     <style>
       html, body { margin: 0; height: 100%; background: #0b0e14; }
-      .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-family: system-ui, sans-serif; }
-      .boot-board { width: min(22rem, 86vw); border-radius: 4px; overflow: hidden; box-shadow: 0 2px 0 rgb(0 0 0 / 0.25), 0 10px 30px -14px rgb(0 0 0 / 0.5); }
-      .boot-sign { background: #ffcc00; color: #101010; padding: 16px 20px 12px; line-height: 1.25; }
-      .boot-sign b { display: block; font-size: 15px; font-weight: 800; letter-spacing: 0.025em; text-transform: uppercase; }
-      .boot-sign span { font-size: 13.5px; font-weight: 600; }
-      .boot-led { background: #0b0b0b; color: #ffb21a; padding: 12px 20px; font: 13.5px ui-monospace, monospace; }
-      .boot-bar { margin-top: 8px; height: 6px; border-radius: 9999px; background: rgb(255 178 26 / 0.2); overflow: hidden; }
-      .boot-bar i { display: block; height: 100%; width: 30%; border-radius: 9999px; background: #ffb21a; animation: boot 1.4s ease-in-out infinite; }
-      @keyframes boot { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-      @media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; opacity: 0.4; } }
+      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 32px; align-items: center; justify-content: center; padding: 0 24px; overflow: hidden; font-family: system-ui, sans-serif; color: #101010; }
+      .boot-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .boot-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, rgb(255 255 255 / 0.1), rgb(243 243 241 / 0.7)); }
+      .dark .boot-shade { background: linear-gradient(to bottom, rgb(11 14 20 / 0.1), rgb(11 14 20 / 0.35), rgb(11 14 20 / 0.85)); }
+      .boot-sign { position: relative; background: #ffcc00; color: #101010; padding: 8px 16px; border-radius: 4px; box-shadow: 0 2px 0 rgb(0 0 0 / 0.25), 0 10px 30px -14px rgb(0 0 0 / 0.5); }
+      .boot-sign b { font-size: 15px; font-weight: 800; letter-spacing: 0.025em; text-transform: uppercase; }
+      .boot-sign span { margin-left: 12px; font-size: 13.5px; font-weight: 600; }
+      .boot-board { position: relative; box-sizing: border-box; width: min(64rem, 94vw); padding: 24px 32px 40px; border-radius: 4px; background: rgb(255 255 255 / 0.95); box-shadow: 0 2px 0 rgb(0 0 0 / 0.25), 0 20px 50px -16px rgb(0 0 0 / 0.5); }
+      .dark .boot-board { background: rgb(11 11 11 / 0.9); color: #ffb21a; }
+      .boot-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 32px; font-size: 13.5px; color: #5b5b58; }
+      .dark .boot-row { color: rgb(255 178 26 / 0.7); }
+      .boot-row small { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+      .boot-row b { display: block; font-size: 19px; font-weight: 800; color: #101010; }
+      .boot-row i { display: block; font-style: normal; font-size: 17px; font-weight: 700; text-align: right; color: #101010; }
+      .dark .boot-row b, .dark .boot-row i { color: #ffb21a; }
+      .boot-line { position: relative; height: 40px; }
+      .boot-line::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 9999px; background: #dcdcd8; }
+      .dark .boot-line::before { background: rgb(255 178 26 / 0.2); }
+      @media (max-width: 720px) { .boot-board { padding: 24px 16px 24px; } }
     </style>
   </head>
   <body>
     <div id="root">
       <div class="boot" role="status">
+        <img class="boot-bg" src="/loading/sunset.webp" alt="" />
+        <div class="boot-shade"></div>
+        <div class="boot-sign"><b>Mumbai Local</b><span lang="mr">मुंबई लोकल · पश्चिम मार्ग</span></div>
         <div class="boot-board">
-          <div class="boot-sign"><b>Mumbai Local</b><span lang="mr">मुंबई लोकल · पश्चिम मार्ग</span></div>
-          <div class="boot-led">Loading the sim<div class="boot-bar"><i></i></div></div>
+          <div class="boot-row">
+            <div><small>Now at</small><b>Churchgate</b><span lang="mr">चर्चगेट</span></div>
+            <div>Loading the city<i>0%</i></div>
+          </div>
+          <div class="boot-line"></div>
         </div>
       </div>
     </div>

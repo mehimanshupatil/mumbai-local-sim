@@ -9,7 +9,7 @@ body,
   overflow: hidden;
 }
 
-/* The loading overlay's bar before it knows how much is owed (LoadingOverlay.tsx, #225; index.html's .boot-bar). */
+/* The jump board's bar before it knows how much is owed (LoadingOverlay.tsx, #225). */
 .boot-slide {
   animation: boot-slide 1.4s ease-in-out infinite;
 }
