@@ -136,16 +136,19 @@ function KitPiece({ kit, piece }: { kit: Kit; piece: string }) {
     const g = await kitGlb(kit, piece)
     if (kit === 'signs' && piece !== 'warning-board') {
       const base = `${import.meta.env.BASE_URL}models/signs/`
-      const [faces, atlas] = await Promise.all([
-        fetch(`${base}faces.json`).then((r) => r.json() as Promise<{ tileW: number; tileH: number; cols: number; rows: number; half: number }>),
-        new TextureLoader().loadAsync(`${base}km.png`),
+      type Grid = { tileW: number; tileH: number; cols: number; rows: number }
+      const notice = piece === 'notice-board'
+      const [allFaces, atlas] = await Promise.all([
+        fetch(`${base}faces.json`).then((r) => r.json() as Promise<Grid & { half: number; notices: Grid }>),
+        new TextureLoader().loadAsync(`${base}${notice ? 'notice' : 'km'}.png`),
       ])
       atlas.colorSpace = SRGBColorSpace
       atlas.flipY = false
-      const tile = piece === 'km-post' ? SHOWN_KM : faces.half
+      const faces: Grid = notice ? allFaces.notices : allFaces
+      const tile = notice ? 0 : piece === 'km-post' ? SHOWN_KM : allFaces.half
       g.traverse((o) => {
         const m = o as Mesh
-        if (!m.isMesh || (m.material as MeshStandardMaterial).name !== 'face') return
+        if (!m.isMesh || (m.material as MeshStandardMaterial).name !== (notice ? 'notice' : 'face')) return
         m.material = atlasMaterial(m.material as MeshStandardMaterial, atlas, faces, 0)
         const n = m.geometry.getAttribute('position').count
         const at = new Float32Array(n * 2)

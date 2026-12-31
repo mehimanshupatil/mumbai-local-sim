@@ -20,6 +20,7 @@ const signs = linesideSigns(network, trackLayout, track, {
   clear: kit.place.CLEAR,
   warningBefore: kit.place.WARNING_BEFORE,
   halfTile: faces.half,
+  notices: { from: kit.place.NOTICE_FROM, to: kit.place.NOTICE_TO, count: faces.notices.count },
   rails,
   platforms,
 })
@@ -72,6 +73,39 @@ describe('lineside signs', () => {
       expect(Math.sin(b.heading) * tx + Math.cos(b.heading) * tz).toBeLessThan(0)
       // Left of travel, with +x east and +z south: (tz, -tx).
       expect((b.x - p.x) * tz + (b.z - p.z) * -tx).toBeGreaterThan(0)
+    }
+  })
+
+  it('stands a notice board past nearly every end of every station, on the right of the train leaving, facing it', () => {
+    const boards = signs.filter((s) => s.piece === 'notice-board')
+    const ends = network.stations.flatMap((s) => [1, -1].filter((dir) => s.chainageM + dir * kit.place.NOTICE_TO >= 0 && s.chainageM + dir * kit.place.NOTICE_TO <= end)).length
+    expect(boards.length / ends).toBeGreaterThan(0.8)
+    expect(new Set(boards.map((b) => b.tile)).size).toBe(faces.notices.count)
+    const plat = platforms
+    const inside = (ring: [number, number][], x: number, z: number) => {
+      let c = false
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, zi] = ring[i]
+        const [xj, zj] = ring[j]
+        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c
+      }
+      return c
+    }
+    for (const b of boards) {
+      const st = network.stations.find((s) => s.id === b.stationId)!
+      const away = Math.abs(b.chainageM - st.chainageM)
+      expect(away).toBeGreaterThanOrEqual(kit.place.NOTICE_FROM)
+      expect(away).toBeLessThanOrEqual(kit.place.NOTICE_TO)
+      expect(plat.some((r) => inside(r as [number, number][], b.x, b.z)), b.stationId).toBe(false)
+      // Leaving the station: the train runs away from its middle.
+      const dir = b.chainageM > st.chainageM ? 1 : -1
+      const p = poseAt(track, b.chainageM)
+      const q = poseAt(track, b.chainageM + dir)
+      const tx = q.x - p.x
+      const tz = q.z - p.z
+      expect(Math.sin(b.heading) * tx + Math.cos(b.heading) * tz).toBeLessThan(0)
+      // Right of travel: (-tz, tx).
+      expect((b.x - p.x) * -tz + (b.z - p.z) * tx).toBeGreaterThan(0)
     }
   })
 })

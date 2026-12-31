@@ -3,7 +3,8 @@
  * warning boards before each station, from our own kit (pnpm bake:signs),
  * stood where lineside-signs.ts places them. One instanced mesh per piece
  * and material for the whole Route; the posts' plates show their kilometre
- * from the atlas, a tile per instance.
+ * from the atlas, a tile per instance, and the notice boards their notice
+ * from notice.png.
  */
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -29,7 +30,7 @@ import { atlasMaterial } from './PlatformKit'
 import type { TrainTrack } from './track-geometry'
 
 const base = `${import.meta.env.BASE_URL}models/signs/`
-const PIECES: SignPiece[] = ['km-post', 'half-post', 'warning-board']
+const PIECES: SignPiece[] = ['km-post', 'half-post', 'warning-board', 'notice-board']
 
 interface Faces {
   tileW: number
@@ -38,9 +39,10 @@ interface Faces {
   rows: number
   kms: number
   half: number
+  notices: { tileW: number; tileH: number; cols: number; rows: number; count: number }
 }
 interface SignKit {
-  place: { CLEAR: number; WARNING_BEFORE: number }
+  place: { CLEAR: number; WARNING_BEFORE: number; NOTICE_FROM: number; NOTICE_TO: number }
 }
 interface Part {
   mesh: Mesh
@@ -50,6 +52,7 @@ interface Kitset {
   kit: SignKit
   faces: Faces
   atlas: Texture
+  notices: Texture
   pieces: Map<SignPiece, Part[]>
 }
 
@@ -67,18 +70,21 @@ let kitsetLoad: Promise<Kitset> | null = null
 function loadKitset(): Promise<Kitset> {
   kitsetLoad ??= (async () => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    const [kit, faces, atlas, ...scenes] = await Promise.all([
+    const [kit, faces, atlas, notices, ...scenes] = await Promise.all([
       fetch(`${base}kit.json`).then((r) => r.json() as Promise<SignKit>),
       fetch(`${base}faces.json`).then((r) => r.json() as Promise<Faces>),
       new TextureLoader().loadAsync(`${base}km.png`),
+      new TextureLoader().loadAsync(`${base}notice.png`),
       ...PIECES.map((p) => loader.loadAsync(`${base}${p}.glb`)),
     ])
-    atlas.colorSpace = SRGBColorSpace
-    // Tiles counted from the top, as glTF UVs are.
-    atlas.flipY = false
-    // Read at a glance from the cab, at a slant: keep the figures sharp.
-    atlas.anisotropy = 8
-    return { kit, faces, atlas, pieces: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])) }
+    for (const t of [atlas, notices]) {
+      t.colorSpace = SRGBColorSpace
+      // Tiles counted from the top, as glTF UVs are.
+      t.flipY = false
+      // Read at a glance from the cab, at a slant: keep the figures sharp.
+      t.anisotropy = 8
+    }
+    return { kit, faces, atlas, notices, pieces: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])) }
   })()
   return kitsetLoad
 }
@@ -95,10 +101,10 @@ function build(ks: Kitset, signs: SignPlace[], heightfield: Heightfield): Instan
     if (!list.length) continue
     for (const part of ks.pieces.get(piece) ?? []) {
       const src = part.mesh.material as MeshStandardMaterial
-      const face = src.name === 'face'
-      const material = face
-        ? atlasMaterial(src, ks.atlas, { tileW: ks.faces.tileW, tileH: ks.faces.tileH, cols: ks.faces.cols, rows: ks.faces.rows }, 0)
-        : src
+      const notice = src.name === 'notice'
+      const face = src.name === 'face' || notice
+      const grid = notice ? ks.faces.notices : ks.faces
+      const material = face ? atlasMaterial(src, notice ? ks.notices : ks.atlas, { tileW: grid.tileW, tileH: grid.tileH, cols: grid.cols, rows: grid.rows }, 0) : src
       // The figures and the bands lie millimetres in front of their plate: drawn
       // nearer in depth so the plate never shows through them from afar.
       if (face || src.name === 'paint_black') {
@@ -113,8 +119,8 @@ function build(ks: Kitset, signs: SignPlace[], heightfield: Heightfield): Instan
         m4.compose(pos.set(s.x, y, s.z), q.setFromAxisAngle(up, s.heading), one)
         inst.setMatrixAt(i, m4.multiply(part.own))
         if (tiles) {
-          tiles[2 * i] = s.tile % ks.faces.cols
-          tiles[2 * i + 1] = Math.floor(s.tile / ks.faces.cols)
+          tiles[2 * i] = s.tile % grid.cols
+          tiles[2 * i + 1] = Math.floor(s.tile / grid.cols)
         }
       })
       if (tiles) inst.geometry = inst.geometry.clone().setAttribute('aTile', new InstancedBufferAttribute(tiles, 2))
@@ -153,6 +159,7 @@ export function LinesideSigns({
       clear: kitset.kit.place.CLEAR,
       warningBefore: kitset.kit.place.WARNING_BEFORE,
       halfTile: kitset.faces.half,
+      notices: { from: kitset.kit.place.NOTICE_FROM, to: kitset.kit.place.NOTICE_TO, count: kitset.faces.notices.count },
       rails,
       platforms,
     })
