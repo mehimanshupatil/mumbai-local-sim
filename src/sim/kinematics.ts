@@ -9,11 +9,26 @@ export interface LegProfile {
   durationS: number
   /** Distance covered (m) and speed (m/s) at time tS into the leg. */
   at: (tS: number) => { distanceM: number; speedMps: number }
+  /**
+   * What the leg was made from, as plain data, so `legOf` (leg-spec.ts) makes
+   * the same leg again where `at` cannot go: out of the worker that builds the day.
+   */
+  spec: LegSpec
+}
+
+/** How a leg was made: its maker (`k`), its numbers, and the leg it wraps. */
+export interface LegSpec {
+  k: 'phys' | 'eased' | 'stretch' | 'ease' | 'held'
+  a?: number[]
+  base?: LegSpec
+  /** The held leg's own data (block-working.ts' `HeldData`). */
+  h?: unknown
 }
 
 export function legProfile(distanceM: number, vmaxMps: number, accel: number, decel: number): LegProfile {
+  const spec: LegSpec = { k: 'phys', a: [distanceM, vmaxMps, accel, decel] }
   if (distanceM <= 0) {
-    return { durationS: 0, at: () => ({ distanceM: 0, speedMps: 0 }) }
+    return { durationS: 0, at: () => ({ distanceM: 0, speedMps: 0 }), spec }
   }
   // Peak speed actually reached (may be below vmax on short legs).
   const vPeak = Math.min(vmaxMps, Math.sqrt((2 * distanceM * accel * decel) / (accel + decel)))
@@ -39,7 +54,7 @@ export function legProfile(distanceM: number, vmaxMps: number, accel: number, de
       speedMps: vPeak - decel * tb,
     }
   }
-  return { durationS, at }
+  return { durationS, at, spec }
 }
 
 /**
@@ -50,8 +65,9 @@ export function legProfile(distanceM: number, vmaxMps: number, accel: number, de
  * rather than a robotic glide.
  */
 export function easedLegProfile(distanceM: number, durationS: number): LegProfile {
+  const spec: LegSpec = { k: 'eased', a: [distanceM, durationS] }
   if (distanceM <= 0 || durationS <= 0) {
-    return { durationS: Math.max(0, durationS), at: () => ({ distanceM: 0, speedMps: 0 }) }
+    return { durationS: Math.max(0, durationS), at: () => ({ distanceM: 0, speedMps: 0 }), spec }
   }
   const at = (tS: number) => {
     const t = Math.max(0, Math.min(durationS, tS)) / durationS
@@ -62,5 +78,5 @@ export function easedLegProfile(distanceM: number, durationS: number): LegProfil
       speedMps: distanceM * smoothstepDerivative,
     }
   }
-  return { durationS, at }
+  return { durationS, at, spec }
 }

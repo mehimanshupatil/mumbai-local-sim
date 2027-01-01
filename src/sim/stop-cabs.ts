@@ -88,12 +88,13 @@ const easeWindow = (move: number) => (Math.abs(move) < 1e-6 ? 0 : Math.max(2 * M
 const EASE_MIN_M = 300
 
 /** A leg of `length` whose start moved `a` and end `b` along its travel, as it ran but near the ends. */
-function eased(leg: LegProfile, length: number, a: number, b: number): LegProfile {
+export function eased(leg: LegProfile, length: number, a: number, b: number): LegProfile {
   const wa = easeWindow(a), wb = easeWindow(b)
   const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
   const at = (d: number) => d + a * (wa ? 1 - smooth(d / wa) : 0) + b * (wb ? smooth(1 - (length - d) / wb) : 0) - a
   return {
     ...leg,
+    spec: { k: 'ease', base: leg.spec, a: [length, a, b] },
     at: (t) => {
       const p = leg.at(t)
       const h = 0.5
@@ -104,9 +105,10 @@ function eased(leg: LegProfile, length: number, a: number, b: number): LegProfil
 }
 
 /** A leg's motion over `factor` times its distance, in the same time. */
-function stretched(leg: LegProfile, factor: number): LegProfile {
+export function stretched(leg: LegProfile, factor: number): LegProfile {
   return {
     ...leg,
+    spec: { k: 'stretch', base: leg.spec, a: [factor] },
     at: (t) => {
       const p = leg.at(t)
       return { ...p, distanceM: p.distanceM * factor, speedMps: p.speedMps * factor }

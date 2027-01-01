@@ -6,6 +6,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   base: '/',
   plugins: [react(), tailwindcss()],
+  // The day's timetable is built in a worker (src/sim/day-worker.ts), which shares modules with the page.
+  worker: { format: 'es' },
   build: {
     rollupOptions: {
       // The assets page (#79) is a page of its own, so the sim loads none of it.
