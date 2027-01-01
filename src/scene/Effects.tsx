@@ -2,10 +2,10 @@
  * Post-processing: anti-aliasing, bloom after dark, the part of the day's
  * colour grade (#234) and a vignette.
  *
- * No effect may sample scene depth. The Canvas runs a logarithmic depth
- * buffer (see Scene) because 124 km of coastal plain viewed from 190 km
- * z-fights sea against low land in a standard buffer, and postprocessing's
- * depth-based effects read the buffer as if it were linear.
+ * No effect may sample scene depth. The Canvas runs a reversed or a
+ * logarithmic depth buffer (depth-buffer.ts) because 124 km of coastal plain
+ * viewed from 190 km z-fights sea against low land in a standard buffer, and
+ * postprocessing's depth-based effects read the buffer as a standard one.
  *
  * There was a tilt-shift blur for a model-railway look; it blurred the top and
  * bottom of every close view, and the scene is meant to read clearly.
