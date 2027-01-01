@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Geometry } from 'geojson'
 import type { ContextCollection, ContextProperties } from '../data/context'
 import { ROAD_CODE, ROAD_KIT } from './road-kit'
-import { buildCityTile, buildingHeight, FACADE_BAY_M, FACADE_FAMILIES, facadeFamily, LEVEL_M, pairCarriageways, prepareCity, roadWidth, type CityRoad, type CityTile } from './city-geometry'
+import { buildCityTile, buildingHeight, RailGrid, FACADE_BAY_M, FACADE_FAMILIES, facadeFamily, LEVEL_M, pairCarriageways, prepareCity, roadWidth, type CityRoad, type CityTile } from './city-geometry'
 import type { Projection } from './projection'
 
 /** Scene metres straight through: made-up layouts are drawn in metres. */
@@ -297,5 +297,23 @@ describe('the city round the railway', () => {
     const b = half(13, 1)
     pairCarriageways([a, b])
     expect(a.medianGap).toBeUndefined()
+  })
+})
+
+describe('the rails near a point', () => {
+  it('says a rail passes within r exactly where the distance to the nearest is under r', () => {
+    // A curve, a crossing pair and a long straight run spanning many cells.
+    const curve: [number, number][] = Array.from({ length: 40 }, (_, i) => [300 * Math.cos(i / 20), 300 * Math.sin(i / 20)])
+    const grid = new RailGrid([curve, [[-50, -50], [50, 50]], [[-50, 50], [50, -50]], [[-400, 120], [400, 130]]], () => 0)
+    let near = 0
+    for (let i = 0; i < 20_000; i++) {
+      const p: [number, number] = [((i * 7919) % 900) - 450, ((i * 104729) % 700) - 350 + (i % 13) / 13]
+      for (const r of [1, 8, 30]) {
+        expect(grid.within(p, r)).toBe(grid.distance(p) < r)
+        if (r === 8 && grid.within(p, r)) near++
+      }
+    }
+    // Both answers came up.
+    expect(near).toBeGreaterThan(100)
   })
 })

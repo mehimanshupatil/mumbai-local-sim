@@ -390,6 +390,24 @@ export class RailGrid {
     })
     return best
   }
+  /** Whether a rail passes nearer than r (under a cell's width): `distance(p) < r`, stopping at the first. */
+  within(p: XZ, r: number): boolean {
+    const cx = Math.floor(p[0] / RailGrid.CELL)
+    const cz = Math.floor(p[1] / RailGrid.CELL)
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = this.cells.get(railCell(cx + dx, cz + dz))
+        if (!list) continue
+        for (let i = 0; i < list.length; i++) {
+          const [a, b] = list[i]
+          const ex = b[0] - a[0]
+          const ez = b[1] - a[1]
+          const t = MathUtils.clamp(((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1)
+          if (Math.hypot(a[0] + ex * t - p[0], a[1] + ez * t - p[1]) < r) return true
+        }
+      }
+    return false
+  }
   /** The highest rail top where rails cross the segment p–q, or null where none does. */
   crossing(p: XZ, q: XZ): number | null {
     let top: number | null = null
