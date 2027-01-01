@@ -193,12 +193,10 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           {railwayContext && <CarSheds rails={railwayContext.rails} heightfield={heightfield} projection={projection} />}
           {railwayContext && (
             <LinesideEquipment
-              track={centerTrack}
               rails={railwayContext.rails}
               platforms={platformRings}
               crossings={railwayContext.crossings}
               heightfield={heightfield}
-              projection={projection}
             />
           )}
           {railwayContext && (

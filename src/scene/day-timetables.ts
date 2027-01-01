@@ -3,11 +3,12 @@
  * (app-data's `timetablesFor`, built once per kind of day). A run past midnight
  * belongs to the day it set out, as the sim clock's time runs on past 24 h.
  *
- * A day not built yet is built in a worker (`src/sim/day-worker.ts`): it takes
+ * A day not built yet is built in a worker (`src/scene/scene-worker.ts`): it takes
  * seconds, which on the main thread froze the page as it loaded. Until it
  * arrives the last day built stands in, or none at first (no trains yet, the
  * loading board still up: `loading.owe('timetable')`).
  */
+import type { SceneJob } from './scene-worker'
 import { useEffect, useState } from 'react'
 import { dayKeyFor, hasDay, keepDay, timetablesFor } from '../app-data'
 import { loading } from '../loading/progress'
@@ -34,7 +35,7 @@ function build(epochDay: number) {
     done()
   }
   if (typeof Worker === 'undefined') return here()
-  const worker = new Worker(new URL('../sim/day-worker.ts', import.meta.url), { type: 'module' })
+  const worker = new Worker(new URL('./scene-worker.ts', import.meta.url), { type: 'module' })
   worker.onmessage = (e: MessageEvent<{ key: string; day: TimetableData[] }>) => {
     keepDay(e.data.key, dayFromData(e.data.day))
     worker.terminate()
@@ -44,7 +45,7 @@ function build(epochDay: number) {
     worker.terminate()
     here()
   }
-  worker.postMessage(epochDay)
+  worker.postMessage({ kind: 'day', epochDay } satisfies SceneJob)
 }
 
 /** The sim day's Timetables, for code that reads them now (a frame, a poll). */
