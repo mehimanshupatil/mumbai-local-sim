@@ -351,6 +351,8 @@ const railCell = (kx: number, kz: number) => (kx + 0x80000) * 0x100000 + (kz + 0
 
 export class RailGrid {
   private cells = new Map<number, RailSeg[]>()
+  /** Per cell, whether any of the 3 × 3 round it holds a rail, once asked: most points have none near. */
+  private railsAround = new Map<number, boolean>()
   private static CELL = 100
   constructor(rails: XZ[][], railY: (x: number, z: number) => number) {
     for (const run of rails)
@@ -390,10 +392,25 @@ export class RailGrid {
     })
     return best
   }
+  /**
+   * Whether any rail is filed in the cells `within` reads for a point in the box
+   * (minX, minZ, maxX, maxZ): where none is, `within` is false all over it.
+   */
+  anyAround([minX, minZ, maxX, maxZ]: readonly [number, number, number, number]): boolean {
+    const x1 = Math.floor(maxX / RailGrid.CELL) + 1
+    const z1 = Math.floor(maxZ / RailGrid.CELL) + 1
+    for (let cx = Math.floor(minX / RailGrid.CELL) - 1; cx <= x1; cx++)
+      for (let cz = Math.floor(minZ / RailGrid.CELL) - 1; cz <= z1; cz++) if (this.cells.has(railCell(cx, cz))) return true
+    return false
+  }
   /** Whether a rail passes nearer than r (under a cell's width): `distance(p) < r`, stopping at the first. */
   within(p: XZ, r: number): boolean {
     const cx = Math.floor(p[0] / RailGrid.CELL)
     const cz = Math.floor(p[1] / RailGrid.CELL)
+    const here = railCell(cx, cz)
+    let any = this.railsAround.get(here)
+    if (any === undefined) this.railsAround.set(here, (any = this.anyAround([p[0], p[1], p[0], p[1]])))
+    if (!any) return false
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++) {
         const list = this.cells.get(railCell(cx + dx, cz + dz))

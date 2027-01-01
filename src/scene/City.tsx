@@ -618,7 +618,7 @@ export function City({
     <>
       <primitive object={root} />
       <Subways subways={subways} ground={ground} />
-      <Mangroves railGrid={railGrid} ground={ground} projection={projection} />
+      <Mangroves rails={rails} shoreY={SHORE_Y} railGrid={railGrid} ground={ground} projection={projection} />
     </>
   )
 }
