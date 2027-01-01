@@ -10,6 +10,12 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
 import {
+  BufferAttribute,
+  BufferGeometry,
+  DynamicDrawUsage,
+  MathUtils,
+  PerspectiveCamera,
+  Points,
   CanvasTexture,
   Color,
   InstancedBufferAttribute,
@@ -30,6 +36,7 @@ import { drawnRakes } from './drawn-rakes'
 import type { Heightfield } from './heightfield'
 import { BED_DEPTH_M } from './lineside-place'
 import { atlasMaterial } from './PlatformKit'
+import { glowMaterial } from './StreetLightMeshes'
 import { DOUBLE_YELLOW, GREEN, RED, signalAspects, signalChains, YELLOW } from './signal-aspects'
 import { type GantryPlace, type SignalPlace, signalLayout } from './signal-layout'
 import type { StopMark } from './stop-marks'
@@ -65,6 +72,40 @@ const LIT: Record<string, [Color, Color, (aspect: number) => boolean]> = {
   lamp_green: [new Color(0.1, 1, 0.45), new Color(0.01, 0.06, 0.03), (a) => a === GREEN],
   lamp_white: [new Color(1, 1, 0.9), new Color(0.06, 0.06, 0.06), (a) => a !== RED],
   lamp_calling: [new Color(1, 1, 0.9), new Color(0.06, 0.06, 0.06), () => false],
+}
+
+/**
+ * At night each lit lamp also shows as a glow of its colour, a halo `GLOW_M` across that is
+ * never under `GLOW_MIN_PX` however far (the street lamps' points), seen only from in front
+ * of its head, so a line's signals read from afar as the cab ride shows them.
+ */
+const GLOW_M = 1.6
+const GLOW_MIN_PX = 6
+/** How far in front of its lens a glow is drawn, metres. */
+const GLOW_OUT_M = 0.35
+const GLOW_COLOURS = { red: new Color(1, 0.12, 0.06), yellow: new Color(1, 0.62, 0.1), green: new Color(0.15, 1, 0.5), white: new Color(1, 1, 0.9) }
+type GlowColour = keyof typeof GLOW_COLOURS
+const GLOW_OF: Record<string, GlowColour> = { lamp_red: 'red', lamp_yellow: 'yellow', lamp_yellow2: 'yellow', lamp_green: 'green', lamp_white: 'white', lamp_calling: 'white' }
+
+interface GlowSet {
+  points: Points
+  position: BufferAttribute
+  size: BufferAttribute
+  uniforms: Record<string, { value: number }>
+}
+
+function glowSet(colour: Color, most: number): GlowSet {
+  const material = glowMaterial(colour, GLOW_MIN_PX, 0.6)
+  const g = new BufferGeometry()
+  const position = new BufferAttribute(new Float32Array(Math.max(1, most) * 3), 3).setUsage(DynamicDrawUsage)
+  const size = new BufferAttribute(new Float32Array(Math.max(1, most)), 1).setUsage(DynamicDrawUsage)
+  g.setAttribute('position', position)
+  g.setAttribute('size', size)
+  g.setDrawRange(0, 0)
+  const points = new Points(g, material)
+  points.frustumCulled = false
+  points.renderOrder = 2
+  return { points, position, size, uniforms: material.uniforms as unknown as Record<string, { value: number }> }
 }
 
 function parts(root: Object3D): Part[] {
@@ -187,6 +228,8 @@ interface Drawn {
   tiles: InstancedBufferAttribute | null
   /** The signal each drawn instance shows. */
   signalOf: Int32Array
+  /** A lamp's: its lens's middle in the part's frame, and each drawn instance's middle and facing in the world (x, y, z in turn). */
+  lens: { centre: Vector3; at: Float32Array; toward: Float32Array } | null
 }
 
 export function Signals({
@@ -195,12 +238,14 @@ export function Signals({
   rails,
   platforms,
   heightfield,
+  night,
 }: {
   track: TrainTrack
   marks: StopMark[]
   rails: [number, number][][]
   platforms: [number, number][][]
   heightfield: Heightfield
+  night: number
 }) {
   const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadKit>> | null>(null)
   useEffect(() => {
@@ -254,25 +299,40 @@ export function Signals({
         mesh.frustumCulled = false
         mesh.name = `signals:${piece}:${name}`
         if (lamp) mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(cap * 3), 3)
-        drawn.push({ piece, mesh, own: part.own, lamp, tiles, signalOf: new Int32Array(cap) })
+        let lens: Drawn['lens'] = null
+        if (lamp) {
+          part.geometry.computeBoundingBox()
+          const centre = part.geometry.boundingBox!.getCenter(new Vector3())
+          lens = { centre, at: new Float32Array(cap * 3), toward: new Float32Array(cap * 3) }
+        }
+        drawn.push({ piece, mesh, own: part.own, lamp, tiles, signalOf: new Int32Array(cap), lens })
       }
     }
     if (import.meta.env.DEV) (window as unknown as { signals?: unknown }).signals = { signals, gantries, aspects: null as Uint8Array | null, meshes: drawn.map((d) => d.mesh) }
-    return { signals, gantries, all, drawn, atlas, chains: signalChains(signals), aspects: new Uint8Array(signals.length).fill(GREEN) }
+    const most: Record<GlowColour, number> = { red: 0, yellow: 0, green: 0, white: 0 }
+    for (const d of drawn) if (d.lens) most[GLOW_OF[d.mesh.name.split(':')[2]]] += d.signalOf.length
+    const glows = Object.fromEntries((Object.keys(GLOW_COLOURS) as GlowColour[]).map((c) => [c, glowSet(GLOW_COLOURS[c], most[c])])) as Record<GlowColour, GlowSet>
+    return { signals, gantries, all, drawn, atlas, glows, chains: signalChains(signals), aspects: new Uint8Array(signals.length).fill(GREEN) }
   }, [loaded, track, marks, rails, platforms, heightfield])
 
   useEffect(
     () => () => {
       built?.drawn.forEach((d) => d.mesh.dispose())
       built?.atlas.dispose()
+      for (const g of Object.values(built?.glows ?? {})) {
+        g.points.geometry.dispose()
+        ;(g.points.material as { dispose(): void }).dispose()
+      }
     },
     [built],
   )
 
   const state = useMemo(() => ({ cx: Infinity, cz: Infinity, since: Infinity }), [])
   const m4 = useMemo(() => new Matrix4(), [])
-  useFrame(({ camera }, delta) => {
+  const v = useMemo(() => new Vector3(), [])
+  useFrame(({ camera, gl }, delta) => {
     if (!built) return
+    drawGlows(camera, gl.domElement.height)
     // Refill with what is near once the camera has moved on.
     if (Math.hypot(camera.position.x - state.cx, camera.position.z - state.cz) > REFILL_M) {
       state.cx = camera.position.x
@@ -283,6 +343,11 @@ export function Signals({
         for (const p of near) {
           if (p.piece !== d.piece) continue
           d.mesh.setMatrixAt(n, m4.multiplyMatrices(p.matrix, d.own))
+          if (d.lens) {
+            v.copy(d.lens.centre).applyMatrix4(m4).toArray(d.lens.at, n * 3)
+            // A head faces the trains coming to it: its piece's +z (signal-layout.ts' heading).
+            v.set(0, 0, 1).transformDirection(p.matrix).toArray(d.lens.toward, n * 3)
+          }
           d.signalOf[n] = p.signal
           if (d.tiles && p.signal >= 0) d.tiles.setXY(n, p.signal % COLS, Math.floor(p.signal / COLS))
           n++
@@ -308,11 +373,59 @@ export function Signals({
     }
   })
 
+  /** Each lit lamp facing the camera as a glow of its colour, faded as it turns away. */
+  function drawGlows(camera: import('three').Camera, heightPx: number) {
+    if (!built) return
+    const on = MathUtils.clamp((night - 0.03) / 0.3, 0, 1)
+    const fov = camera instanceof PerspectiveCamera ? camera.fov : 50
+    const scale = heightPx / (2 * Math.tan((fov * Math.PI) / 360))
+    const n: Record<GlowColour, number> = { red: 0, yellow: 0, green: 0, white: 0 }
+    for (const g of Object.values(built.glows)) {
+      g.points.visible = on > 0
+      g.uniforms.uNight.value = on
+      g.uniforms.uScale.value = scale
+    }
+    if (on > 0) {
+      const cx = camera.position.x
+      const cy = camera.position.y
+      const cz = camera.position.z
+      for (const d of built.drawn) {
+        if (!d.lens || !d.lamp) continue
+        const lit = d.lamp[2]
+        const g = built.glows[GLOW_OF[d.mesh.name.split(':')[2]]]
+        const c = GLOW_OF[d.mesh.name.split(':')[2]]
+        const { at, toward } = d.lens
+        for (let i = 0; i < d.mesh.count; i++) {
+          if (!lit(built.aspects[d.signalOf[i]])) continue
+          const x = at[i * 3], y = at[i * 3 + 1], z = at[i * 3 + 2]
+          const dx = cx - x, dy = cy - y, dz = cz - z
+          const len = Math.hypot(dx, dy, dz) || 1
+          const facing = (dx * toward[i * 3] + dy * toward[i * 3 + 1] + dz * toward[i * 3 + 2]) / len
+          const k = MathUtils.smoothstep(facing, 0.05, 0.5)
+          if (k <= 0) continue
+          // Just in front of the lens, so its own hood does not hide it.
+          g.position.setXYZ(n[c], x + toward[i * 3] * GLOW_OUT_M, y, z + toward[i * 3 + 2] * GLOW_OUT_M)
+          g.size.setX(n[c], GLOW_M * k)
+          n[c]++
+        }
+      }
+    }
+    for (const c of Object.keys(built.glows) as GlowColour[]) {
+      const g = built.glows[c]
+      g.points.geometry.setDrawRange(0, n[c])
+      g.position.needsUpdate = true
+      g.size.needsUpdate = true
+    }
+  }
+
   if (!built) return null
   return (
     <>
       {built.drawn.map((d) => (
         <primitive key={d.mesh.uuid} object={d.mesh} />
+      ))}
+      {Object.values(built.glows).map((g) => (
+        <primitive key={g.points.uuid} object={g.points} />
       ))}
     </>
   )

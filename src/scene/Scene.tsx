@@ -254,7 +254,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           {railwayContext && <Birds track={centerTrack} heightfield={heightfield} sunElevationDeg={daylight.sun.elevationDeg} />}
           {/* After Fleet: the signals show aspects from where it drew the trains this frame. */}
           {railwayContext && marks && (
-            <Signals track={centerTrack} marks={marks} rails={railwayContext.rails} platforms={platformRings} heightfield={heightfield} />
+            <Signals track={centerTrack} marks={marks} rails={railwayContext.rails} platforms={platformRings} heightfield={heightfield} night={daylight.night} />
           )}
           {/* After the components that register labels: one pass decides
               which Station names are visible this frame. */}
