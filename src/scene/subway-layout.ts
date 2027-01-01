@@ -119,11 +119,13 @@ export function findSubways(
     for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
     const crossingsOf = (grid: Grid) =>
       pts.slice(1).flatMap((q, k) => grid.crossings(pts[k], q).map((c) => ({ d: along[k] + (along[k + 1] - along[k]) * c.t, y: c.y, seg: k })))
+    // Under a bridge first: most roads on the ground pass under none, and the
+    // bridged rails are few, so they are dropped before the whole railway is asked.
+    const b = under ? crossingsOf(under) : null
+    if (b && !b.length) continue
     let hits = crossingsOf(rails)
-    if (under) {
+    if (b) {
       // Only the rails beside the bridged ones it passes under: a long road may cross others far off.
-      const b = crossingsOf(under)
-      if (!b.length) continue
       const lo = Math.min(...b.map((h) => h.d)) - BESIDE_M
       const hi = Math.max(...b.map((h) => h.d)) + BESIDE_M
       hits = hits.filter((h) => h.d >= lo && h.d <= hi)

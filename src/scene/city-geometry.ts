@@ -344,15 +344,20 @@ class SegmentGrid {
 }
 
 /** The rails, on a grid, to ask what is near them and what crosses them. */
+/** A rail segment: its ends, and the rail top at each. */
+type RailSeg = [XZ, XZ, number, number]
+/** One number per 100 m cell: the city spans well under 2^20 cells either way. */
+const railCell = (kx: number, kz: number) => (kx + 0x80000) * 0x100000 + (kz + 0x80000)
+
 export class RailGrid {
-  private cells = new Map<string, [XZ, XZ, number, number][]>()
+  private cells = new Map<number, RailSeg[]>()
   private static CELL = 100
   constructor(rails: XZ[][], railY: (x: number, z: number) => number) {
     for (const run of rails)
       for (let i = 1; i < run.length; i++) {
         const a = run[i - 1]
         const b = run[i]
-        const seg: [XZ, XZ, number, number] = [a, b, railY(a[0], a[1]), railY(b[0], b[1])]
+        const seg: RailSeg = [a, b, railY(a[0], a[1]), railY(b[0], b[1])]
         const keys = new Set([this.key(a), this.key(b), this.key([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])])
         for (const k of keys) {
           const list = this.cells.get(k)
@@ -362,24 +367,27 @@ export class RailGrid {
       }
   }
   private key([x, z]: XZ) {
-    return `${Math.floor(x / RailGrid.CELL)},${Math.floor(z / RailGrid.CELL)}`
+    return railCell(Math.floor(x / RailGrid.CELL), Math.floor(z / RailGrid.CELL))
   }
-  private around([x, z]: XZ) {
+  /** Each segment filed in the 3 × 3 cells round p, cell by cell, as `around` lists them. */
+  private each([x, z]: XZ, f: (s: RailSeg) => void) {
     const cx = Math.floor(x / RailGrid.CELL)
     const cz = Math.floor(z / RailGrid.CELL)
-    const out: [XZ, XZ, number, number][] = []
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) out.push(...(this.cells.get(`${cx + dx},${cz + dz}`) ?? []))
-    return out
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = this.cells.get(railCell(cx + dx, cz + dz))
+        if (list) for (let i = 0; i < list.length; i++) f(list[i])
+      }
   }
   /** How near the nearest rail passes, up to a cell's width. */
   distance(p: XZ): number {
     let best = Infinity
-    for (const [a, b] of this.around(p)) {
+    this.each(p, ([a, b]) => {
       const dx = b[0] - a[0]
       const dz = b[1] - a[1]
       const t = MathUtils.clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1)
       best = Math.min(best, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]))
-    }
+    })
     return best
   }
   /** The highest rail top where rails cross the segment p–q, or null where none does. */
@@ -391,18 +399,20 @@ export class RailGrid {
   /** Every rail crossing the segment p–q: how far along it (0 at p, 1 at q), and the rail top there. */
   crossings(p: XZ, q: XZ): { t: number; y: number }[] {
     const out: { t: number; y: number }[] = []
-    const seen = new Set<[XZ, XZ, number, number]>()
-    for (const s of [...this.around(p), ...this.around(q)]) {
-      if (seen.has(s)) continue
+    const seen = new Set<RailSeg>()
+    const test = (s: RailSeg) => {
+      if (seen.has(s)) return
       seen.add(s)
       const [a, b, ya, yb] = s
       const d = (q[0] - p[0]) * (b[1] - a[1]) - (q[1] - p[1]) * (b[0] - a[0])
-      if (!d) continue
+      if (!d) return
       const t = ((a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0])) / d
       const u = ((a[0] - p[0]) * (q[1] - p[1]) - (a[1] - p[1]) * (q[0] - p[0])) / d
-      if (t < 0 || t > 1 || u < 0 || u > 1) continue
+      if (t < 0 || t > 1 || u < 0 || u > 1) return
       out.push({ t, y: ya + (yb - ya) * u })
     }
+    this.each(p, test)
+    this.each(q, test)
     return out
   }
 }
