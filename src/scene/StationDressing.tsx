@@ -13,6 +13,7 @@ import {
   type TrainTrack,
 } from './track-geometry'
 import { platformSlabs } from '../sim/platforms'
+import { vertexNormals } from './vertex-normals'
 
 const BALLAST_MARGIN_M = 3
 /** How far the bed's top sits below rail level. */
@@ -88,7 +89,7 @@ function platformGeometry(
   const geo = new BufferGeometry()
   geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geo.setIndex(indices)
-  geo.computeVertexNormals()
+  vertexNormals(geo)
   return geo
 }
 

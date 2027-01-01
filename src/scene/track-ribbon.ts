@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three'
+import { vertexNormals } from './vertex-normals'
 
 /** Track ribbons float just above the rail formation to avoid z-fighting. */
 export const TRACK_LIFT = 0.12
@@ -50,6 +51,6 @@ export function trackRibbonGeometry(
   geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geo.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
   geo.setIndex(indices)
-  geo.computeVertexNormals()
+  vertexNormals(geo)
   return geo
 }

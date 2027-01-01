@@ -41,6 +41,7 @@ import { bridgeZones, onBridge } from './bridge-zones'
 import { holedForNearTrack, nearTrackDisc } from './near-track-disc'
 import { withTubeLight } from './tube-light'
 import { weatherSurface } from './surface-weather'
+import { vertexNormals } from './vertex-normals'
 
 /** How far from the camera real track is drawn. */
 const NEAR_M = 300
@@ -122,7 +123,7 @@ function geometry(strip: Strip): BufferGeometry {
   const g = new BufferGeometry()
   g.setAttribute('position', new BufferAttribute(new Float32Array(strip.positions), 3))
   g.setIndex(strip.indices)
-  g.computeVertexNormals()
+  vertexNormals(g)
   g.computeBoundingSphere()
   return g
 }

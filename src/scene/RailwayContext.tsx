@@ -43,6 +43,7 @@ import { FLYOVER_BALLAST_M, splitWhere } from './flyover-lift'
 import { stationBridges, type BridgeDressing, type BridgeLine, type FobKitInfo } from './fob-layout'
 import type { StationKitInfo } from './platform-layout'
 import { weatherSurface } from './surface-weather'
+import { vertexNormals } from './vertex-normals'
 
 /** Side of a culling tile. */
 const TILE_M = 2000
@@ -171,7 +172,7 @@ function platformSlab(outline: [number, number][], heightfield: Heightfield, fac
   geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geo.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
   geo.setIndex(indices)
-  geo.computeVertexNormals()
+  vertexNormals(geo)
   return geo
 }
 

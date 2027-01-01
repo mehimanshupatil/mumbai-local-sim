@@ -18,6 +18,7 @@ import { loadTreeKit, TreeMeshes } from './TreeMeshes'
 import { TREE_KINDS, type Tree } from './tree-layout'
 import { loadWaterLookup } from './water-mask'
 import { weatherSurface } from './surface-weather'
+import { vertexNormals } from './vertex-normals'
 
 type XZ = [number, number]
 /** The fringe's trees: leaf cards within NEAR_M, blobs out to FAR_M (further than the city's: a creek is open ground). */
@@ -128,7 +129,7 @@ export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid
           }
           geometry.setAttribute('uv', new BufferAttribute(uv, 2))
           geometry.setIndex(indices)
-          geometry.computeVertexNormals()
+          vertexNormals(geometry)
           geometry.computeBoundingSphere()
           const material = canopyMaterial(colour)
           const mesh = new Mesh(geometry, material)
