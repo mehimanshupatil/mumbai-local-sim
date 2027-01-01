@@ -45,7 +45,14 @@ export function oheWithFlyover(network: NetworkData, layout: TrackLayout, track:
   const western = oheLayout(network, layout, track, { ...input, rails: ground, keepOut })
   if (!raised.length) return western
   // What a deck mast keeps clear of: the deck's rails, and every other rail not well below it.
+  // Nothing further than DECK_REACH_M outside the paths' box is within DECK_REACH_M of them: skip the search.
+  const pts = fly.paths.flatMap((q) => q.points)
+  const x0 = Math.min(...pts.map((q) => q.x)) - DECK_REACH_M
+  const x1 = Math.max(...pts.map((q) => q.x)) + DECK_REACH_M
+  const z0 = Math.min(...pts.map((q) => q.z)) - DECK_REACH_M
+  const z1 = Math.max(...pts.map((q) => q.z)) + DECK_REACH_M
   const underDeck = (p: Pt) => {
+    if (p[0] < x0 || p[0] > x1 || p[1] < z0 || p[1] > z1) return false
     const n = fly.at(p)
     return n.d < DECK_REACH_M && n.lift >= UNDER_DECK_M
   }

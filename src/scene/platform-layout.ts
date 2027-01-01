@@ -17,7 +17,6 @@
 
 import { fnv1a } from './hash'
 import { polygonContains } from 'd3-polygon'
-import { clamp } from 'es-toolkit'
 import type { ShedKitInfo } from './shed-layout'
 export type Pt = [number, number]
 
@@ -228,41 +227,113 @@ export function at(sp: Sample[], s: number): Sample {
 
 /** Rails as segments in 50 m cells, to ask which run along a platform's edge. */
 export class RailIndex {
-  private cells = new Map<string, [Pt, Pt][]>()
+  /** Each cell's segments as flat runs of ax, az, bx, bz, keyed by `cellKey`. */
+  private cells: Map<number, Float64Array>
+  /**
+   * The same in `FINE_M` cells, searched ring by ring out from a point first;
+   * each filled when first asked for, from the one coarse cell it lies in.
+   */
+  private fine = new Map<number, Float64Array | null>()
   constructor(rails: Pt[][], private cell = 50) {
-    for (const r of rails)
-      for (let i = 0; i < r.length - 1; i++) {
-        const a = r[i]
-        const b = r[i + 1]
-        const k0x = Math.floor(Math.min(a[0], b[0]) / cell)
-        const k1x = Math.floor(Math.max(a[0], b[0]) / cell)
-        const k0z = Math.floor(Math.min(a[1], b[1]) / cell)
-        const k1z = Math.floor(Math.max(a[1], b[1]) / cell)
-        for (let kx = k0x; kx <= k1x; kx++)
-          for (let kz = k0z; kz <= k1z; kz++) {
-            const key = `${kx},${kz}`
-            const list = this.cells.get(key) ?? []
-            list.push([a, b])
-            this.cells.set(key, list)
-          }
+    this.cells = bucket(rails, cell)
+  }
+  /** A fine cell's segments: those of its coarse cell whose box touches it, as `bucket` would file them. */
+  private fineCell(fx: number, fz: number): Float64Array | null {
+    const key = cellKey(fx, fz)
+    const had = this.fine.get(key)
+    if (had !== undefined) return had
+    const coarse = this.cells.get(cellKey(Math.floor((fx * FINE_M) / this.cell), Math.floor((fz * FINE_M) / this.cell)))
+    let out: Float64Array | null = null
+    if (coarse) {
+      const keep: number[] = []
+      for (let i = 0; i < coarse.length; i += 4) {
+        const ax = coarse[i]
+        const az = coarse[i + 1]
+        const bx = coarse[i + 2]
+        const bz = coarse[i + 3]
+        if (Math.floor(Math.min(ax, bx) / FINE_M) <= fx && Math.floor(Math.max(ax, bx) / FINE_M) >= fx && Math.floor(Math.min(az, bz) / FINE_M) <= fz && Math.floor(Math.max(az, bz) / FINE_M) >= fz)
+          keep.push(ax, az, bx, bz)
       }
+      if (keep.length) out = Float64Array.from(keep)
+    }
+    this.fine.set(key, out)
+    return out
   }
   /** Distance from p to the nearest rail (Infinity beyond a cell's reach). */
   nearest(p: Pt): number {
+    // A rail nearer than `cell` has its nearest point inside the 3 × 3 cells round
+    // p, so a ring search out to there gives what scanning them would; past it,
+    // scan them, as ever.
+    const fx = Math.floor(p[0] / FINE_M)
+    const fz = Math.floor(p[1] / FINE_M)
+    const rings = Math.ceil(this.cell / FINE_M)
+    let best = Infinity
+    for (let r = 0; r <= rings; r++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const edge = dx === -r || dx === r
+        for (let dz = -r; dz <= r; dz += edge ? 1 : 2 * r) best = nearestIn(this.fineCell(fx + dx, fz + dz), p, best)
+      }
+      // Every cell of the next ring lies at least r cells out.
+      if (best <= (r * FINE_M) ** 2) break
+    }
+    if (best < this.cell * this.cell) return Math.sqrt(best)
     const kx = Math.floor(p[0] / this.cell)
     const kz = Math.floor(p[1] / this.cell)
-    let best = Infinity
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dz = -1; dz <= 1; dz++)
-        for (const [a, b] of this.cells.get(`${kx + dx},${kz + dz}`) ?? []) {
-          const ex = b[0] - a[0]
-          const ez = b[1] - a[1]
-          const l2 = ex * ex + ez * ez || 1
-          const t = clamp(((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / l2, 0, 1)
-          best = Math.min(best, Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ez * t))
-        }
-    return best
+    best = Infinity
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) best = nearestIn(this.cells.get(cellKey(kx + dx, kz + dz)), p, best)
+    return Math.sqrt(best)
   }
+}
+
+/** Divides every coarse cell size used (50 m), so a fine cell lies in one coarse cell. */
+const FINE_M = 10
+
+/** One number per cell: the Route spans well under 2^20 cells either way. */
+const cellKey = (kx: number, kz: number) => (kx + 0x80000) * 0x100000 + (kz + 0x80000)
+
+/** Every segment of the rails filed under each cell its box touches. */
+function bucket(rails: Pt[][], cell: number): Map<number, Float64Array> {
+  const lists = new Map<number, number[]>()
+  for (const r of rails)
+    for (let i = 0; i < r.length - 1; i++) {
+      const a = r[i]
+      const b = r[i + 1]
+      const k0x = Math.floor(Math.min(a[0], b[0]) / cell)
+      const k1x = Math.floor(Math.max(a[0], b[0]) / cell)
+      const k0z = Math.floor(Math.min(a[1], b[1]) / cell)
+      const k1z = Math.floor(Math.max(a[1], b[1]) / cell)
+      for (let kx = k0x; kx <= k1x; kx++)
+        for (let kz = k0z; kz <= k1z; kz++) {
+          const key = cellKey(kx, kz)
+          let list = lists.get(key)
+          if (!list) lists.set(key, (list = []))
+          list.push(a[0], a[1], b[0], b[1])
+        }
+    }
+  const cells = new Map<number, Float64Array>()
+  for (const [k, l] of lists) cells.set(k, Float64Array.from(l))
+  return cells
+}
+
+/** The least of `best` and the squared distance from p to each segment in `seg`. */
+function nearestIn(seg: Float64Array | null | undefined, p: Pt, best: number): number {
+  if (!seg) return best
+  const px = p[0]
+  const pz = p[1]
+  for (let i = 0; i < seg.length; i += 4) {
+    const ax = seg[i]
+    const az = seg[i + 1]
+    const ex = seg[i + 2] - ax
+    const ez = seg[i + 3] - az
+    const l2 = ex * ex + ez * ez || 1
+    let t = ((px - ax) * ex + (pz - az) * ez) / l2
+    t = t < 0 ? 0 : t > 1 ? 1 : t
+    const qx = px - ax - ex * t
+    const qz = pz - az - ez * t
+    const d2 = qx * qx + qz * qz
+    if (d2 < best) best = d2
+  }
+  return best
 }
 
 /** Whether p lies inside the ring, even-odd (d3-polygon). */

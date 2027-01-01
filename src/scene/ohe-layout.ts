@@ -322,8 +322,14 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
     const ends = supports[ri].length || len < P.SPAN ? [0, len] : []
     const ss = [...new Set([...supports[ri], ...ends].map((s) => Math.round(s * 10) / 10))].sort((a, b) => a - b)
     const pointAt = (s: number): { p: Pt; n: Pt } => {
+      // The first vertex from 1 at or past s, or the last.
       let i = 1
-      while (i < acc.length - 1 && acc[i] < s) i++
+      let hi = acc.length - 1
+      while (i < hi) {
+        const m = (i + hi) >> 1
+        if (acc[m] < s) i = m + 1
+        else hi = m
+      }
       const a = r[i - 1]
       const b = r[i]
       const l = acc[i] - acc[i - 1] || 1
@@ -388,21 +394,21 @@ export function oheLayout(network: NetworkData, layout: TrackLayout, track: Trai
   // carries on into the next) is a real end, and the wire is anchored there.
   const ENDS_MEET_M = 3
   const cell = (p: Pt) => `${Math.floor(p[0] / ENDS_MEET_M)},${Math.floor(p[1] / ENDS_MEET_M)}`
-  const samples = new Map<string, number[]>()
+  const samples = new Map<string, { wi: number; at: Pt }[]>()
   out.wires.forEach((run, wi) =>
     run.forEach((w) => {
       const k = cell(w.cat)
       const l = samples.get(k)
-      if (l) l.push(wi)
-      else samples.set(k, [wi])
+      if (l) l.push({ wi, at: w.cat })
+      else samples.set(k, [{ wi, at: w.cat }])
     }),
   )
+  // Any sample within ENDS_MEET_M of p is filed in a cell beside p's.
   const meets = (p: Pt, wi: number) => {
     const [cx, cz] = [Math.floor(p[0] / ENDS_MEET_M), Math.floor(p[1] / ENDS_MEET_M)]
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++)
-        for (const o of samples.get(`${cx + dx},${cz + dz}`) ?? [])
-          if (o !== wi && out.wires[o].some((w) => Math.hypot(w.cat[0] - p[0], w.cat[1] - p[1]) < ENDS_MEET_M)) return true
+        for (const o of samples.get(`${cx + dx},${cz + dz}`) ?? []) if (o.wi !== wi && Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) < ENDS_MEET_M) return true
     return false
   }
   out.wires.forEach((run, wi) => {
