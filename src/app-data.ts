@@ -147,7 +147,7 @@ const byKind = new Map<string, Timetable[]>()
 export const dayKeyFor = (epochDay: number): string => dayKey(dayKind(epochDay, isHoliday))
 /** Whether `epochDay`'s Timetables are built, so `timetablesFor` returns at once. */
 export const hasDay = (epochDay: number): boolean => byKind.has(dayKeyFor(epochDay))
-/** Keeps a kind of day's Timetables built elsewhere (`day-worker.ts`). */
+/** Keeps a kind of day's Timetables built elsewhere (`scene-worker.ts`). */
 export const keepDay = (key: string, day: Timetable[]): void => void byKind.set(key, day)
 export function timetablesFor(epochDay: number): Timetable[] {
   const kind = dayKind(epochDay, isHoliday)

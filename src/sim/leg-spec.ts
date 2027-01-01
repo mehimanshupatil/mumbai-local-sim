@@ -1,7 +1,7 @@
 /**
  * A day's Timetables as plain data and back: each leg's motion is a closure
  * (`LegProfile.at`), which cannot leave the worker that builds the day
- * (`day-worker.ts`), so it goes as the data it was made from (`LegProfile.spec`)
+ * (`scene-worker.ts`), so it goes as the data it was made from (`LegProfile.spec`)
  * and is made again here by the same makers, the same leg exactly.
  */
 import { heldLegOf, type HeldData } from './block-working'

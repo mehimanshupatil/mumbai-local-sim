@@ -21,16 +21,12 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { network, trackLayout } from '../app-data'
-import { areaRings, roadWidth } from './city-geometry'
-import { loadContextLayer } from './context-layers'
 import type { Heightfield } from './heightfield'
-import { CLUTTER_KINDS, linesideEquipment, TUFT_CLUMP, TUFT_CLUMP_R, TUFT_KINDS, type Bay, type Equipment, type EquipmentInput, type EquipmentPlace, type Spot, type Tuft } from './lineside-equipment'
+import { CLUTTER_KINDS, TUFT_CLUMP, TUFT_CLUMP_R, TUFT_KINDS, type Bay, type Equipment, type EquipmentPlace, type Spot, type Tuft } from './lineside-equipment'
 import { BED_DEPTH_M, type Pt } from './lineside-place'
 import { byTile, polylinesByTile, useNearTiles } from './near-tiles'
-import type { Projection } from './projection'
 import type { Crossing } from './railway-context'
-import type { TrainTrack } from './track-geometry'
+import { placeLinesideOffThread } from './lineside-placement'
 
 const base = import.meta.env.BASE_URL
 const PIECES = ['relay-hut', 'location-box', 'box-fence', 'wall-precast', 'wall-brick', 'fence', 'palisade', 'railing', ...TUFT_KINDS, ...CLUTTER_KINDS] as const
@@ -40,8 +36,6 @@ const NEAR_M = 1200
 /** The tufts of grass: small tiles, drawn only close by, where a tuft is more than a speck. */
 const TUFT_TILE_M = 250
 const TUFT_NEAR_M = 320
-/** A road counts as under a spot this far beyond its edge. */
-const ROAD_MARGIN_M = 1.5
 
 interface Kit {
   place: EquipmentPlace
@@ -75,33 +69,14 @@ function parts(root: Object3D): Part[] {
   return out
 }
 
-async function load(projection: Projection, track: TrainTrack, rails: Pt[][], platforms: Pt[][], crossings: Crossing[]): Promise<Loaded> {
+async function load(rails: Pt[][], platforms: Pt[][], crossings: Crossing[]): Promise<Loaded> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const [kit, index, roads, buildings, ...scenes] = await Promise.all([
+  const [kit, equipment, ...scenes] = await Promise.all([
     fetch(`${base}models/lineside/kit.json`).then((r) => r.json() as Promise<Kit>),
-    fetch(`${base}context/rails/index.json`).then((r) => r.json() as Promise<{ turnouts: EquipmentInput['turnouts'] }>),
-    loadContextLayer('roads'),
-    loadContextLayer('buildings'),
+    // Off the page's thread: placing it reads the whole Route's roads and buildings.
+    placeLinesideOffThread({ rails, platforms, crossings }),
     ...PIECES.map((p) => loader.loadAsync(`${base}models/lineside/${p}.glb`)),
   ])
-  // Off the first frames: placing them reads the whole Route's roads and buildings.
-  await new Promise((r) => setTimeout(r, 0))
-  const equipment = linesideEquipment(network, trackLayout, track, {
-    place: kit.place,
-    rails,
-    platforms,
-    roads: roads.features.flatMap((f) =>
-      f.geometry.type === 'LineString' && f.properties.bridge !== 'yes'
-        ? [{ points: f.geometry.coordinates.map((q) => projection.toScene([q[0], q[1]]) as Pt), pad: roadWidth(f.properties) / 2 + ROAD_MARGIN_M }]
-        : [],
-    ),
-    buildings: buildings.features.flatMap((f) => areaRings(f.geometry, projection).map((r) => r[0] as Pt[])),
-    turnouts: index.turnouts,
-    crossings,
-    fenceFrom: 'virar',
-    railingBay: kit.pieces.railing.length,
-    clutterLength: Object.fromEntries(CLUTTER_KINDS.map((k) => [k, kit.pieces[k]?.length ?? 3])),
-  })
   return { kit, parts: new Map(PIECES.map((p, i) => [p, parts(scenes[i].scene)])), equipment }
 }
 
@@ -247,30 +222,26 @@ function troughGeometry(runs: Pt[][], t: Kit['trough'], railY: (x: number, z: nu
 }
 
 export function LinesideEquipment({
-  track,
   rails,
   platforms,
   crossings,
   heightfield,
-  projection,
 }: {
-  track: TrainTrack
   rails: Pt[][]
   platforms: Pt[][]
   crossings: Crossing[]
   heightfield: Heightfield
-  projection: Projection
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   useEffect(() => {
     let cancelled = false
-    load(projection, track, rails, platforms, crossings)
+    load(rails, platforms, crossings)
       .then((l) => !cancelled && setLoaded(l))
       .catch((e) => console.warn('lineside equipment failed to load:', e))
     return () => {
       cancelled = true
     }
-  }, [projection, track, rails, platforms, crossings])
+  }, [rails, platforms, crossings])
 
   const bed = useMemo(() => (x: number, z: number) => heightfield.railY(x, z) - BED_DEPTH_M, [heightfield])
   const fixed = useMemo(() => {
