@@ -537,29 +537,53 @@ function stretch(sg: Segment, tS: number): { distanceM: number; speedMps: number
  * a stand or pulled away from one, and standing still while it waited.
  */
 function heldLeg(base: LegProfile, r: Run, k0: number, k1: number, arr: number[], dep: number[], segs: Segment[]): LegProfile {
-  const t0 = dep[k0]
-  const booked0 = r.depart[k0]
-  const durationS = arr[k1] - t0
+  const durationS = arr[k1] - dep[k0]
   if (k1 - k0 === 1 && durationS === base.durationS && segs[k0]?.booked) return base
-  const from = (k: number) => Math.abs(r.at[k] - r.at[k0])
+  return heldLegOf(base, {
+    t0: dep[k0],
+    booked0: r.depart[k0],
+    durationS,
+    at: r.at.slice(k0, k1 + 1),
+    arr: arr.slice(k0, k1 + 1),
+    dep: dep.slice(k0, k1 + 1),
+    depart: r.depart.slice(k0, k1 + 1),
+    speed: r.speed.slice(k0, k1 + 1),
+    segs: segs.slice(k0, k1),
+  })
+}
+
+/** A held leg's own data, boundary k0 first: plain, so the leg can be made again (leg-spec.ts). */
+export interface HeldData {
+  t0: number
+  booked0: number
+  durationS: number
+  at: number[]
+  arr: number[]
+  dep: number[]
+  depart: number[]
+  speed: number[]
+  segs: (Segment | undefined)[]
+}
+
+/** The held leg over `h`'s boundaries, `base` its booked motion. */
+export function heldLegOf(base: LegProfile, h: HeldData): LegProfile {
+  const n = h.at.length - 1
+  const from = (j: number) => Math.abs(h.at[j] - h.at[0])
   const at = (tS: number) => {
-    const t = Math.max(0, Math.min(durationS, tS)) + t0
-    for (let k = k0; k < k1; k++) {
-      // Standing at boundary k, waiting for the block beyond.
-      if (k > k0 && t < dep[k]) return { distanceM: from(k), speedMps: 0 }
-      if (t <= arr[k + 1] || k + 1 === k1) {
-        const sg = segs[k]
-        if (!sg || sg.booked && sg.ve === r.speed[k + 1]) {
-          const p = base.at(r.depart[k] - booked0 + (t - dep[k]))
-          return p
-        }
-        const p = stretch(sg, t - dep[k])
-        return { distanceM: from(k) + p.distanceM, speedMps: p.speedMps }
+    const t = Math.max(0, Math.min(h.durationS, tS)) + h.t0
+    for (let j = 0; j < n; j++) {
+      // Standing at boundary j, waiting for the block beyond.
+      if (j > 0 && t < h.dep[j]) return { distanceM: from(j), speedMps: 0 }
+      if (t <= h.arr[j + 1] || j + 1 === n) {
+        const sg = h.segs[j]
+        if (!sg || (sg.booked && sg.ve === h.speed[j + 1])) return base.at(h.depart[j] - h.booked0 + (t - h.dep[j]))
+        const p = stretch(sg, t - h.dep[j])
+        return { distanceM: from(j) + p.distanceM, speedMps: p.speedMps }
       }
     }
     return base.at(base.durationS)
   }
-  return { durationS, at }
+  return { durationS: h.durationS, at, spec: { k: 'held', base: base.spec, h } }
 }
 
 /** How late each run reaches its last stop, in seconds, by id (for the tests and the overlay). */
