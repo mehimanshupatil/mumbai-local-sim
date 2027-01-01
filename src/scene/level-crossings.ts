@@ -114,6 +114,36 @@ export function crossingInputs(crossings: ContextCollection, roads: ContextColle
   return { points, roads: ways }
 }
 
+/** The rails' segments filed in 50 m cells by their boxes, each as [rail, index of its end]. */
+class SegmentCells {
+  private cells = new Map<number, [number, number][]>()
+  private static M = 50
+  constructor(rails: Pt[][]) {
+    const M = SegmentCells.M
+    rails.forEach((r, ri) => {
+      for (let i = 1; i < r.length; i++) {
+        const a = r[i - 1], b = r[i]
+        for (let kx = Math.floor(Math.min(a[0], b[0]) / M); kx <= Math.floor(Math.max(a[0], b[0]) / M); kx++)
+          for (let kz = Math.floor(Math.min(a[1], b[1]) / M); kz <= Math.floor(Math.max(a[1], b[1]) / M); kz++) {
+            const k = cellKey(kx, kz)
+            const list = this.cells.get(k)
+            if (list) list.push([ri, i])
+            else this.cells.set(k, [[ri, i]])
+          }
+      }
+    })
+  }
+  /** Every segment filed within `reach` of p, once each, in the rails' order. */
+  near(p: Pt, reach: number): [number, number][] {
+    const M = SegmentCells.M
+    const seen = new Set<[number, number]>()
+    for (let kx = Math.floor((p[0] - reach) / M); kx <= Math.floor((p[0] + reach) / M); kx++)
+      for (let kz = Math.floor((p[1] - reach) / M); kz <= Math.floor((p[1] + reach) / M); kz++)
+        for (const s of this.cells.get(cellKey(kx, kz)) ?? []) seen.add(s)
+    return [...seen].sort((u, v) => u[0] - v[0] || u[1] - v[1])
+  }
+}
+
 /** Where segment a–b crosses the line o + t·d, as t and the segment's direction, if it does. */
 function crossLine(o: Pt, d: Pt, a: Pt, b: Pt): { t: number; dir: Pt } | null {
   const n: Pt = [-d[1], d[0]]
@@ -125,17 +155,40 @@ function crossLine(o: Pt, d: Pt, a: Pt, b: Pt): { t: number; dir: Pt } | null {
 }
 
 /** The road's direction at p: of the road with a vertex nearest p (within 3 m), and its width. */
+/** Each road vertex filed in a 10 m cell, as [road, index], made once per set of roads. */
+const vertexCells = new WeakMap<RoadWay[], Map<number, [number, number][]>>()
+const VERTEX_CELL_M = 10
+const cellKey = (kx: number, kz: number) => (kx + 0x80000) * 0x100000 + (kz + 0x80000)
+
 function roadAt(p: Pt, roads: RoadWay[]): { dir: Pt; width: number } | null {
+  let cells = vertexCells.get(roads)
+  if (!cells) {
+    const made = new Map<number, [number, number][]>()
+    roads.forEach((r, ri) =>
+      r.points.forEach(([x, z], i) => {
+        const k = cellKey(Math.floor(x / VERTEX_CELL_M), Math.floor(z / VERTEX_CELL_M))
+        const list = made.get(k)
+        if (list) list.push([ri, i])
+        else made.set(k, [[ri, i]])
+      }),
+    )
+    vertexCells.set(roads, (cells = made))
+  }
+  // The vertices within 3 m, in the roads' order, so the nearest (the first of equals) is as a scan of all would find.
+  const near: [number, number][] = []
+  for (let kx = Math.floor((p[0] - 3) / VERTEX_CELL_M); kx <= Math.floor((p[0] + 3) / VERTEX_CELL_M); kx++)
+    for (let kz = Math.floor((p[1] - 3) / VERTEX_CELL_M); kz <= Math.floor((p[1] + 3) / VERTEX_CELL_M); kz++) near.push(...(cells.get(cellKey(kx, kz)) ?? []))
+  near.sort((u, v) => u[0] - v[0] || u[1] - v[1])
   let best: { dir: Pt; width: number; d: number } | null = null
-  for (const r of roads)
-    for (let i = 0; i < r.points.length; i++) {
-      const d = Math.hypot(r.points[i][0] - p[0], r.points[i][1] - p[1])
-      if (d > 3 || (best && d >= best.d)) continue
-      const a = r.points[Math.max(0, i - 1)]
-      const b = r.points[Math.min(r.points.length - 1, i + 1)]
-      if (a === b) continue
-      best = { dir: unit(sub(b, a)), width: r.width, d }
-    }
+  for (const [ri, i] of near) {
+    const r = roads[ri]
+    const d = Math.hypot(r.points[i][0] - p[0], r.points[i][1] - p[1])
+    if (d > 3 || (best && d >= best.d)) continue
+    const a = r.points[Math.max(0, i - 1)]
+    const b = r.points[Math.min(r.points.length - 1, i + 1)]
+    if (a === b) continue
+    best = { dir: unit(sub(b, a)), width: r.width, d }
+  }
   return best
 }
 
@@ -157,6 +210,7 @@ export function crossingSites(
 ): CrossingSite[] {
   const P = kit.place
   const index = new RailIndex(rails)
+  const segments = new SegmentCells(rails)
   const near = points.filter(({ p }) => {
     const at = locate(p[0], p[1])
     return index.nearest(p) < 2 && !!at && Math.abs(at.lateralM) < 80 && at.chainageM >= fromM
@@ -190,11 +244,11 @@ export function crossingSites(
     const lo = Math.min(...ts) - 3
     const hi = Math.max(...ts) + 3
     const hits: { t: number; dir: Pt }[] = []
-    for (const r of rails)
-      for (let i = 1; i < r.length; i++) {
-        const h = crossLine(c, dir, r[i - 1], r[i])
-        if (h && h.t >= lo && h.t <= hi && !hits.some((o) => Math.abs(o.t - h.t) < 0.5)) hits.push(h)
-      }
+    // A hit is within max(|lo|, |hi|) of c, so only the segments filed near c can make one; taken in the rails' order.
+    for (const [r, i] of segments.near(c, Math.max(Math.abs(lo), Math.abs(hi)))) {
+      const h = crossLine(c, dir, rails[r][i - 1], rails[r][i])
+      if (h && h.t >= lo && h.t <= hi && !hits.some((o) => Math.abs(o.t - h.t) < 0.5)) hits.push(h)
+    }
     if (!hits.length) continue
     hits.sort((a, b) => a.t - b.t)
     const t0 = hits[0].t
