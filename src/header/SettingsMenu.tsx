@@ -6,6 +6,7 @@ import {
   CloudRainIcon,
   CubeIcon,
   DesktopIcon,
+  GaugeIcon,
   GearSixIcon,
   ImageSquareIcon,
   MoonIcon,
@@ -18,6 +19,7 @@ import { sound } from '../scene/audio'
 import { coachSettings } from '../scene/coach-settings'
 import { usePerfStats } from '../scene/perf-stats'
 import { useShadowSettings } from '../scene/shadow-settings'
+import { useResolutionSettings } from '../scene/AdaptiveResolution'
 import { weatherState } from '../scene/weather-state'
 import { useTheme, type ThemeChoice } from '../ui/theme'
 
@@ -54,6 +56,7 @@ export function SettingsMenu() {
   const [ads, setAds] = useState(coachSettings.showAds)
   const { choice, setChoice } = useTheme()
   const { shadows, setShadows } = useShadowSettings()
+  const { adaptive, setAdaptive } = useResolutionSettings()
   const { on: stats, setOn: setStats } = usePerfStats()
   useEffect(() => sound.watch(() => setMuted(sound.muted)), [])
   useEffect(() => coachSettings.watch(() => setAds(coachSettings.showAds)), [])
@@ -102,6 +105,11 @@ export function SettingsMenu() {
             <Menu.CheckboxItem checked={shadows} onCheckedChange={(on) => setShadows(on)} closeOnClick={false} className={row}>
               <SunHorizonIcon aria-hidden className="text-lg text-muted" />
               <span className="flex-1">Shadows</span>
+              <Switch />
+            </Menu.CheckboxItem>
+            <Menu.CheckboxItem checked={adaptive} onCheckedChange={(on) => setAdaptive(on)} closeOnClick={false} className={row}>
+              <GaugeIcon aria-hidden className="text-lg text-muted" />
+              <span className="flex-1">Faster, softer image</span>
               <Switch />
             </Menu.CheckboxItem>
             <Menu.CheckboxItem checked={stats} onCheckedChange={(on) => setStats(on)} closeOnClick={false} className={row}>

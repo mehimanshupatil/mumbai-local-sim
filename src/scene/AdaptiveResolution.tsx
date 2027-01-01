@@ -8,12 +8,22 @@
  * PerformanceMonitor measures (10 samples of 250 ms) and decides: down when
  * most are under the lower bound, up only when most reach the upper one, so
  * a frame rate between them holds the ratio where it is.
+ *
+ * Off unless the visitor turns it on (the settings' Faster, softer image): at
+ * 1x on a retina screen the track and everything fine read blurry, and on a
+ * machine that never reaches 60 fps it never came back sharp.
  */
 import { PerformanceMonitor } from '@react-three/drei'
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import { frameInfo } from './perf-stats'
 
 /** The most the canvas draws at: the screen's own ratio, up to 2. */
 export const maxDpr = () => Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1, 2)
+
+export const useResolutionSettings = create<{ adaptive: boolean; setAdaptive: (on: boolean) => void }>()(
+  persist((set) => ({ adaptive: false, setAdaptive: (adaptive) => set({ adaptive }) }), { name: 'mumbai-local-sim:adaptive-resolution' }),
+)
 
 /** How far one decision moves between 1 and the screen's ratio: 2x to 1x takes four, about 10 s. */
 const STEP = 0.25
