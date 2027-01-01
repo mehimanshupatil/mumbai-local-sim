@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sun } from './Sun'
 import { PerfProbe } from './PerfProbe'
+import { depthBuffer } from './depth-buffer'
 import { usePerfStats } from './perf-stats'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
 import { City } from './City'
@@ -118,9 +119,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
 
   return (
     <Canvas
-      // 120 km of coastal plain metres from a 190 km camera: the standard
-      // depth buffer z-fights sea against low-lying land.
-      gl={{ logarithmicDepthBuffer: true }}
+      // Reversed depth where the GPU can, logarithmic elsewhere (depth-buffer.ts).
+      gl={depthBuffer}
       // Desktop keeps r3f's default pixel ratio (forcing full retina 2.0
       // costs half the frame rate); coarse-pointer devices clamp lower.
       // The screen's own pixel ratio, up to 2: below it a retina screen's

@@ -155,8 +155,12 @@ const fragmentShader = /* glsl */ `
     // The disc last, over the haze and the band, so a setting sun shows right down to the horizon.
     sky += uSunColor * sunDisc * uSunUp * (1.0 - cloud * 0.85) * mix(2.5, 1.25, low) * step(0.0, h);
     gl_FragColor = vec4(sky, 1.0);
-    // Behind everything drawn (the depth test is less-or-equal, cleared to 1).
+    // Behind everything drawn: the far end of the depth range, 0 in a reversed buffer.
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+    gl_FragDepth = 0.0;
+    #else
     gl_FragDepth = 1.0;
+    #endif
     #include <colorspace_fragment>
   }
 `
