@@ -7,7 +7,7 @@ import { faceFinish, type FaceFinish } from '../data/platform-faces'
 import { loadContextLayer } from './context-layers'
 import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial, ShapeUtils, Vector2 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { ContextCollection } from '../data/context'
 import type { NetworkData } from '../data/network-types'
@@ -34,7 +34,7 @@ import {
   PLATFORM_H,
 } from './StationDressing'
 import { createTrackTexture } from './track-texture'
-import { densify, refine } from './slab-mesh'
+import { densify, slabTop } from './slab-mesh'
 import { withTubeLight } from './tube-light'
 import { holedForNearTrack } from './near-track-disc'
 import { buildTrainTrack } from './track-geometry'
@@ -145,17 +145,9 @@ function platformSlab(outline: [number, number][], heightfield: Heightfield, fac
   const colors: number[] = []
   const top = ring.map(([x, z]) => heightfield.railY(x, z) + PLATFORM_H)
   const foot = ring.map(([x, z]) => heightfield.railY(x, z) - PLATFORM_FOOT_M)
-  // The top, its long triangles split; the ring's own points come first, so i < n is ring[i].
-  const points: [number, number][] = [...ring]
-  const tris = ShapeUtils.triangulateShape(
-    ring.map(([x, z]) => new Vector2(x, z)),
-    [],
-  ).map(([a, b, c]) => {
-    // Wound to face up (+y): in x/z, counter-clockwise seen from above is clockwise in the plane.
-    const cross = (ring[b][0] - ring[a][0]) * (ring[c][1] - ring[a][1]) - (ring[b][1] - ring[a][1]) * (ring[c][0] - ring[a][0])
-    return (cross < 0 ? [a, b, c] : [a, c, b]) as [number, number, number]
-  })
-  const indices = refine(points, tris, SLAB_STEP_M).flat()
+  // The top; the ring's own points come first, so i < n is ring[i].
+  const { points, triangles } = slabTop(ring, SLAB_STEP_M)
+  const indices = triangles.flat()
   points.forEach(([x, z], i) => {
     positions.push(x, i < n ? top[i] : heightfield.railY(x, z) + PLATFORM_H, z)
     colors.push(TOP.r, TOP.g, TOP.b)
