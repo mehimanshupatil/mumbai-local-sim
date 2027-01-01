@@ -11,8 +11,8 @@ import { loadContextLayer } from './context-layers'
 import { CLUTTER_KINDS, linesideEquipment, type Equipment, type EquipmentInput, type EquipmentPlace } from './lineside-equipment'
 import type { Pt } from './lineside-place'
 import { createProjection } from './projection'
+import { offThread } from './off-thread'
 import type { Crossing } from './railway-context'
-import type { SceneJob } from './scene-worker'
 import { buildTrainTrack } from './track-geometry'
 
 /** What the placement needs from the page: plain data, copied to a worker whole. */
@@ -62,20 +62,4 @@ export async function placeLineside({ rails, platforms, crossings }: LinesideAsk
 }
 
 /** The equipment placed in a worker, or here where there is none or it fails. */
-export function placeLinesideOffThread(ask: LinesideAsk): Promise<Equipment> {
-  if (typeof Worker === 'undefined') return placeLineside(ask)
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./scene-worker.ts', import.meta.url), { type: 'module' })
-    const here = () => {
-      worker.terminate()
-      placeLineside(ask).then(resolve, reject)
-    }
-    worker.onmessage = (e: MessageEvent<{ equipment: Equipment } | { error: string }>) => {
-      if ('error' in e.data) return here()
-      worker.terminate()
-      resolve(e.data.equipment)
-    }
-    worker.onerror = here
-    worker.postMessage({ kind: 'lineside', ask } satisfies SceneJob)
-  })
-}
+export const placeLinesideOffThread = (ask: LinesideAsk) => offThread<Equipment>({ kind: 'lineside', ask }, () => placeLineside(ask))

@@ -57,7 +57,7 @@ const MAX_ZOOM_OUT = 1.2
 
 export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) => void }) {
   const projection = useMemo(() => createProjection(network), [])
-  const railwayContext = useRailwayContext(network, projection)
+  const railwayContext = useRailwayContext()
   const centerTrack = useMemo(() => buildTrainTrack(network, projection, 0), [projection])
   // OSM's platform outlines, which the lineside signs keep off.
   const platformRings = useMemo(() => railwayContext?.platforms.map((p) => p.ring) ?? [], [railwayContext])
