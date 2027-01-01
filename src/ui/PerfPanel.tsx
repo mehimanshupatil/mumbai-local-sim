@@ -22,6 +22,7 @@ function snapshot() {
     programs: frameInfo.programs,
     shadows: share,
     slow: frameInfo.slow.length,
+    dpr: frameInfo.dpr || Math.min(window.devicePixelRatio || 1, 2),
     heap,
   }
 }
@@ -32,6 +33,7 @@ export function PerfPanel() {
   useInterval(() => setS(snapshot()), READ_EVERY_MS, { autoInvoke: true })
   if (!on) return null
   const rows: [string, string, boolean?][] = [
+    ['Resolution', `${s.dpr}× pixels`, s.dpr < Math.min(window.devicePixelRatio || 1, 2)],
     ['Draw calls', s.calls.toLocaleString()],
     ['Triangles', `${(s.triangles / 1e6).toFixed(1)} M`],
     ['Shadow redraws', `${Math.round(s.shadows * 100)}% of frames`],

@@ -25,6 +25,8 @@ export const frameInfo = {
   /** Frames drawn, and of them how many redrew the sun's shadow maps (Sun.tsx counts those). */
   frames: 0,
   shadowPasses: 0,
+  /** The pixel ratio the canvas draws at now (AdaptiveResolution), 0 until it first moves. */
+  dpr: 0,
   /** When each slow frame ended, newest last, within `SLOW_WINDOW_MS`. */
   slow: [] as number[],
 }
