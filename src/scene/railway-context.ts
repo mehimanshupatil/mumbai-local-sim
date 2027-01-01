@@ -172,9 +172,14 @@ export function clearOfRails(ring: Point[], rails: RailSegments): Point[][] {
   const ox = Math.round(x0), oz = Math.round(z0)
   const mm = (x: number, z: number): clipping.Pair => [Math.round((x - ox) * 1000) / 1000, Math.round((z - oz) * 1000) / 1000]
   const strips: clipping.Polygon[] = []
+  let near = false
   for (const [a, b] of rails.near(x0 - r - 1, z0 - r - 1, x1 + r + 1, z1 + r + 1)) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1])
     if (len < 1e-6) continue
+    near = true
+    // A strip that never reaches the platform takes nothing from it: most in its box don't.
+    // (Every point of a strip, run r past the ends and r each side, is within √2·r of its rail.)
+    if (!reaches(ring, a, b, 1.5 * r)) continue
     const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len
     // Run the clearance past each end too: the strips of a sharply bending
     // rail still overlap, and a terminus's concourse stands clear of its rails' ends.
@@ -182,12 +187,35 @@ export function clearOfRails(ring: Point[], rails: RailSegments): Point[][] {
     const nx = -uz * r, nz = ux * r
     strips.push([[mm(ax + nx, az + nz), mm(bx + nx, bz + nz), mm(bx - nx, bz - nz), mm(ax - nx, az - nz), mm(ax + nx, az + nz)]])
   }
-  if (!strips.length) return [ring]
+  if (!near) return [ring]
   const local = ring.map(([x, z]) => mm(x, z))
+  // Through the clipper even with nothing to take away: it rounds and winds the ring as it does the rest.
   const left = difference([[...local, local[0]]], ...strips)
   return left
     .map((poly) => poly[0].slice(0, -1).map(([x, z]): Point => [x + ox, z + oz]))
     .filter((piece) => piece.length >= 3 && Math.abs(areaOf(piece)) >= MIN_PLATFORM_M2)
+}
+
+/** Whether segment a–b comes within `reach` of the ring: inside it, or near an edge. */
+function reaches(ring: Point[], a: Point, b: Point, reach: number): boolean {
+  if (polygonContains(ring, a) || polygonContains(ring, b)) return true
+  for (let i = 0; i < ring.length; i++)
+    if (segmentsApart(a, b, ring[i], ring[(i + 1) % ring.length]) < reach) return true
+  return false
+}
+
+/** The least distance between segments p–q and u–v. */
+function segmentsApart(p: Point, q: Point, u: Point, v: Point): number {
+  const side = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  const d1 = side(p, q, u), d2 = side(p, q, v), d3 = side(u, v, p), d4 = side(u, v, q)
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return 0
+  return Math.min(toSegment(p, u, v), toSegment(q, u, v), toSegment(u, p, q), toSegment(v, p, q))
+}
+
+function toSegment(p: Point, a: Point, b: Point): number {
+  const dx = b[0] - a[0], dz = b[1] - a[1]
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)))
+  return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1])
 }
 
 function areaOf(ring: Point[]): number {
