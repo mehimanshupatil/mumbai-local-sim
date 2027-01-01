@@ -44,6 +44,7 @@ import { formatSimTime } from '../sim/clock'
 import { simClock } from './sim-clock'
 import { boardLines, boardTrains, entranceTrains, stationTrains, type BoardTrain } from './board-rows'
 import { drawClock, drawEntrance, drawIndicator, drawTrainBoard, LiveAtlas, type BoardField } from './live-boards'
+import { LAMP_UNIFORMS } from './coach-livery'
 import { bindTubeLightMaps, LIT_MAPS, TUBE_UNIFORMS, tubeLightMap, type TubeLightMap, withFobGlow, withTubeLight } from './tube-light'
 import { weatherSurface } from './surface-weather'
 import { platformPeople, peopleShare, type PersonSpot, type PlatformSide } from './platform-people'
@@ -55,6 +56,8 @@ const base = `${import.meta.env.BASE_URL}models/platform/`
 /** Built and shown within this of the camera, and only below SHOW_BELOW_M. */
 const NEAR_M = 1400
 const SHOW_BELOW_M = 700
+/** A lit name board's glow at full night, of its own face's colour. */
+const NIGHT_BOARD = 0.6
 /** The tubes' light on the platforms at full night (tube-light.ts). */
 const TUBE_STRENGTH = 7
 /** A platform's glow from afar at full night, where its Station's kit is not built (tube-light.ts' farGlow). */
@@ -135,12 +138,14 @@ const STATION_FACES: Record<string, { atlas: string; glow: number }> = {
 }
 
 /** Face material → the atlas it shows (faces.json) and how much it lights itself. */
-const PLATFORM_FACES: Record<string, { atlas: string; glow: number }> = {
-  board_face: { atlas: 'board', glow: 0 },
-  classic_face: { atlas: 'classic', glow: 0 },
-  canopy_face: { atlas: 'canopy', glow: 0 },
-  secondary_face: { atlas: 'secondary', glow: 0 },
-  roundel_face: { atlas: 'roundel', glow: 0 },
+const PLATFORM_FACES: Record<string, { atlas: string; glow: number; night?: number }> = {
+  // The newer name boards, roof-end boards, secondary boards and roundels are lit from
+  // within after dark; the classic painted board only by the lamp over it.
+  board_face: { atlas: 'board', glow: 0, night: NIGHT_BOARD },
+  classic_face: { atlas: 'classic', glow: 0, night: NIGHT_BOARD * 0.35 },
+  canopy_face: { atlas: 'canopy', glow: 0, night: NIGHT_BOARD },
+  secondary_face: { atlas: 'secondary', glow: 0, night: NIGHT_BOARD },
+  roundel_face: { atlas: 'roundel', glow: 0, night: NIGHT_BOARD },
   sign_face: { atlas: 'numbers', glow: 0.35 },
   sign_back: { atlas: 'numbers', glow: 0.35 },
   // Idle until the timetable lights them: each side's number on its plate.
@@ -154,7 +159,7 @@ const PLATFORM_FACES: Record<string, { atlas: string; glow: number }> = {
   clock_back: { atlas: 'clock', glow: 1 },
 }
 
-const FACE_ATLAS = { ...PLATFORM_FACES, ...STATION_FACES }
+const FACE_ATLAS: Record<string, { atlas: string; glow: number; night?: number }> = { ...PLATFORM_FACES, ...STATION_FACES }
 
 interface Atlas {
   tileW: number
@@ -192,7 +197,7 @@ export interface Kitset {
 }
 
 /** A material showing one tile of its atlas per instance (attribute aTile). */
-export function atlasMaterial(m: MeshStandardMaterial, tex: Texture, a: Atlas, glow: number): MeshStandardMaterial {
+export function atlasMaterial(m: MeshStandardMaterial, tex: Texture, a: Atlas, glow: number, night = 0): MeshStandardMaterial {
   const out = m.clone()
   out.map = tex
   out.color = new Color('#ffffff')
@@ -207,8 +212,14 @@ export function atlasMaterial(m: MeshStandardMaterial, tex: Texture, a: Atlas, g
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aTile;\nuniform vec2 uTileScale;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (aTile + uv) * uTileScale;\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vMapUv;\n#endif')
+    if (night > 0) {
+      shader.uniforms.uNight = LAMP_UNIFORMS.uNight
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uNight;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${night.toFixed(3)} * uNight;`)
+    }
   }
-  out.customProgramCacheKey = () => `atlas-${a.cols}x${a.rows}`
+  out.customProgramCacheKey = () => `atlas-${a.cols}x${a.rows}-${night}`
   return out
 }
 
@@ -275,7 +286,7 @@ async function loadKitset(): Promise<Kitset> {
       let material = shared.get(src.name)
       if (!material) {
         if (face) {
-          material = atlasMaterial(src, tex.get(face.atlas)!, faces[face.atlas] as Atlas, face.glow)
+          material = atlasMaterial(src, tex.get(face.atlas)!, faces[face.atlas] as Atlas, face.glow, face.night)
           // A face stands a millimetre off its board (kit.py's face()), far under what the
           // depth buffer can part from hundreds of metres: drawn a little nearer, it never
           // flickers through the board behind it.
