@@ -199,9 +199,8 @@ export function canopy(site: MangroveSite, ground: (x: number, z: number) => num
   }
   for (let j = 0; j + 1 < nz; j++)
     for (let i = 0; i + 1 < nx; i++) {
-      const vs = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i]
-      const n = vs.reduce((s, v) => s + inside[v], 0)
-      if (!n) continue
+      const v = j * nx + i
+      if (!(inside[v] | inside[v + 1] | inside[v + nx] | inside[v + nx + 1])) continue
       const a = vertex(i, j)
       const b = vertex(i + 1, j)
       const c = vertex(i + 1, j + 1)

@@ -9,16 +9,15 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial } from 'three'
-import { loadContextLayer } from './context-layers'
-import { canopy, fringeTrees, innerTrees, RAIL_CLEAR_M, siteBox, type MangroveSite } from './mangrove-layout'
-import { CANOPY_TILE_M, canopyTextures } from './mangrove-canopy-texture'
+import { innerTrees, RAIL_CLEAR_M, siteBox } from './mangrove-layout'
+import { placeMangrovesOffThread } from './mangrove-placement'
+import { canopyTextures } from './mangrove-canopy-texture'
 import type { RailGrid } from './city-geometry'
 import type { Projection } from './projection'
 import { loadTreeKit, TreeMeshes } from './TreeMeshes'
 import { TREE_KINDS, type Tree } from './tree-layout'
 import { loadWaterLookup } from './water-mask'
 import { weatherSurface } from './surface-weather'
-import { vertexNormals } from './vertex-normals'
 
 type XZ = [number, number]
 /** The fringe's trees: leaf cards within NEAR_M, blobs out to FAR_M (further than the city's: a creek is open ground). */
@@ -51,7 +50,7 @@ function canopyMaterial(colour: Color): MeshStandardMaterial {
   }), 'leaf')
 }
 
-export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid; ground: (x: number, z: number) => number; projection: Projection }) {
+export function Mangroves({ rails, shoreY, railGrid, ground, projection }: { rails: XZ[][]; shoreY: number; railGrid: RailGrid; ground: (x: number, z: number) => number; projection: Projection }) {
   const camera = useThree((s) => s.camera)
   const group = useMemo(() => new Group(), [])
   const state = useMemo(() => ({
@@ -69,50 +68,20 @@ export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid
   useEffect(() => {
     let cancelled = false
     const owned: { dispose(): void }[] = []
-    Promise.all([loadContextLayer('water'), loadTreeKit(), loadWaterLookup(projection)])
-      .then(([water, kit, isWater]) => {
+    Promise.all([placeMangrovesOffThread({ rails, shoreY }), loadTreeKit(), loadWaterLookup(projection)])
+      .then(([{ sites, positions, normals, colours, uvs, indices, fringe }, kit, isWater]) => {
         if (cancelled) return
         const kind = TREE_KINDS.indexOf('mangrove')
         const onLand = (x: number, z: number) => (isWater(x, z) ? -Infinity : ground(x, z))
-        const sites: MangroveSite[] = []
-        for (const f of water.features) {
-          if (f.properties.wetland !== 'mangrove') continue
-          const g = f.geometry
-          const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
-          for (const poly of polys) {
-            const rings = (poly as [number, number][][]).map((r) => {
-              const ring = r.map((p) => projection.toScene(p) as XZ)
-              // Open: no repeated first point.
-              const [a, b] = [ring[0], ring[ring.length - 1]]
-              if (ring.length > 1 && a[0] === b[0] && a[1] === b[1]) ring.pop()
-              return ring
-            })
-            if (rings[0]?.length >= 3) sites.push({ rings })
-          }
-        }
         const nearRail = (p: XZ) => railGrid.within(p, RAIL_CLEAR_M)
-        // The canopy: every site's surface in one mesh.
-        const positions: number[] = []
-        const colours: number[] = []
-        const indices: number[] = []
         const cells = new Map<string, Tree[]>()
-        const file = (into: Map<string, Tree[]>, t: Tree) => {
+        for (const t of fringe) {
           const key = `${Math.floor(t.x / CELL_M)},${Math.floor(t.z / CELL_M)}`
-          let list = into.get(key)
-          if (!list) into.set(key, (list = []))
+          let list = cells.get(key)
+          if (!list) cells.set(key, (list = []))
           list.push(t)
         }
-        for (const site of sites) {
-          const c = canopy(site, onLand, nearRail)
-          const base = positions.length / 3
-          for (const v of c.positions) positions.push(v)
-          for (const s of c.shade) colours.push(s, s, s)
-          for (const i of c.indices) indices.push(base + i)
-          for (const t of fringeTrees(site, kind, onLand, nearRail)) {
-            file(cells, t)
-            state.fringe++
-          }
-        }
+        state.fringe = fringe.length
         state.sites = sites.length
         state.places = sites.map((s) => s.rings[0][0])
         state.cells = cells.size
@@ -120,16 +89,11 @@ export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid
         const colour = new Color().setRGB(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255)
         if (indices.length) {
           const geometry = new BufferGeometry()
-          geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
-          geometry.setAttribute('color', new BufferAttribute(new Float32Array(colours), 3))
-          const uv = new Float32Array((positions.length / 3) * 2)
-          for (let i = 0; i < positions.length / 3; i++) {
-            uv[2 * i] = positions[3 * i] / CANOPY_TILE_M
-            uv[2 * i + 1] = positions[3 * i + 2] / CANOPY_TILE_M
-          }
-          geometry.setAttribute('uv', new BufferAttribute(uv, 2))
-          geometry.setIndex(indices)
-          vertexNormals(geometry)
+          geometry.setAttribute('position', new BufferAttribute(positions, 3))
+          geometry.setAttribute('color', new BufferAttribute(colours, 3))
+          geometry.setAttribute('normal', new BufferAttribute(normals, 3))
+          geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
+          geometry.setIndex(new BufferAttribute(indices, 1))
           geometry.computeBoundingSphere()
           const material = canopyMaterial(colour)
           const mesh = new Mesh(geometry, material)
@@ -168,7 +132,7 @@ export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid
       state.make = null
       state.innerCells.clear()
     }
-  }, [railGrid, ground, projection, group, state])
+  }, [rails, shoreY, railGrid, ground, projection, group, state])
 
   useFrame((three) => {
     state.trees?.update(camera.position, three.clock.elapsedTime)
