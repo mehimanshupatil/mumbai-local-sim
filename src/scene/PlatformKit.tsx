@@ -554,12 +554,15 @@ function buildGroup(s: Station, k: Kitset, rails: RailIndex, heightfield: Height
   const equipment = new Set<string>(STATION_PIECES)
   s.equipment = placements.filter((p) => equipment.has(p.piece)).map(({ piece, x, z }) => ({ piece, x, z }))
   s.placements = placements
-  // Where each tube hangs, for the night's light map.
+  // Where each tube hangs, for the night's light map: the roofs' and lamp posts' only. A stall's
+  // small tube inside its box glows, but counted as a roof's it lit the stall and the floor
+  // round it white.
   const tubes: number[] = []
   const m = new Matrix4()
   const c = new Vector3()
   group.traverse((o) => {
     if (!(o instanceof InstancedMesh) || !k.tubes.includes(o.material as MeshStandardMaterial)) return
+    if (equipment.has(o.userData.piece)) return
     o.geometry.computeBoundingBox()
     const centre = o.geometry.boundingBox!.getCenter(new Vector3())
     for (let i = 0; i < o.count; i++) {
@@ -587,6 +590,7 @@ export function placeKit(k: Kitset, placements: Placement[], top: (x: number, z:
   for (const [piece, list] of byPiece) {
     for (const part of k.pieces.get(piece) ?? []) {
       const mesh = new InstancedMesh(part.geometry, part.material, list.length)
+      mesh.userData.piece = piece
       const tiles = part.face ? new Float32Array(list.length * 2) : null
       const atlas = part.face ? (k.faces[FACE_ATLAS[part.face].atlas] as Atlas) : null
       list.forEach((p, i) => {
