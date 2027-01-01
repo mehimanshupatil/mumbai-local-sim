@@ -7,6 +7,7 @@
  * light on the road under each lamp within POOL_M. Not a real light per lamp:
  * the glow and the pools are additive, unlit quads, faded in by the night.
  */
+import { surfaceWetness } from './surface-weather'
 import { towardCamera } from './view-bias'
 import {
   AdditiveBlending,
@@ -14,8 +15,11 @@ import {
   BufferGeometry,
   CanvasTexture,
   Color,
+  DoubleSide,
   DynamicDrawUsage,
   Group,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -53,6 +57,62 @@ const POOL_TOWARD = 0.006
 const LAMP_ON = new Color(1, 0.86, 0.62)
 const LAMP_OFF = new Color(0.32, 0.31, 0.29)
 const POOL_COLOUR = new Color(1, 0.78, 0.5)
+/**
+ * On a wet road at night each lamp near the camera is mirrored as a long, narrow streak
+ * running from under it toward the camera, as a wet street shows its lamps: `STREAK_M` out,
+ * `STREAK_W` wide by kind, longer the higher the lamp and the further away.
+ */
+const STREAK_M = 600
+const STREAK_W = { single: 1.1, double: 1.1, mast: 3 }
+/** A lamp's head over its foot, for how long its streak runs. */
+const HEAD_M = { single: 9, double: 9, mast: 20 }
+const STREAK_STRENGTH = 0.9
+
+function streakMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { uColour: { value: POOL_COLOUR.clone() }, uStrength: { value: 0 } },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute vec2 corner;
+      attribute vec4 aLamp;
+      attribute float aWidth;
+      varying vec2 vC;
+      void main() {
+        vC = corner;
+        vec2 to = cameraPosition.xz - aLamp.xz;
+        float dist = max(length(to), 1e-3);
+        vec2 d = to / dist;
+        vec2 side = vec2(-d.y, d.x);
+        // Its image lies between the foot and the eye: a streak from under the lamp toward the camera.
+        float len = min(dist * 0.8, aLamp.w * 2.5 + dist * 0.12);
+        vec2 xz = aLamp.xz + d * corner.y * len + side * corner.x * aWidth;
+        vec4 mvPosition = viewMatrix * vec4(xz.x, aLamp.y, xz.y, 1.0);
+        mvPosition.xyz *= ${(1 - POOL_TOWARD).toFixed(5)};
+        gl_Position = projectionMatrix * mvPosition;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform vec3 uColour;
+      uniform float uStrength;
+      varying vec2 vC;
+      void main() {
+        #include <logdepthbuf_fragment>
+        float across = 1.0 - abs(vC.x);
+        float along = smoothstep(0.0, 0.12, vC.y) * (1.0 - vC.y);
+        float a = across * across * along * along;
+        gl_FragColor = vec4(uColour * a * uStrength, 1.0);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    // Turned to face the camera in the shader, whichever way round its corners come.
+    side: DoubleSide,
+  })
+}
 
 interface Kit {
   place: StreetLightPlace
@@ -181,6 +241,10 @@ export class StreetLightMeshes {
     POOL_TOWARD,
   )
 
+  private streaks: Mesh<InstancedBufferGeometry, ShaderMaterial>
+  private streakLamp: InstancedBufferAttribute
+  private streakWidth: InstancedBufferAttribute
+
   private night = -1
   private readonly kit: StreetLightKit
 
@@ -195,6 +259,30 @@ export class StreetLightMeshes {
     this.pools.frustumCulled = false
     this.pools.renderOrder = 1
     this.group.add(this.glow, this.pools)
+    this.streakLamp = new InstancedBufferAttribute(new Float32Array(4), 4)
+    this.streakWidth = new InstancedBufferAttribute(new Float32Array(1), 1)
+    this.streaks = new Mesh(this.streakGeometry(256), streakMaterial())
+    this.streaks.frustumCulled = false
+    this.streaks.renderOrder = 1
+    this.streaks.visible = false
+    this.group.add(this.streaks)
+  }
+
+  /**
+   * The streaks' quad, with room for `n` of them: made afresh to grow, since three caches an
+   * instanced geometry's largest count the first time it draws it.
+   */
+  private streakGeometry(n: number): InstancedBufferGeometry {
+    const sg = new InstancedBufferGeometry()
+    sg.setAttribute('position', new BufferAttribute(new Float32Array(12), 3))
+    sg.setAttribute('corner', new BufferAttribute(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 1]), 2))
+    sg.setIndex([0, 1, 2, 0, 2, 3])
+    this.streakLamp = new InstancedBufferAttribute(new Float32Array(n * 4), 4)
+    this.streakWidth = new InstancedBufferAttribute(new Float32Array(n), 1)
+    sg.setAttribute('aLamp', this.streakLamp)
+    sg.setAttribute('aWidth', this.streakWidth)
+    sg.instanceCount = 0
+    return sg
   }
 
   get placeRules(): StreetLightPlace {
@@ -309,6 +397,21 @@ export class StreetLightMeshes {
     })
     this.pools.count = pools.length
     this.pools.instanceMatrix.needsUpdate = true
+    // The wet road's streaks, from each pool's middle within STREAK_M.
+    const wetNear = pools.filter((l) => Math.hypot(l.x - x, l.z - z) < STREAK_M)
+    if (this.streakWidth.count < wetNear.length) {
+      this.streaks.geometry.dispose()
+      this.streaks.geometry = this.streakGeometry(Math.ceil(wetNear.length * 1.5))
+    }
+    const sg = this.streaks.geometry
+    wetNear.forEach((l, i) => {
+      const reach = l.kind === 'single' ? 2 : 0
+      this.streakLamp.setXYZW(i, l.x + Math.cos(l.heading) * reach, l.y + POOL_LIFT_M, l.z - Math.sin(l.heading) * reach, HEAD_M[l.kind])
+      this.streakWidth.setX(i, STREAK_W[l.kind])
+    })
+    this.streakLamp.needsUpdate = true
+    this.streakWidth.needsUpdate = true
+    sg.instanceCount = wetNear.length
   }
 
   /** Each frame: refill near the camera when it has moved or the tiles changed, and light the lamps by the night (0 day … 1 night). */
@@ -322,6 +425,9 @@ export class StreetLightMeshes {
     }
     this.glowMat.uniforms.uScale.value = pixelScale
     const on = MathUtils.clamp((night - 0.03) / 0.3, 0, 1)
+    const streak = on * surfaceWetness.wet * STREAK_STRENGTH
+    this.streaks.material.uniforms.uStrength.value = streak
+    this.streaks.visible = streak > 0
     if (on === this.night) return
     this.night = on
     this.lampMaterial.color.copy(LAMP_OFF).lerp(LAMP_ON, on).multiplyScalar(1 + on * 1.5)
@@ -336,6 +442,8 @@ export class StreetLightMeshes {
     this.glow.geometry.dispose()
     this.glowMat.dispose()
     this.poolMat.dispose()
+    this.streaks.geometry.dispose()
+    this.streaks.material.dispose()
     this.lampMaterial.dispose()
   }
 }
