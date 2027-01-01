@@ -10,7 +10,7 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMateria
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { TRACK_LIFT, trackRibbonGeometry } from './track-ribbon'
 import type { Heightfield } from './heightfield'
-import { placeRailwayOffThread, type RailwayContextData } from './railway-placement'
+import { placeRailwayOffThread, SLAB_EDGE_M, type RailwayContextData } from './railway-placement'
 import {
   BALLAST_COLOR,
   BALLAST_DEPTH_M,
@@ -20,7 +20,7 @@ import {
   PLATFORM_H,
 } from './StationDressing'
 import { createTrackTexture } from './track-texture'
-import { densify, slabTop } from './slab-mesh'
+import { densify } from './slab-mesh'
 import { withTubeLight } from './tube-light'
 import { holedForNearTrack } from './near-track-disc'
 import { sceneFlyover } from './scene-flyover'
@@ -64,11 +64,8 @@ const FACE: Record<FaceFinish, Color> = { fresh: new Color(FACE_FRESH), faded: n
  * embankment, coloured per vertex (top concrete, walls `face`). The walls have
  * their own vertices, so neither colour nor normals blend round the edge.
  */
-/** The longest edge a slab's outline keeps, and the longest its top's triangles keep. */
-const SLAB_EDGE_M = 4
-const SLAB_STEP_M = 6
 
-function platformSlab(outline: [number, number][], heightfield: Heightfield, face: Color): BufferGeometry {
+function platformSlab(outline: [number, number][], slab: RailwayContextData['slabTops'][number], heightfield: Heightfield, face: Color): BufferGeometry {
   // OSM's outline has a corner every hundred metres or so; between them a flat top
   // strays from the rail height the platform's floor band and furniture stand on.
   const ring = densify(outline, SLAB_EDGE_M)
@@ -78,7 +75,7 @@ function platformSlab(outline: [number, number][], heightfield: Heightfield, fac
   const top = ring.map(([x, z]) => heightfield.railY(x, z) + PLATFORM_H)
   const foot = ring.map(([x, z]) => heightfield.railY(x, z) - PLATFORM_FOOT_M)
   // The top; the ring's own points come first, so i < n is ring[i].
-  const { points, triangles } = slabTop(ring, SLAB_STEP_M)
+  const { points, triangles } = slab
   const indices = triangles.flat()
   points.forEach(([x, z], i) => {
     positions.push(x, i < n ? top[i] : heightfield.railY(x, z) + PLATFORM_H, z)
@@ -156,7 +153,7 @@ export function RailwayContext({
           tile(whole[piece[0]]).ballast.push(trackRibbonGeometry(lifted(piece.map((i) => whole[i]), -BALLAST_DEPTH_M, fly, piece[0]), BALLAST_STRIP_W))
         }
     }
-    for (const p of context.platforms) tile(p.ring[0]).platforms.push(platformSlab(p.ring, heightfield, FACE[faceFinish(p.stationId)]))
+    context.platforms.forEach((p, i) => tile(p.ring[0]).platforms.push(platformSlab(p.ring, context.slabTops[i], heightfield, FACE[faceFinish(p.stationId)])))
     const merge = (parts: BufferGeometry[]) => {
       if (!parts.length) return null
       const merged = mergeGeometries(parts, false)
