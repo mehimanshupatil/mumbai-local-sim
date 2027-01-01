@@ -12,6 +12,7 @@
  * Door styles: 0 second class, 1 first, 2 divyangjan, 3 ladies second, 4 ladies first
  * 24 h, 5 second (violet panel), 6 ladies first, 7 senior citizens, 8 luggage.
  */
+import { loadBitmapTexture } from './bitmap-texture'
 import {
   DoubleSide,
   type Side,
@@ -27,7 +28,6 @@ import {
   SRGBColorSpace,
   type Texture,
   FrontSide,
-  TextureLoader,
   Vector4,
 } from 'three'
 
@@ -192,9 +192,8 @@ export const AC_ATTRIBUTE = 'aAc'
 
 /** Load a coach type's texture set, e.g. `${BASE_URL}models/coach-A/`. */
 export async function loadCoachTextures(base: string): Promise<CoachTextures> {
-  const loader = new TextureLoader()
   const tex = async (name: string, data: boolean) => {
-    const t = await loader.loadAsync(base + name)
+    const t = await loadBitmapTexture(base + name)
     t.flipY = false // the atlas is top-down, as glTF UVs are
     t.colorSpace = data ? NoColorSpace : SRGBColorSpace
     if (data && name !== 'mask.png') {

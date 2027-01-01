@@ -1,14 +1,15 @@
 import { loading } from '../loading/progress'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TrackLayout } from '../data/track-layout'
-import { useFrame } from '@react-three/fiber'
-import { Color, Object3D, MathUtils } from 'three'
+import { useFrame, useThree } from '@react-three/fiber'
+import { Color, Object3D, MathUtils, Texture } from 'three'
 import type { NetworkData } from '../data/network-types'
 import type { ServiceType } from '../sim/types'
 import { trainStates, type Timetable } from '../sim/simulate'
 import { CoachFleet } from './coach-fleet'
 import { DisplayAtlas, type DisplayService } from './coach-displays'
 import { LAMP_UNIFORMS, showTvSlide } from './coach-livery'
+import { uploadOneAFrame } from './bitmap-texture'
 import { COACH_TYPES, type CoachModelType, loadCoachModel } from './coach-model'
 import { coachSettings } from './coach-settings'
 import { drawnRakes } from './drawn-rakes'
@@ -118,12 +119,18 @@ export function Fleet({
   /** Where each Service starts and ends: the Stations its terminal roads are at. */
   const endsOf = useMemo(() => new Map(timetables.map((tt) => [tt.def.id, { first: tt.stops[0].id, last: tt.stops[tt.stops.length - 1].id }])), [timetables])
   const displayCell = useRef(new Map<string, number>())
+  const gl = useThree((s) => s.gl)
   useEffect(() => {
     let cancelled = false
     let made: CoachFleet | null = null
     // For the loading overlay (#225): the coaches still to come.
     loading.owe('trains', 1)
     Promise.all(COACH_TYPES.map((t) => loadCoachModel(t)))
+      .then(async (models) => {
+        const textures = models.flatMap((m) => Object.values(m.textures).filter((t): t is Texture => t instanceof Texture))
+        await uploadOneAFrame(gl, textures, () => cancelled)
+        return models
+      })
       .finally(() => loading.owe('trains', 0))
       .then((models) => {
         if (cancelled) return
@@ -144,7 +151,7 @@ export function Fleet({
       cancelled = true
       made?.dispose()
     }
-  }, [displayOf])
+  }, [displayOf, gl])
   const markers = useMemo(() => new RakeMarkers(MAX_RAKES), [])
   const markerIds = useRef<string[]>([])
   const dummy = useMemo(() => new Object3D(), [])
