@@ -28,7 +28,7 @@ const CANOPY_RAMP_M = 9
 /** Where the canopy is outside the area, it tucks this far under the ground. */
 const TUCK_M = 0.4
 /** Nothing within this of a rail: the railway's embankment crosses the creeks. */
-const RAIL_CLEAR_M = 8
+export const RAIL_CLEAR_M = 8
 
 const hash = (a: number, b: number, c = 0): number => cellMix(Math.floor(a), Math.floor(b), c)
 
@@ -68,7 +68,7 @@ export interface MangroveCanopy {
  * Two rows of trees along an area's edge, each just inside it, on land
  * (`ground` is -Infinity over water) and clear of the rails.
  */
-export function fringeTrees(site: MangroveSite, kind: number, ground: (x: number, z: number) => number, railDistance: (p: XZ) => number): Tree[] {
+export function fringeTrees(site: MangroveSite, kind: number, ground: (x: number, z: number) => number, nearRail: (p: XZ) => boolean): Tree[] {
   const out: Tree[] = []
   for (const ring of site.rings)
     for (let i = 0; i < ring.length; i++) {
@@ -87,7 +87,7 @@ export function fringeTrees(site: MangroveSite, kind: number, ground: (x: number
           const seed = hash(a[0] + s, a[1] - s, 7 + row)
           const jitter = (seed - 0.5) * 1.6
           const p: XZ = [a[0] + ux * s - uz * side * (inset + jitter), a[1] + uz * s + ux * side * (inset + jitter)]
-          if (!inRings(p, site.rings) || railDistance(p) < RAIL_CLEAR_M) continue
+          if (!inRings(p, site.rings) || nearRail(p)) continue
           const y = ground(p[0], p[1])
           if (!Number.isFinite(y)) continue
           out.push({ kind, x: p[0], y, z: p[1], scale: 0.7 + hash(seed * 1e4, 1) * 0.6, heading: hash(seed * 1e4, 2) * Math.PI * 2, tint: 0.85 + hash(seed * 1e4, 3) * 0.25 })
@@ -104,7 +104,7 @@ export function fringeTrees(site: MangroveSite, kind: number, ground: (x: number
  * outside it, over water or by a rail, tucked under the ground. Only the
  * cells touching the area are kept.
  */
-export function canopy(site: MangroveSite, ground: (x: number, z: number) => number, railDistance: (p: XZ) => number): MangroveCanopy {
+export function canopy(site: MangroveSite, ground: (x: number, z: number) => number, nearRail: (p: XZ) => boolean): MangroveCanopy {
   const C = CANOPY_CELL_M
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity
   for (const [x, z] of site.rings[0]) {
@@ -143,7 +143,7 @@ export function canopy(site: MangroveSite, ground: (x: number, z: number) => num
       const x = x0 + i * C
       const z = z0 + j * C
       const y = ground(x, z)
-      if (!Number.isFinite(y) || railDistance([x, z]) < RAIL_CLEAR_M) inside[v] = 0
+      if (!Number.isFinite(y) || nearRail([x, z])) inside[v] = 0
       else heights[v] = y
     }
   // Distance in from the edge, in cells (chamfer, two passes).
@@ -232,7 +232,7 @@ export function siteBox(site: MangroveSite): [number, number, number, number] {
  * area if left out): a box at a time, so only those near the camera need exist.
  * The grid is the world's, so neighbouring boxes meet without a seam.
  */
-export function innerTrees(site: MangroveSite, kind: number, ground: (x: number, z: number) => number, railDistance: (p: XZ) => number, box?: [number, number, number, number]): Tree[] {
+export function innerTrees(site: MangroveSite, kind: number, ground: (x: number, z: number) => number, nearRail: (p: XZ) => boolean, box?: [number, number, number, number]): Tree[] {
   const S = INNER_STEP_M
   let [minX, minZ, maxX, maxZ] = siteBox(site)
   if (box) {
@@ -258,7 +258,7 @@ export function innerTrees(site: MangroveSite, kind: number, ground: (x: number,
         const seed = hash(x, z, 21)
         const p: XZ = [x + (seed - 0.5) * S * 0.8, z + (hash(x, z, 22) - 0.5) * S * 0.8]
         // The jitter can carry it over an edge running along its row.
-        if (!inRings(p, site.rings) || railDistance(p) < RAIL_CLEAR_M) continue
+        if (!inRings(p, site.rings) || nearRail(p)) continue
         const y = ground(p[0], p[1])
         if (!Number.isFinite(y)) continue
         out.push({ kind, x: p[0], y, z: p[1], scale: 0.75 + hash(x, z, 23) * 0.55, heading: seed * Math.PI * 2, tint: 0.85 + hash(x, z, 24) * 0.25 })

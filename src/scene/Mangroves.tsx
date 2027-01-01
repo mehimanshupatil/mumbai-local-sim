@@ -10,7 +10,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial } from 'three'
 import { loadContextLayer } from './context-layers'
-import { canopy, fringeTrees, innerTrees, siteBox, type MangroveSite } from './mangrove-layout'
+import { canopy, fringeTrees, innerTrees, RAIL_CLEAR_M, siteBox, type MangroveSite } from './mangrove-layout'
 import { CANOPY_TILE_M, canopyTextures } from './mangrove-canopy-texture'
 import type { RailGrid } from './city-geometry'
 import type { Projection } from './projection'
@@ -89,7 +89,7 @@ export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid
             if (rings[0]?.length >= 3) sites.push({ rings })
           }
         }
-        const dist = (p: XZ) => railGrid.distance(p)
+        const nearRail = (p: XZ) => railGrid.within(p, RAIL_CLEAR_M)
         // The canopy: every site's surface in one mesh.
         const positions: number[] = []
         const colours: number[] = []
@@ -102,12 +102,12 @@ export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid
           list.push(t)
         }
         for (const site of sites) {
-          const c = canopy(site, onLand, dist)
+          const c = canopy(site, onLand, nearRail)
           const base = positions.length / 3
           for (const v of c.positions) positions.push(v)
           for (const s of c.shade) colours.push(s, s, s)
           for (const i of c.indices) indices.push(base + i)
-          for (const t of fringeTrees(site, kind, onLand, dist)) {
+          for (const t of fringeTrees(site, kind, onLand, nearRail)) {
             file(cells, t)
             state.fringe++
           }
@@ -149,7 +149,7 @@ export function Mangroves({ railGrid, ground, projection }: { railGrid: RailGrid
           sites.forEach((site, i) => {
             const b = boxes[i]
             if (b[0] > box[2] || b[2] < box[0] || b[1] > box[3] || b[3] < box[1]) return
-            for (const t of innerTrees(site, kind, onLand, dist, box)) out.push(t)
+            for (const t of innerTrees(site, kind, onLand, nearRail, box)) out.push(t)
           })
           return out
         }

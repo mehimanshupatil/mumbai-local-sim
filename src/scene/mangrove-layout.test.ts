@@ -10,7 +10,7 @@ const site: MangroveSite = {
   ],
 }
 const flat = () => 1
-const noRails = () => 1e9
+const noRails = () => false
 const inside = (p: XZ) => p[0] > 0 && p[0] < 300 && p[1] > 0 && p[1] < 200 && !(p[0] > 100 && p[0] < 140 && p[1] > 80 && p[1] < 120)
 
 describe('the mangroves along the creeks (#197)', () => {
@@ -29,9 +29,9 @@ describe('the mangroves along the creeks (#197)', () => {
   })
 
   it('keeps clear of the rails and the water', () => {
-    expect(fringeTrees(site, 7, flat, () => 3)).toHaveLength(0)
+    expect(fringeTrees(site, 7, flat, () => true)).toHaveLength(0)
     expect(fringeTrees(site, 7, () => -Infinity, noRails)).toHaveLength(0)
-    expect(innerTrees(site, 7, flat, () => 3)).toHaveLength(0)
+    expect(innerTrees(site, 7, flat, () => true)).toHaveLength(0)
   })
 
   it('covers the inside with a canopy that rises from the edge and faces up', () => {
