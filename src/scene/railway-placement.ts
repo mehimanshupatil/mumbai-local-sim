@@ -13,6 +13,7 @@ import { offThread } from './off-thread'
 import type { StationKitInfo } from './platform-layout'
 import { createProjection } from './projection'
 import { corridorLocator, crossings, footbridgeWays, isBridge, osmRails, platformOutlines, streetCover, type Crossing, type PlatformOutline } from './railway-context'
+import { densify, slabTop } from './slab-mesh'
 import { buildTrainTrack } from './track-geometry'
 
 export interface RailwayContextData {
@@ -20,6 +21,12 @@ export interface RailwayContextData {
   /** The rails not on a bridge, for the ballast strips. */
   groundRails: [number, number][][]
   platforms: PlatformOutline[]
+  /**
+   * Each platform's top, by index (`slabTop` over its outline densified to
+   * `SLAB_EDGE_M`): its ring's own points first, then those inside. Seconds of
+   * triangulating, so worked out here with the rest, not as the slabs are built.
+   */
+  slabTops: { points: [number, number][]; triangles: [number, number, number][] }[]
   crossings: Crossing[]
   /** Stations with at least one OSM platform outline (these skip the synthetic slab). */
   platformStations: Set<string>
@@ -31,6 +38,10 @@ export interface RailwayContextData {
   bridges: { line: BridgeLine; dressing: BridgeDressing }[]
   fobKit: FobKitInfo | null
 }
+
+/** The longest edge a slab's outline keeps, and the longest its top's triangles keep. */
+export const SLAB_EDGE_M = 4
+export const SLAB_STEP_M = 6
 
 const base = import.meta.env.BASE_URL
 
@@ -81,6 +92,7 @@ function railwayContext(
     bridges: footbridges && fobKit ? stationBridges(platforms, rails, footbridgeWays(footbridges, projection), fobKit, stationKit ?? undefined, roads ? streetCover(roads, projection, buildings ?? undefined) : undefined) : [],
     fobKit,
     platforms,
+    slabTops: platforms.map((p) => slabTop(densify(p.ring, SLAB_EDGE_M), SLAB_STEP_M)),
     crossings: crossings(railway, water, projection, locate),
     platformStations: new Set(platforms.flatMap((p) => (p.stationId ? [p.stationId] : []))),
   }
