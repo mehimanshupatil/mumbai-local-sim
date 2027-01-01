@@ -72,11 +72,18 @@ const TUBE_GLOW = 2.5
 const PANE_GLOW = 1.1
 const GLASS_GLOW = 0.45
 const SCREEN_GLOW = 0.9
-const saloonLit = new Map<Material, Material>()
-export function saloonLight(m: Material): Material {
+/**
+ * The driver's cab after dark: a dim lamp, warmer and far weaker than the saloon's
+ * tubes, so the desk, seat and lining read without washing out the view ahead.
+ */
+export const CAB_FILL = 0.18
+const saloonLit = new Map<string, Map<Material, Material>>()
+export function saloonLight(m: Material, fill: 'saloon' | 'cab' = 'saloon'): Material {
   const std = m as MeshStandardMaterial
   if (!std.isMeshStandardMaterial) return m
-  let out = saloonLit.get(m)
+  let cache = saloonLit.get(fill)
+  if (!cache) saloonLit.set(fill, (cache = new Map()))
+  let out = cache.get(m)
   if (out) return out
   const c = std.clone()
   const prev = std.onBeforeCompile
@@ -91,8 +98,9 @@ export function saloonLight(m: Material): Material {
     : pane ? `vec3(1.0, 0.86, 0.62) * ${PANE_GLOW.toFixed(2)}`
     : glass ? `vec3(0.9, 0.95, 1.0) * ${GLASS_GLOW.toFixed(2)}`
     : screen ? `${screen} * ${SCREEN_GLOW.toFixed(2)}`
+    : fill === 'cab' ? `diffuseColor.rgb * vec3(1.0, 0.9, 0.75) * ${CAB_FILL.toFixed(2)}`
     : `diffuseColor.rgb * ${SALOON_FILL.toFixed(2)}`
-  c.customProgramCacheKey = () => `${prevKey()}:saloon:${std.name === 'tube' ? 'tube' : pane ? 'pane' : glass ? 'glass' : screen ? std.name : 'fill'}`
+  c.customProgramCacheKey = () => `${prevKey()}:saloon:${std.name === 'tube' ? 'tube' : pane ? 'pane' : glass ? 'glass' : screen ? std.name : fill}`
   c.onBeforeCompile = (shader, renderer) => {
     prev.call(std, shader, renderer)
     shader.uniforms.uNight = LAMP_UNIFORMS.uNight
@@ -114,7 +122,7 @@ export function saloonLight(m: Material): Material {
   // The door leaves' glass lies flush on the leaf behind it: draw it in front.
   // Front faces only, so the pane's outward face is not seen from inside (Blender exports it two-sided).
   if (glass) Object.assign(c, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: FrontSide })
-  saloonLit.set(m, (out = c))
+  cache.set(m, (out = c))
   return out
 }
 

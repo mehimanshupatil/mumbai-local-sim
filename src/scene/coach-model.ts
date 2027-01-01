@@ -62,6 +62,8 @@ export type EndPart = 'end_open_pos' | 'end_open_neg' | 'end_shut_pos' | 'end_sh
 /** The cab's controls the sim moves in the followed Rake's leading cab (#131): drawn there only. */
 export type CabLivePart = 'cab_speed' | 'cab_pressure' | 'cab_controller' | 'cab_brake'
 export const CAB_LIVE_PARTS: readonly CabLivePart[] = ['cab_speed', 'cab_pressure', 'cab_controller', 'cab_brake']
+/** The cab part's materials that are inside the cab (cab.py), lit by its lamp after dark. */
+const CAB_INSIDE = /^(interior|floor_tread|cab_desk|cab_fascia|cab_wing|cab_btn_.*|cab_gauge|cab_seat)$/
 
 /** Where each live control turns, in the coach's frame (cab.py writes it as cab-live.json). */
 export type CabLive = Partial<Record<CabLivePart, { pivot: [number, number, number]; axis: [number, number, number] }>>
@@ -133,7 +135,12 @@ export async function loadCoachModel(type: CoachModelType, colours: LiveryColour
         (node.name === 'cab' && (material.name === 'cab_screen' || material.name === 'cab_readout')) ||
         (node.name === 'far' && material.name === 'far_window') ||
         ((node.name === 'shell' || node.name === 'far') && material.name === 'glass')
-      pieces.push({ geometry, material: lit ? saloonLight(material) : material })
+      // The cab's inside (its lining, desk, seat, floor and controls) has a dim lamp of its own;
+      // the nose, glass and lamps outside stay as they are.
+      const cabInside =
+        !lit &&
+        ((node.name === 'cab' && CAB_INSIDE.test(material.name)) || (CAB_LIVE_PARTS as readonly string[]).includes(node.name))
+      pieces.push({ geometry, material: lit ? saloonLight(material) : cabInside ? saloonLight(material, 'cab') : material })
     })
     if (pieces.length) parts.set(node.name as CoachPartName, pieces)
   }
