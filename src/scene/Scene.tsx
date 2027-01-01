@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sun } from './Sun'
 import { PerfProbe } from './PerfProbe'
 import { depthBuffer } from './depth-buffer'
-import { AdaptiveResolution, maxDpr } from './AdaptiveResolution'
+import { AdaptiveResolution, maxDpr, useResolutionSettings } from './AdaptiveResolution'
 import { usePerfStats } from './perf-stats'
 import { RailwayContext, useRailwayContext } from './RailwayContext'
 import { City } from './City'
@@ -86,6 +86,11 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
   const perfStats = usePerfStats((s) => s.on)
   const [heightfield, setHeightfield] = useState<Heightfield | null>(null)
   const [dpr, setDpr] = useState(maxDpr)
+  const adaptive = useResolutionSettings((r) => r.adaptive)
+  // Switched off, straight back to the screen's own ratio.
+  useEffect(() => {
+    if (!adaptive) setDpr(maxDpr())
+  }, [adaptive])
   // The road subways under the line (#122): the terrain's cuts, and the city draws them.
   const subways = useSubways(railwayContext?.rails, heightfield, projection)
   const pits = useMemo(() => (subways ? subwayPits(subways) : undefined), [subways])
@@ -123,8 +128,8 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
     <Canvas
       // Reversed depth where the GPU can, logarithmic elsewhere (depth-buffer.ts).
       gl={depthBuffer}
-      // The screen's own pixel ratio, up to 2, lowered toward 1 while the
-      // frame rate can't keep up (AdaptiveResolution). A number, not a range:
+      // The screen's own pixel ratio, up to 2; lowered toward 1 while the
+      // frame rate can't keep up only if the visitor asks (AdaptiveResolution). A number, not a range:
       // r3f puts the ratio back to the prop's on every render of the Canvas.
       dpr={dpr}
       camera={{
@@ -156,7 +161,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
       <SkyDome daylight={daylight} radius={distance * 4} />
       {daylight.weather === 'rain' && <Rain brightness={1 - daylight.night} sky={daylight.skyColor} />}
       <Sun daylight={daylight} />
-      <AdaptiveResolution onDpr={setDpr} />
+      {adaptive && <AdaptiveResolution onDpr={setDpr} />}
       {perfStats && <PerfProbe />}
       {heightfield && (
         <>
