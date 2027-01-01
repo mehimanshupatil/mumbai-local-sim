@@ -4,27 +4,13 @@
  * is in railway-context.ts; this loads the layers and draws it.
  */
 import { faceFinish, type FaceFinish } from '../data/platform-faces'
-import { loadContextLayer } from './context-layers'
 import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { ContextCollection } from '../data/context'
-import type { NetworkData } from '../data/network-types'
 import { TRACK_LIFT, trackRibbonGeometry } from './track-ribbon'
 import type { Heightfield } from './heightfield'
-import type { Projection } from './projection'
-import {
-  corridorLocator,
-  crossings,
-  footbridgeWays,
-  platformOutlines,
-  osmRails,
-  isBridge,
-  streetCover,
-  type Crossing,
-  type PlatformOutline,
-} from './railway-context'
+import { placeRailwayOffThread, type RailwayContextData } from './railway-placement'
 import {
   BALLAST_COLOR,
   BALLAST_DEPTH_M,
@@ -37,11 +23,8 @@ import { createTrackTexture } from './track-texture'
 import { densify, slabTop } from './slab-mesh'
 import { withTubeLight } from './tube-light'
 import { holedForNearTrack } from './near-track-disc'
-import { buildTrainTrack } from './track-geometry'
 import { sceneFlyover } from './scene-flyover'
 import { FLYOVER_BALLAST_M, splitWhere } from './flyover-lift'
-import { stationBridges, type BridgeDressing, type BridgeLine, type FobKitInfo } from './fob-layout'
-import type { StationKitInfo } from './platform-layout'
 import { weatherSurface } from './surface-weather'
 import { vertexNormals } from './vertex-normals'
 
@@ -50,75 +33,23 @@ const TILE_M = 2000
 /** Rail samples (10 m apart) per piece a rail is cut into, about a tile's worth. */
 const TILE_SAMPLES = 150
 
-export interface RailwayContextData {
-  rails: [number, number][][]
-  /** The rails not on a bridge, for the ballast strips. */
-  groundRails: [number, number][][]
-  platforms: PlatformOutline[]
-  crossings: Crossing[]
-  /** Stations OSM maps platforms at; the rest keep the derived ones. */
-  platformStations: Set<string>
-  /** Every Station's foot-over-bridges (#148), placed: the platform kit draws them, the wires' supports keep clear of them. */
-  bridges: { line: BridgeLine; dressing: BridgeDressing }[]
-  fobKit: FobKitInfo | null
-}
+export type { RailwayContextData }
 
-/** The OSM railway layers, loaded once and turned into scene geometry. */
-export function useRailwayContext(network: NetworkData, projection: Projection): RailwayContextData | null {
-  const [layers, setLayers] = useState<{ railway: ContextCollection; water: ContextCollection; footbridges: ContextCollection | null; fobKit: FobKitInfo | null; stationKit: StationKitInfo | null; roads: ContextCollection | null; buildings: ContextCollection | null } | null>(null)
+/** The railway placed (`railway-placement.ts`, in a worker), once. */
+export function useRailwayContext(): RailwayContextData | null {
+  const [data, setData] = useState<RailwayContextData | null>(null)
   useEffect(() => {
     let cancelled = false
-    // The bridges are extras: without their layer or kit, the platforms stand without them.
-    const optional = <T,>(p: Promise<T>, what: string) =>
-      p.catch((err) => {
-        console.error(`${what} failed to load, the Stations go without it:`, err)
-        return null
-      })
-    Promise.all([
-      loadContextLayer('railway'),
-      loadContextLayer('water'),
-      optional(loadContextLayer('footbridges'), 'footbridges'),
-      optional(
-        fetch(`${import.meta.env.BASE_URL}models/fob/kit.json`).then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`)
-          return r.json() as Promise<FobKitInfo>
-        }),
-        'the bridge kit',
-      ),
-      optional(
-        fetch(`${import.meta.env.BASE_URL}models/station/kit.json`).then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`)
-          return r.json() as Promise<StationKitInfo>
-        }),
-        'the station equipment kit',
-      ),
-      optional(loadContextLayer('roads'), 'the roads'),
-      optional(loadContextLayer('buildings'), 'the buildings'),
-    ])
-      .then(([railway, water, footbridges, fobKit, stationKit, roads, buildings]) => {
-        if (!cancelled) setLayers({ railway, water, footbridges, fobKit, stationKit, roads, buildings })
+    placeRailwayOffThread()
+      .then((d) => {
+        if (!cancelled) setData(d)
       })
       .catch((err) => console.error('railway context failed to load, the running Tracks stand alone:', err))
     return () => {
       cancelled = true
     }
   }, [])
-  return useMemo(() => {
-    if (!layers) return null
-    const locate = corridorLocator(buildTrainTrack(network, projection, 0))
-    const platforms = platformOutlines(layers.railway, projection, locate, network)
-    const rails = osmRails(layers.railway, projection)
-    return {
-      rails,
-      // The rails on solid ground: a bridge's own deck carries the rest (#122), no ballast under it.
-      groundRails: osmRails(layers.railway, projection, (t) => !isBridge(t)),
-      bridges: layers.footbridges && layers.fobKit ? stationBridges(platforms, rails, footbridgeWays(layers.footbridges, projection), layers.fobKit, layers.stationKit ?? undefined, layers.roads ? streetCover(layers.roads, projection, layers.buildings ?? undefined) : undefined) : [],
-      fobKit: layers.fobKit,
-      platforms,
-      crossings: crossings(layers.railway, layers.water, projection, locate),
-      platformStations: new Set(platforms.flatMap((p) => (p.stationId ? [p.stationId] : []))),
-    }
-  }, [layers, network, projection])
+  return data
 }
 
 /** The platform face's paint, fresh and faded (`faceFinish` in src/data/platform-faces.ts). */
