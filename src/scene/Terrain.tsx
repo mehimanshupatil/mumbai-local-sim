@@ -9,6 +9,7 @@ import { FIELDS_M, FIELDS_SIZE, fieldsTile, hinterlandCover, hinterlandHeight } 
 import { WaterMaterial } from './WaterMaterial'
 import { weatherSurface } from './surface-weather'
 import { loadWaterMask, WATER_GLSL, type WaterMask } from './water-mask'
+import { vertexNormals } from './vertex-normals'
 
 const STRIDE = TERRAIN_STRIDE
 /** How far the sea plane reaches west of the terrain's east edge (and half its north–south span): past the camera's far plane from its highest view. */
@@ -381,7 +382,7 @@ export function Terrain({
     geo.setAttribute('color', new BufferAttribute(skirtCol, 3))
     geo.setAttribute('aFar', new BufferAttribute(far, 1))
     geo.setIndex(new BufferAttribute(index, 1))
-    geo.computeVertexNormals()
+    vertexNormals(geo)
     return geo
   }, [heightfield, projection, corridorGrid])
 
@@ -400,7 +401,7 @@ export function Terrain({
   return (
     <group>
       <mesh geometry={geometry} userData={{ noCast: true }}>
-        {/* Smooth-shaded: computeVertexNormals() above already produces the
+        {/* Smooth-shaded: vertexNormals() above already produces the
             normals, and flatShading discarded them, rendering the STRIDE=2
             grid's ~290 m triangles as hard-edged low-poly facets. */}
         <meshStandardMaterial ref={(m) => void (m && weatherSurface(m, 'ground'))} vertexColors roughness={0.95} onBeforeCompile={landOnly} />

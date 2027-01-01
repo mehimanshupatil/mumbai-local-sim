@@ -51,6 +51,7 @@ import { platformPeople, peopleShare, type PersonSpot, type PlatformSide } from 
 import { loadPeopleKit, StationPeople, type PeopleKit } from './people-meshes'
 import { crowding } from '../sim/crowding'
 import { fnv1a } from './hash'
+import { vertexNormals } from './vertex-normals'
 
 const base = `${import.meta.env.BASE_URL}models/platform/`
 /** Built and shown within this of the camera, and only below SHOW_BELOW_M. */
@@ -373,7 +374,7 @@ function floorGeometry(bands: FloorBand[], y: (x: number, z: number) => number, 
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2))
   g.setIndex(idx)
-  g.computeVertexNormals()
+  vertexNormals(g)
   // A band's edge may run either way along it, so half the bands wind face down:
   // turn every normal up, or the night's light (which lights faces turned toward
   // the tubes) left the floor black along one side of each platform.
