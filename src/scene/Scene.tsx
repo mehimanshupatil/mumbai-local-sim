@@ -34,6 +34,7 @@ import { CameraRig, type ControlsLike } from './CameraRig'
 import { Effects } from './Effects'
 import { useSimDaylight } from './daylight'
 import { DevCamera } from './dev-camera'
+import { DevBench } from './dev-bench'
 import { Birds } from './Birds'
 import { Fleet } from './Fleet'
 import { loadHeightfield, type Heightfield } from './heightfield'
@@ -264,6 +265,7 @@ export function Scene({ focus, onFocus }: { focus: Focus; onFocus: (f: Focus) =>
           {/* After the components that register labels: one pass decides
               which Station names are visible this frame. */}
           <DevCamera controls={controlsRef as React.RefObject<ControlsLike | null>} />
+          <DevBench />
           <Effects daylight={daylight} />
           <CameraRig
             focus={focus}
