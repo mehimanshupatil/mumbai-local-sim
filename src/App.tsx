@@ -4,6 +4,7 @@ import { FOLLOW_VIEWS, network, type Focus } from './app-data'
 import { LoadingOverlay } from './loading/LoadingOverlay'
 import { PerfPanel } from './ui/PerfPanel'
 import { loading } from './loading/progress'
+import { benchHooks } from './scene/bench-mode'
 
 declare global {
   interface Window {
@@ -48,9 +49,9 @@ export function App() {
         }),
     ],
   ])
-  // Dev affordance, like window.simClock: drive focus from the console.
+  // Dev affordance, like window.simClock: drive focus from the console (and `pnpm bench`, bench-mode.ts).
   useEffect(() => {
-    if (!import.meta.env.DEV) return
+    if (!benchHooks) return
     window.setFocus = setFocus
     return () => {
       delete window.setFocus

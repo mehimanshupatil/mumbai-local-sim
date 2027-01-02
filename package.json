@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench": "tsx scripts/bench-views.ts",
     "bake": "tsx scripts/bake-network.ts",
     "bake:terrain": "tsx scripts/fetch-terrain.ts",
     "bake:realtimetable": "tsx scripts/bake-real-timetable.ts",
